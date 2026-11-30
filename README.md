@@ -1,0 +1,42 @@
+# 日本酒銘柄總覽
+
+依「地區 → 酒造 → 銘柄」整理的日本清酒資料庫，資料來自 [さけのわデータ](https://muro.sakenowa.com/sakenowa-data/)。純靜態網站，不需要後端。
+
+## 開始
+
+```bash
+node scripts/fetch-data.mjs   # 下載 7 個 Sakenowa API 到 data/（Node 18+）
+npx serve .                   # 或 python3 -m http.server
+```
+
+讀取順序：`data/*.json` → 直接呼叫 Sakenowa API → 頁面上拖曳 JSON 檔。
+
+## 頁面
+
+| 路徑 | 內容 |
+|---|---|
+| `#` | 47 都道府縣磚塊地圖（依銘柄數上色）、全國前十、九大地方名錄 |
+| `#area-ID` | 縣內銘柄排名、縣內酒造排名、可篩選的酒造名錄 |
+| `#brewery-ID` | 酒造的所有銘柄（直書酒標卡＋風味圖） |
+| `#brand-ID` | 排名、人氣分數、六軸風味圖、風味標籤、得獎紀錄、同酒造銘柄 |
+| `#ranking` | 全國 100／九大地方／單一縣的銘柄排名與酒造排名 |
+| `#awards` | 得獎銘柄列表，可依賽事篩選，並統計得獎最多的縣 |
+
+**酒造排名**是推算出來的：取旗下銘柄在 Sakenowa 排名中的最高分，同分時比較上榜銘柄數。
+
+## 得獎資料
+
+Sakenowa 不含得獎資料，請自行整理到 `data/awards.json`：
+
+```json
+[
+  { "brand": "銘柄名", "brewery": "酒造名", "competition": "IWC", "year": 2025,
+    "award": "Gold", "category": "純米吟醸", "source": "https://…" }
+]
+```
+
+比對順序：`brandId` → 酒造名（自動去除「株式会社」等）＋`prefecture` → 同縣唯一同名銘柄。選填欄位：`product`（商品名）、`note`（來源可信度說明，會以紅字顯示）。建議來源：全國新酒鑑評會（酒類總合研究所）、IWC SAKE 部門、Kura Master、全米日本酒歓評会。
+
+## 部署
+
+整個資料夾可直接放上 GitHub Pages、Netlify、Cloudflare Pages。可設定排程每月執行 `fetch-data.mjs`，排名就會跟著 Sakenowa 每月更新。
