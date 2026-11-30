@@ -236,7 +236,7 @@ function pageBrewery(id) {
   const aw = bs.reduce((s, x) => s + (IDX.awardsByBrand.get(x.id)?.length || 0), 0);
   return `<section class="band"><div class="wrap">
     <div class="crumbs"><a href="#">全國</a> / <a href="#area-${b.areaId}">${areaName(b.areaId)}</a></div>
-    <div class="ph"><div><h1>${esc(Z(b))}</h1><p class="lede">${areaName(b.areaId)}</p>${ja(b)}</div>
+    <div class="ph"><div><h1>${esc(Z(b))}</h1><p class="lede">${areaName(b.areaId)}</p>${ja(b)}${extLinks(null, b)}</div>
       <div class="figs"><div><b>${bs.length}</b><span>銘柄</span></div><div><b>${best ? best.rank + '位' : '—'}</b><span>全國最佳排名</span></div><div><b>${aw}</b><span>得獎紀錄</span></div></div></div>
     <h2 style="margin-bottom:16px">旗下銘柄</h2>
     ${bs.length ? `<div class="cards">${bs.map(brandCard).join('')}</div>` : '<p class="muted">尚無銘柄資料。</p>'}
@@ -265,6 +265,18 @@ function describe(b) {
   return out.join('');
 }
 
+// 外部連結：用日文原名搜尋圖片、Sakenowa 頁面與酒造官網（Sakenowa 銘柄網址與 API 編號不同，改用站內搜尋）
+const gq = (q, img) => `https://www.google.com/search?${img ? 'tbm=isch&' : ''}q=${encodeURIComponent(q)}`;
+function extLinks(b, bw) {
+  const L = [];
+  if (b) {
+    L.push([gq(`${b.name} ${bw?.name || ''} 日本酒`, true), '在 Google 看酒標圖片']);
+    L.push([gq(`site:sakenowa.com ${b.name} ${bw?.name || ''}`), '在 Sakenowa 看飲家評價']);
+  } else if (bw) L.push([gq(`${bw.name} 日本酒`, true), '在 Google 看圖片']);
+  if (bw) L.push([gq(`${bw.name} ${IDX.area.get(bw.areaId)?.name || ''} 酒蔵 公式サイト`), '搜尋酒造官網']);
+  return `<div class="ext">${L.map(([u, t]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(t)} ↗</a>`).join('')}</div>`;
+}
+
 function pageBrand(id) {
   const b = IDX.brand.get(id); if (!b) return notFound();
   const bw = IDX.brewery.get(b.breweryId), o = IDX.overall.get(id), ar = IDX.areaRank.get(id);
@@ -276,7 +288,7 @@ function pageBrand(id) {
     <div class="label">${(() => { const x = D.extra.get(id); return x?.image && /^https?:\/\/|^data\//.test(x.image) ? `<figure class="photo"><img src="${esc(x.image)}" alt="${esc(Z(b))} 酒標" loading="lazy">${x.imageCredit ? `<figcaption>圖片：${esc(x.imageCredit)}</figcaption>` : ''}</figure>` : ''; })() || `<div class="label-card"><span class="small">${bw ? esc(Z(bw)) : ''}<br>${bw ? areaName(bw.areaId) : ''}</span><span class="big">${esc(Z(b))}</span>
       ${o && o.rank <= 10 ? `<span class="stamp">全國<br>${o.rank}位</span>` : aws.length ? '<span class="stamp">得獎</span>' : ''}</div>`}
     <div><h1>${esc(Z(b))}</h1>${ja(b)}
-      <div class="intro">${D.extra.get(id)?.description ? `<p>${esc(D.extra.get(id).description)}${/^https?:\/\//.test(D.extra.get(id).source || '') ? ` <a href="${esc(D.extra.get(id).source)}" rel="noopener">來源</a>` : ''}</p>` : ''}<p>${esc(describe(b))}</p></div>
+      <div class="intro">${D.extra.get(id)?.description ? `<p>${esc(D.extra.get(id).description)}${/^https?:\/\//.test(D.extra.get(id).source || '') ? ` <a href="${esc(D.extra.get(id).source)}" rel="noopener">來源</a>` : ''}</p>` : ''}<p>${esc(describe(b))}</p></div>${extLinks(b, bw)}
       <div class="facts"><div><b>${o ? o.rank + ' 位' : '—'}</b><span>全國排名</span></div><div><b>${ar ? ar.rank + ' 位' : '—'}</b><span>縣內排名</span></div>
       <div><b>${o ? Number(o.score).toFixed(2) : ar ? Number(ar.score).toFixed(2) : '—'}</b><span>人氣分數</span></div><div><b>${aws.length}</b><span>得獎紀錄</span></div></div>
       <div class="cols"><div><h3>風味圖</h3>${radar(D.charts.get(id))}</div>

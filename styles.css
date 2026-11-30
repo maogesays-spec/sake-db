@@ -176,3 +176,6 @@ td.num{font-variant-numeric:tabular-nums;white-space:nowrap}
 .photo{margin:0;width:clamp(200px,24vw,280px)}
 .photo img{width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:10px;background:var(--paper)}
 .photo figcaption{font-size:13px;color:var(--mute);margin-top:6px}
+.ext{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 4px}
+.ext a{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;border:1px solid var(--rule);border-radius:999px;font-size:14px;text-decoration:none;white-space:nowrap}
+.ext a:hover{border-color:var(--seal);color:var(--seal)}
