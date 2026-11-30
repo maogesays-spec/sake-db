@@ -284,3 +284,4 @@ body.luxe .card .meta b,body.luxe .rank .n,.strip-in b{font-variant-numeric:lini
 .warn-bar span{white-space:nowrap}
 body.luxe .warn-bar{background:#0a0908;color:#f3ecdd;border-top:1px solid rgba(200,168,107,.45)}
 @media(max-width:600px){.warn-bar{flex-direction:column;gap:2px;font-size:16px}}
+.ver{margin-top:8px!important;font-size:12px}

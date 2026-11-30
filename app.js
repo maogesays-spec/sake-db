@@ -3,6 +3,8 @@
 const API = 'https://muro.sakenowa.com/sakenowa-data/api/';
 const FILES = ['areas', 'breweries', 'brands', 'rankings', 'flavor-charts', 'flavor-tags', 'brand-flavor-tags'];
 const app = document.getElementById('app');
+// 頁尾顯示網站版本（發布時由 GitHub Actions 把 __VERSION__ 換成 commit 編號）
+try { const v = new URL(document.currentScript.src).searchParams.get('v'); if (v && !v.startsWith('__')) document.getElementById('ver').textContent = v; } catch (e) { }
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = n => Number(n).toLocaleString('zh-Hant');
 

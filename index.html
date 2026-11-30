@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Shippori+Mincho+B1:wght@500;700;800&family=Noto+Serif+TC:wght@500;700&family=Zen+Kaku+Gothic+New:wght@400;500;700&family=Cormorant+Garamond:ital,wght@0,500;1,500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="styles.css?v=__VERSION__">
 </head>
 <body>
 <header class="top">
@@ -31,8 +31,9 @@
 <main id="app" aria-live="polite"><div class="band"><p class="muted">載入資料中…</p></div></main>
 <footer class="foot band">
   <p>資料來源：<a href="https://sakenowa.com" rel="noopener">Sakenowa 資料計畫</a>（依其授權條款使用；酒名由日文自動轉為繁體）。排名為 Sakenowa 使用者打卡數據，非官方評比；得獎紀錄來自 <code>data/awards.json</code>。</p>
+  <p class="ver">網站版本：<span id="ver">開發中</span></p>
 </footer>
 <div class="warn-bar" role="note" aria-label="飲酒警語"><span>禁止酒駕</span><span>飲酒過量，有害健康</span><span>未滿十八歲禁止飲酒</span></div>
-<script src="app.js"></script>
+<script src="app.js?v=__VERSION__"></script>
 </body>
 </html>
