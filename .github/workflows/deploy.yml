@@ -1,0 +1,43 @@
+# 下載最新 Sakenowa 資料並發布到 GitHub Pages
+# 觸發：推送到 main、每月 2 日自動執行、或在 Actions 頁手動按 Run workflow
+name: 更新資料並發布網站
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '17 3 2 * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: 下載 Sakenowa 資料
+        run: node scripts/fetch-data.mjs
+      - name: 整理要發布的檔案
+        run: |
+          mkdir -p _site
+          cp -r index.html app.js styles.css data _site/
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v4
