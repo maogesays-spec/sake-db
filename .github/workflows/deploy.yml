@@ -33,7 +33,7 @@ jobs:
       - name: 整理要發布的檔案
         run: |
           mkdir -p _site
-          cp -r index.html app.js styles.css data _site/
+          cp -r index.html app.js styles.css data assets _site/
           # 加上版本號，避免瀏覽器沿用快取的舊版 app.js / styles.css
           sed -i "s/__VERSION__/${GITHUB_SHA::7}/g" _site/index.html
           grep -o 'v=[0-9a-f]*' _site/index.html

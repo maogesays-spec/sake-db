@@ -285,3 +285,14 @@ body.luxe .card .meta b,body.luxe .rank .n,.strip-in b{font-variant-numeric:lini
 body.luxe .warn-bar{background:#0a0908;color:#f3ecdd;border-top:1px solid rgba(200,168,107,.45)}
 @media(max-width:600px){.warn-bar{flex-direction:column;gap:2px;font-size:16px}}
 .ver{margin-top:8px!important;font-size:12px}
+
+/* 毛哥說 logo（朱印）＋ 杉玉錄 */
+.logo-img{display:block;height:46px;width:auto}
+.logo-name{display:flex;flex-direction:column;gap:4px}
+.logo-t{font:800 22px/1 var(--mincho);letter-spacing:.12em}
+.logo-s{font-size:12px;line-height:1;color:var(--mute);letter-spacing:.08em}
+body.luxe .logo-s{color:#c8a86b}
+@media(max-width:600px){.logo-img{height:40px}.logo-t{font-size:20px}}
+.logo-img{height:52px}
+body.luxe .logo-img{filter:brightness(1.45) saturate(1.15)}
+@media(max-width:600px){.logo-img{height:42px}}
