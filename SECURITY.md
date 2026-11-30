@@ -42,7 +42,7 @@ GitHub Pages 不能自訂 HTTP 標頭，所以以下項目無法設定：`X-Fram
 | 套件漏洞 | npm audit | 0 筆 |
 | XSS 人工檢查 | 逐一檢查 `app.js` 所有資料插入點 | 發現 2 類問題，已修正（見下） |
 | XSS 實際攻擊測試 | Playwright：在 10 類資料欄位塞入攻擊字串，逐頁瀏覽並觸發事件 | 修正前：3 處被注入；修正後：0 處 |
-| 程式碼弱點規則掃描 | semgrep（p/javascript、p/xss、p/secrets、p/github-actions） | 在 GitHub Actions 上執行，結果見「資安掃描」流程 |
+| 程式碼弱點規則掃描 | semgrep 1.187.0（p/javascript、p/xss、p/secrets、p/github-actions），於 GitHub Actions 執行 | 116 條規則、14 個檔案：0 筆 |
 
 **已修正的問題**
 
