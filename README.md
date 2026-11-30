@@ -40,3 +40,20 @@ Sakenowa 不含得獎資料，請自行整理到 `data/awards.json`：
 ## 部署
 
 整個資料夾可直接放上 GitHub Pages、Netlify、Cloudflare Pages。可設定排程每月執行 `fetch-data.mjs`，排名就會跟著 Sakenowa 每月更新。
+
+## 繁體中文
+
+`fetch-data.mjs` 下載資料後，用 OpenCC（日文新字體→台灣繁體）為縣名、酒造、銘柄加上 `zh` 欄位，風味標籤另有中文對照表。網站顯示 `zh`，搜尋同時比對日文與繁體；「御、峯、桝、岳」保留原字。
+
+## 銘柄圖片與介紹
+
+每個銘柄頁都有依資料自動產生的介紹（產地、排名、風味、標籤、得獎、同酒造銘柄）。人工整理的圖片與介紹放在 `data/brands-extra.json`：
+
+```json
+[
+  { "brandId": 123, "image": "https://…/label.jpg", "imageCredit": "酒造官網",
+    "description": "人工撰寫的介紹", "source": "https://…" }
+]
+```
+
+圖片請使用有權使用的來源（酒造授權、自行拍攝、或可商用授權），並填寫 `imageCredit`。

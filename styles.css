@@ -171,3 +171,8 @@ td.num{font-variant-numeric:tabular-nums;white-space:nowrap}
 @media(prefers-reduced-motion:reduce){.tile{transition:none}}
 
 #atb td:nth-child(4),th{white-space:nowrap}
+.intro{max-width:62ch;margin:14px 0 4px;font-size:16px}
+.intro p{margin:0 0 .6em}
+.photo{margin:0;width:clamp(200px,24vw,280px)}
+.photo img{width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:10px;background:var(--paper)}
+.photo figcaption{font-size:13px;color:var(--mute);margin-top:6px}
