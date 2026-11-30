@@ -202,7 +202,7 @@ td.num{font-variant-numeric:tabular-nums;white-space:nowrap}
 .ad-warn{margin:0;padding:6px 10px;font-size:12px;line-height:1.4;text-align:center;background:var(--ink);color:var(--bg);border-radius:0 0 10px 10px}
 .banner-wrap{max-width:1240px;margin:0 auto;padding:20px max(5vw,16px) 0}
 .banner-wrap .ad-txt{flex-direction:row;flex-wrap:wrap;padding:10px 20px 10px 80px;gap:4px 14px}
-.foot-warn{margin-top:10px!important;font-weight:700;color:var(--ink)}
+
 @media(max-width:1080px){.shell{grid-template-columns:minmax(0,1fr)}.rail{padding-top:0}.rail-in{position:static;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr))}.ad-sky .ad-link{aspect-ratio:300/250}}
 @media(max-width:600px){.ad-banner .ad-link{aspect-ratio:320/100}.banner-wrap .ad-txt{flex-direction:column;padding:28px 12px 8px}}
 
@@ -278,3 +278,9 @@ body.luxe .foot a{color:var(--gold)}
 body.luxe .card .meta b,body.luxe .rank .n,.strip-in b{font-variant-numeric:lining-nums tabular-nums}
 @media(max-width:600px){.slide{padding-bottom:128px}.car-nav{left:auto;right:28px;bottom:66px;gap:8px}.car-dots{display:none}.cards.top10{grid-template-columns:repeat(2,minmax(0,1fr))}.cards.top10 .card{min-height:150px;padding:12px;gap:10px}.cards.top10 .vname{font-size:20px}}
 .rail .ad-warn{font-size:11px;letter-spacing:-.01em}
+
+/* 每頁最下方的飲酒警語條 */
+.warn-bar{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 28px;padding:16px max(5vw,16px) calc(16px + env(safe-area-inset-bottom,0px));background:#17171a;color:#fff;font:700 clamp(16px,1.8vw,20px)/1.4 var(--gothic);letter-spacing:.08em;text-align:center}
+.warn-bar span{white-space:nowrap}
+body.luxe .warn-bar{background:#0a0908;color:#f3ecdd;border-top:1px solid rgba(200,168,107,.45)}
+@media(max-width:600px){.warn-bar{flex-direction:column;gap:2px;font-size:16px}}
