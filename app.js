@@ -61,6 +61,7 @@ async function load() {
     } catch (e) { /* 試下一個來源 */ }
   }
   try { ingest(await getJSON('data/awards.json')); } catch (e) { }
+  try { ADS = { ...ADS, ...(await getJSON('data/ads.json')) }; } catch (e) { }
   // 選填：人工整理的銘柄圖片與介紹 [{ brandId, image, imageCredit, description, source }]
   try { for (const x of await getJSON('data/brands-extra.json')) if (x && x.brandId) D.extra.set(+x.brandId, x); } catch (e) { }
   return ok;
@@ -166,7 +167,99 @@ function brandCard(b) {
 }
 
 // ---------- 頁面 ----------
+// ---------- 廣告 ----------
+// 台灣菸酒管理法第 37 條：酒類廣告應明顯標示警語
+const WARN = '禁止酒駕　飲酒過量，有害健康　未滿十八歲禁止飲酒';
+let ADS = { contact: {}, carousel: [], rail: [], banner: [] };
+const okImg = u => /^https:\/\//.test(u || '') || /^data\/[\w./-]+$/.test(u || '');
+const okHref = u => /^https?:\/\//.test(u || '');
+function adContact() {
+  const c = ADS.contact || {};
+  if (okHref(c.url)) return `<a class="ad-c" href="${esc(c.url)}" target="_blank" rel="noopener">刊登洽詢 ↗</a>`;
+  return c.email || c.phone ? `<span class="ad-c">刊登洽詢：${esc(c.email || c.phone)}</span>` : '';
+}
+function adBox(ad, kind, label) {
+  const has = ad && (okImg(ad.image) || ad.title);
+  const tag = `<span class="ad-tag">廣告${has && ad.advertiser ? '・' + esc(ad.advertiser) : ''}</span>`;
+  const body = !has ? `${tag}<span class="ad-txt"><b>廣告位招募中</b><span>${esc(label)}</span>${adContact()}</span>`
+    : okImg(ad.image) ? `${tag}<img src="${esc(ad.image)}" alt="${esc(ad.title || ad.advertiser || '廣告')}" loading="lazy">`
+    : `${tag}<span class="ad-txt"><b>${esc(ad.title)}</b>${ad.text ? `<span>${esc(ad.text)}</span>` : ''}${ad.cta ? `<em>${esc(ad.cta)} →</em>` : ''}</span>`;
+  const link = has && okHref(ad.href) ? `<a class="ad-link" href="${esc(ad.href)}" target="_blank" rel="sponsored noopener">${body}</a>` : `<div class="ad-link">${body}</div>`;
+  return `<div class="ad ad-${kind}${has ? '' : ' ad-ph'}">${link}<p class="ad-warn">${WARN}</p></div>`;
+}
+const rail = () => `<aside class="rail" aria-label="廣告"><div class="rail-in">${adBox(ADS.rail?.[0], 'mrec', '側欄廣告・300×250')}${adBox(ADS.rail?.[1], 'sky', '側欄廣告・300×600')}</div></aside>`;
+const withRail = html => `<div class="shell"><div class="main">${html}</div>${rail()}</div>`;
+const banner = () => `<div class="banner-wrap">${adBox(ADS.banner?.[0], 'banner', '橫幅廣告・970×90')}</div>`;
+
+// ---------- 首頁輪播：網站自家內容與廣告交錯 ----------
+function carousel() {
+  const r1 = D.rankings?.overall?.[0], top = r1 && IDX.brand.get(r1.brandId), tbw = top && IDX.brewery.get(top.breweryId);
+  const aw = D.awards.filter(a => a._id).sort((a, b) => b.year - a.year)[0], awb = aw && IDX.brand.get(aw._id);
+  const house = [
+    { href: '#areas', tone: 'ink', k: '產地地圖', t: `日本 ${fmt(D.breweries.length)} 間酒造`, p: `依都道府縣瀏覽 ${fmt(D.brands.length)} 個銘柄`, cta: '打開產地地圖', v: '酒蔵' },
+    top && { href: `#brand-${top.id}`, tone: 'seal', k: `${ymText()} 全國人氣第一`, t: Z(top), p: tbw ? `${Z(tbw)}・${Z(IDX.area.get(tbw.areaId))}` : '', cta: '看銘柄介紹', v: Z(top) },
+    awb && { href: '#awards', tone: 'cedar', k: `${aw.year} ${aw.competition}`, t: Z(awb), p: String(aw.award).replace(/（.*）/, ''), cta: '看得獎銘柄', v: Z(awb) },
+  ].filter(Boolean);
+  const ads = ADS.carousel?.length ? ADS.carousel : [null, null];
+  const slides = [];
+  for (let i = 0; i < Math.max(house.length, ads.length); i++) { if (house[i]) slides.push(house[i]); if (i < ads.length) slides.push({ ad: ads[i] ?? {} }); }
+  const html = slides.map((s, i) => {
+    if (!s.ad) return `<a class="slide s-${s.tone}" href="${s.href}"><span class="s-v" aria-hidden="true">${esc(s.v)}</span><span class="s-in"><span class="s-k">${esc(s.k)}</span><span class="s-t">${esc(s.t)}</span><span class="s-p">${esc(s.p)}</span><span class="s-cta">${esc(s.cta)} →</span></span></a>`;
+    const a = s.ad;
+    if (okImg(a.image)) {
+      const img = `<img src="${esc(a.image)}" alt="${esc(a.title || a.advertiser || '廣告')}" ${i ? 'loading="lazy"' : ''}>`;
+      return `<div class="slide s-ad"><span class="ad-tag">廣告${a.advertiser ? '・' + esc(a.advertiser) : ''}</span>${okHref(a.href) ? `<a href="${esc(a.href)}" target="_blank" rel="sponsored noopener">${img}</a>` : img}</div>`;
+    }
+    return `<div class="slide s-ph"><span class="ad-tag">廣告</span><span class="s-in"><span class="s-k">首頁輪播廣告位</span><span class="s-t">刊登您的品牌</span><span class="s-p">建議圖片 1600×600・適合台灣酒商、餐廳、酒器與活動</span>${adContact()}</span></div>`;
+  }).join('');
+  return `<section class="car" aria-roledescription="carousel" aria-label="精選與廣告"><div class="car-track" tabindex="0">${html}</div>
+    <div class="car-nav"><button class="car-prev" aria-label="上一張">‹</button><span class="car-dots">${slides.map((_, i) => `<button aria-label="第 ${i + 1} 張"${i ? '' : ' aria-current="true"'}></button>`).join('')}</span><button class="car-next" aria-label="下一張">›</button></div>
+    <p class="ad-warn car-warn">${WARN}</p></section>`;
+}
+let carTimer;
+function bindCarousel() {
+  clearInterval(carTimer);
+  const t = document.querySelector('.car-track'); if (!t) return;
+  const car = t.closest('.car'), n = t.children.length, dots = [...car.querySelectorAll('.car-dots button')];
+  const cur = () => Math.round(t.scrollLeft / t.clientWidth);
+  const go = i => t.scrollTo({ left: ((i + n) % n) * t.clientWidth, behavior: 'smooth' });
+  car.querySelector('.car-prev').onclick = () => go(cur() - 1);
+  car.querySelector('.car-next').onclick = () => go(cur() + 1);
+  dots.forEach((d, i) => d.onclick = () => go(i));
+  t.addEventListener('scroll', () => { const c = cur(); dots.forEach((d, i) => d.toggleAttribute('aria-current', i === c)); }, { passive: true });
+  let paused = false;
+  car.addEventListener('mouseenter', () => paused = true); car.addEventListener('mouseleave', () => paused = false);
+  car.addEventListener('focusin', () => paused = true); car.addEventListener('touchstart', () => paused = true, { passive: true });
+  if (n > 1 && !matchMedia('(prefers-reduced-motion: reduce)').matches)
+    carTimer = setInterval(() => { if (!paused && !document.hidden && document.contains(t)) go(cur() + 1); }, 6000);
+}
+
 function pageHome() {
+  const top = (D.rankings?.overall || []).slice(0, 10).map(r => IDX.brand.get(r.brandId)).filter(Boolean);
+  const aws = D.awards.filter(a => /主席|冠軍/.test(a.award)).sort((a, b) => b.year - a.year || String(a.competition).localeCompare(b.competition)).slice(0, 6);
+  const awItem = a => { const b = a._id && IDX.brand.get(a._id), bw = b && IDX.brewery.get(b.breweryId);
+    return `<li><span class="n" style="font-size:15px">${esc(a.year)}</span><span><span class="nm">${b ? brandLink(b) : esc(a.brand_zh || a.brand)}</span><span class="sub">${esc(a.competition)} ${esc(String(a.award).replace(/（.*）/, ''))}${bw ? '・' + esc(Z(bw)) + '・' + areaName(bw.areaId) : ''}</span></span><span class="sc">${a.product ? esc(a.product) : ''}</span></li>`; };
+  return `${carousel()}
+  <div class="strip"><div class="strip-in"><span><b>${fmt(D.breweries.length)}</b> 間酒造</span><span><b>${fmt(D.brands.length)}</b> 個銘柄</span><span><b>${fmt(D.awards.length)}</b> 筆得獎紀錄</span><span>排名更新：${ymText()}</span></div></div>
+  ${withRail(`<section class="band"><div class="wrap"><div class="panel-h"><h2>本月人氣前十</h2><a href="#ranking">完整排名</a></div>
+      <p class="muted" style="margin:0 0 16px;font-size:13px">${ymText()} · Sakenowa 打卡數據</p><div class="cards top10">${top.map(brandCard).join('')}</div></div></section>
+    <section class="band"><div class="wrap"><div class="panel-h"><h2>得獎焦點</h2><a href="#awards">全部得獎紀錄</a></div>
+      <p class="muted" style="margin:0 0 4px;font-size:13px">IWC 冠軍清酒與 Kura Master 主席獎</p><ol class="rank">${aws.map(awItem).join('')}</ol></div></section>
+    <section class="band"><div class="wrap"><div class="panel-h"><h2>依地方瀏覽</h2><a href="#areas">打開產地地圖</a></div>
+      <p class="lede" style="margin-top:0">數字為各縣收錄的銘柄數。</p><div class="regions">${regionsHtml()}</div></div></section>`)}`;
+}
+
+function regionsHtml() {
+  return REGIONS.map(([rn, prefs]) => {
+    const as = prefs.map(p => D.areas.find(a => a.name === p || short(a.name) === short(p))).filter(Boolean);
+    const brews = as.reduce((s, a) => s + (IDX.brewByArea.get(a.id)?.length || 0), 0);
+    return `<section class="region"><h3>${rn}<small>${fmt(brews)} 酒造</small></h3><ul class="prefs">${as.map(a =>
+      `<li><a href="#area-${a.id}">${esc(Z(a))}<span>${fmt(IDX.brandCountByArea.get(a.id) || 0)}</span></a></li>`).join('')}</ul></section>`;
+  }).join('');
+}
+const ymText = () => D.rankings?.yearMonth ? `${String(D.rankings.yearMonth).slice(0, 4)} 年 ${+String(D.rankings.yearMonth).slice(4)} 月` : '—';
+
+function pageAreas() {
   const counts = [...IDX.brandCountByArea.values()];
   const q = counts.filter(Boolean).sort((a, b) => a - b), cut = k => q[Math.floor((q.length - 1) * k)] ?? 0;
   const lv = n => !n ? 0 : n <= cut(.25) ? 1 : n <= cut(.5) ? 2 : n <= cut(.8) ? 3 : 4;
@@ -177,15 +270,9 @@ function pageHome() {
     const cnt = IDX.brandCountByArea.get(a.id) || 0;
     return `<a class="tile d${lv(cnt)}${topArea.has(a.id) ? ' top1' : ''}" style="grid-area:${r + 1}/${c + 1}/span ${h}/span ${w}" href="#area-${a.id}" title="${esc(Z(a))}：${fmt(IDX.brewByArea.get(a.id)?.length || 0)} 酒造・${fmt(cnt)} 銘柄">${esc(short(Z(a)))}</a>`;
   }).join('');
-  const regions = REGIONS.map(([rn, prefs]) => {
-    const as = prefs.map(p => D.areas.find(a => a.name === p || short(a.name) === short(p))).filter(Boolean);
-    const brews = as.reduce((s, a) => s + (IDX.brewByArea.get(a.id)?.length || 0), 0);
-    return `<section class="region"><h3>${rn}<small>${fmt(brews)} 酒造</small></h3><ul class="prefs">${as.map(a =>
-      `<li><a href="#area-${a.id}">${esc(Z(a))}<span>${fmt(IDX.brandCountByArea.get(a.id) || 0)}</span></a></li>`).join('')}</ul></section>`;
-  }).join('');
-  const ym = D.rankings?.yearMonth ? `${String(D.rankings.yearMonth).slice(0, 4)} 年 ${+String(D.rankings.yearMonth).slice(4)} 月` : '—';
+  const regions = regionsHtml(), ym = ymText();
   return `<section class="band"><div class="wrap">
-    <div class="hero-head"><div><h1>日本全國的清酒<br>依產地、酒造、銘柄一覽</h1>
+    <div class="hero-head"><div><h1>依產地瀏覽<br>日本全國的清酒</h1>
       <p class="lede">點選地圖上的都道府縣進入當地酒造名錄。顏色越深，代表該縣收錄的銘柄越多；紅點標示有銘柄進入全國前十名的縣。</p></div>
       <div class="figs"><div><b>${fmt(D.areas.length)}</b><span>都道府縣</span></div><div><b>${fmt(D.breweries.length)}</b><span>酒造</span></div>
       <div><b>${fmt(D.brands.length)}</b><span>銘柄</span></div><div><b>${fmt(D.awards.length)}</b><span>得獎紀錄</span></div></div></div>
@@ -355,7 +442,7 @@ function pageSearch(q) {
     ${ws.length ? `<h2 style="margin:32px 0 8px">酒造</h2><ul class="ledger">${ws.map(b => `<li><a class="bw" href="#brewery-${b.id}">${esc(Z(b))}</a><span class="muted">${areaName(b.areaId)}・${(IDX.brandByBrew.get(b.id) || []).length} 銘柄</span></li>`).join('')}</ul>` : ''}
     ${!bs.length && !ws.length ? '<p class="muted">找不到符合的銘柄或酒造。日文名稱請試試漢字或平假名。</p>' : ''}</div></section>`;
 }
-const notFound = () => '<section class="band"><div class="wrap"><h1>找不到這一頁</h1><p><a href="#">回到全國地圖</a></p></div></section>';
+const notFound = () => '<section class="band"><div class="wrap"><h1>找不到這一頁</h1><p><a href="#">回到首頁</a></p></div></section>';
 
 function pageLoader() {
   return `<section class="band"><div class="wrap"><div class="empty"><h1 style="font-size:34px">尚未載入資料</h1>
@@ -381,13 +468,16 @@ function route() {
   const h = decodeURIComponent(location.hash.slice(1));
   const [k, v] = [h.split('-')[0], +h.split('-')[1]];
   let nav = 'home';
-  if (k === 'area') app.innerHTML = pageArea(v);
-  else if (k === 'brewery') app.innerHTML = pageBrewery(v);
-  else if (k === 'brand') app.innerHTML = pageBrand(v);
-  else if (k === 'ranking') { app.innerHTML = pageRanking(); nav = 'ranking'; bindRanking(); }
-  else if (k === 'awards') { app.innerHTML = pageAwards(); nav = 'awards'; bindAwards(); }
-  else if (k === 'search') app.innerHTML = pageSearch(document.getElementById('q').value);
-  else app.innerHTML = pageHome();
+  clearInterval(carTimer);
+  if (k === 'areas') { app.innerHTML = pageAreas(); nav = 'areas'; }
+  else if (k === 'area') { app.innerHTML = withRail(pageArea(v)); nav = 'areas'; }
+  else if (k === 'brewery') app.innerHTML = withRail(pageBrewery(v));
+  else if (k === 'brand') app.innerHTML = withRail(pageBrand(v));
+  else if (k === 'ranking') { app.innerHTML = banner() + pageRanking(); nav = 'ranking'; bindRanking(); }
+  else if (k === 'awards') { app.innerHTML = banner() + pageAwards(); nav = 'awards'; bindAwards(); }
+  else if (k === 'search') app.innerHTML = withRail(pageSearch(document.getElementById('q').value));
+  else { app.innerHTML = pageHome(); bindCarousel(); }
+  document.body.classList.toggle('luxe', !['areas', 'area', 'brewery', 'brand', 'ranking', 'awards', 'search'].includes(k));
   document.querySelectorAll('[data-nav]').forEach(a => a.toggleAttribute('aria-current', a.dataset.nav === nav && k !== 'search'));
   const af = document.getElementById('af');
   if (af) { const lis = [...document.querySelectorAll('#ledger>li')], n = document.getElementById('afn');
