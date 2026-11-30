@@ -30,10 +30,12 @@ npx serve .                   # 或 python3 -m http.server
 Sakenowa 不含得獎資料，請自行整理到 `data/awards.json`：
 
 ```json
-[
-  { "brand": "銘柄名", "brewery": "酒造名", "competition": "IWC", "year": 2025,
-    "award": "Gold", "category": "純米吟醸", "source": "https://…" }
-]
+{
+  "awards": [
+    { "brand": "銘柄名", "brewery": "酒造名", "competition": "IWC", "year": 2025,
+      "award": "Gold", "category": "純米吟醸", "source": "https://…" }
+  ]
+}
 ```
 
 比對順序：`brandId` → 酒造名（自動去除「株式会社」等）＋`prefecture` → 同縣唯一同名銘柄。選填欄位：`product`（商品名）、`note`（來源可信度說明，會以紅字顯示）。建議來源：全國新酒鑑評會（酒類總合研究所）、IWC SAKE 部門、Kura Master、全米日本酒歓評会。
@@ -51,10 +53,12 @@ Sakenowa 不含得獎資料，請自行整理到 `data/awards.json`：
 每個銘柄頁都有依資料自動產生的介紹（產地、排名、風味、標籤、得獎、同酒造銘柄）。人工整理的圖片與介紹放在 `data/brands-extra.json`：
 
 ```json
-[
-  { "brandId": 123, "image": "https://…/label.jpg", "imageCredit": "酒造官網",
-    "description": "人工撰寫的介紹", "source": "https://…" }
-]
+{
+  "items": [
+    { "brandId": 123, "image": "https://…/label.jpg", "imageCredit": "酒造官網",
+      "description": "人工撰寫的介紹", "source": "https://…" }
+  ]
+}
 ```
 
 圖片請使用有權使用的來源（酒造授權、自行拍攝、或可商用授權），並填寫 `imageCredit`。
@@ -86,3 +90,30 @@ Sakenowa 不含得獎資料，請自行整理到 `data/awards.json`：
 - 圖片可以放在 `data/ads/` 資料夾（寫 `data/ads/檔名.jpg`），或填 `https://` 網址。
 - 每個版位都會自動加上「廣告」標示和菸酒管理法要求的警語：「禁止酒駕　飲酒過量，有害健康　未滿十八歲禁止飲酒」。廣告圖片本身也建議放上警語。
 - 廣告連結會加上 `rel="sponsored"`，並在新分頁開啟。
+
+## 後台（上傳資料）
+
+網址：`https://maogesays-spec.github.io/sake-db/admin/`
+
+後台使用 [Sveltia CMS](https://github.com/sveltia/sveltia-cms)（MIT 授權），程式檔放在本站 `admin/vendor/`，不從外部 CDN 載入。可以編輯：
+
+- **廣告**：首頁輪播、側欄、橫幅、刊登洽詢資訊（`data/ads.json`）
+- **得獎紀錄**（`data/awards.json`）
+- **銘柄圖片與介紹**（`data/brands-extra.json`）
+- 上傳的圖片存在 `data/uploads/`
+
+按下儲存後，後台會直接 commit 到 `main`，自動觸發發布，約 1～2 分鐘後網站更新。
+
+### 登入方式：GitHub 精細權杖
+
+1. 到 GitHub → Settings → Developer settings → Personal access tokens → **Fine-grained tokens** → Generate new token
+2. **Repository access** 選 *Only select repositories* → `maogesays-spec/sake-db`
+3. **Permissions** → Repository permissions → **Contents: Read and write**（其他都不要開）
+4. **Expiration** 建議 90 天，到期再重新產生
+5. 打開後台，選 **Sign In Using Access Token**，貼上權杖
+
+權杖只會存在你自己這台電腦的瀏覽器裡。不要把權杖貼到任何其他地方，也不要存進 repo。用完可以按後台右上角登出；懷疑外洩時，立刻到 GitHub 刪除該權杖。
+
+## 資安
+
+詳見 [SECURITY.md](SECURITY.md)。`.github/workflows/security.yml` 會在每次修改與每週一自動掃描。

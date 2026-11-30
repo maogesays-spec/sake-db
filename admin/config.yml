@@ -1,0 +1,109 @@
+# 杉玉錄後台設定（Sveltia CMS）
+# 登入：用 GitHub 精細權杖（Fine-grained token），只授權 maogesays-spec/sake-db 的 Contents 讀寫
+backend:
+  name: github
+  repo: maogesays-spec/sake-db
+  branch: main
+  commit_messages:
+    create: '後台新增 {{collection}}：{{slug}}'
+    update: '後台更新 {{collection}}：{{slug}}'
+    delete: '後台刪除 {{collection}}：{{slug}}'
+    uploadMedia: '後台上傳圖片：{{path}}'
+    deleteMedia: '後台刪除圖片：{{path}}'
+
+locale: zh-Hant
+site_url: https://maogesays-spec.github.io/sake-db/
+display_url: https://maogesays-spec.github.io/sake-db/
+logo_url: ../assets/logo-128.png
+
+# 上傳的圖片存放位置；網站上以 data/uploads/檔名 引用
+media_folder: data/uploads
+public_folder: data/uploads
+
+collections:
+  - name: ads
+    label: 廣告
+    files:
+      - name: ads
+        label: 廣告版位
+        file: data/ads.json
+        format: json
+        fields:
+          - name: contact
+            label: 刊登洽詢（空的廣告位會顯示）
+            widget: object
+            fields:
+              - { name: email, label: Email, widget: string, required: false }
+              - { name: phone, label: 電話, widget: string, required: false }
+              - { name: url, label: 洽詢網址（https://）, widget: string, required: false, pattern: ['^$|^https://', '請填 https:// 開頭的網址'] }
+          - name: carousel
+            label: 首頁輪播（建議 1600×600，重要文字放中間）
+            widget: list
+            required: false
+            fields: &adfields
+              - { name: image, label: 圖片, widget: image, required: false }
+              - { name: href, label: 點擊連結（https://）, widget: string, required: false, pattern: ['^$|^https://', '請填 https:// 開頭的網址'] }
+              - { name: advertiser, label: 廣告主名稱, widget: string }
+              - { name: title, label: 標題（沒有圖片時顯示，也是圖片的替代文字）, widget: string, required: false }
+              - { name: text, label: 說明文字（沒有圖片時顯示）, widget: string, required: false }
+              - { name: cta, label: 按鈕文字（沒有圖片時顯示）, widget: string, required: false }
+          - name: rail
+            label: 側欄（第 1 個 300×250、第 2 個 300×600）
+            widget: list
+            required: false
+            max: 2
+            fields: *adfields
+          - name: banner
+            label: 橫幅（970×90，排名頁與得獎頁上方）
+            widget: list
+            required: false
+            max: 1
+            fields: *adfields
+
+  - name: awards
+    label: 得獎紀錄
+    files:
+      - name: awards
+        label: 得獎紀錄
+        file: data/awards.json
+        format: json
+        fields:
+          - name: awards
+            label: 得獎紀錄
+            label_singular: 一筆得獎紀錄
+            widget: list
+            summary: '{{year}} {{competition}} {{award}}｜{{brand}}'
+            fields:
+              - { name: year, label: 年份, widget: number, value_type: int, min: 1900, max: 2100 }
+              - { name: competition, label: 賽事, widget: select, options: [IWC, 全國新酒鑑評會, Kura Master, 全米日本酒歓評会, 其他] }
+              - { name: award, label: 獎項（例：金獎、冠軍清酒（Champion Sake））, widget: string }
+              - { name: brand, label: 銘柄（日文原名，用來對應 Sakenowa 資料）, widget: string }
+              - { name: brand_zh, label: 銘柄（繁體，對應不到時顯示）, widget: string, required: false }
+              - { name: brewery, label: 酒造（日文原名）, widget: string, required: false }
+              - { name: brewery_zh, label: 酒造（繁體）, widget: string, required: false }
+              - { name: prefecture, label: 都道府縣（日文，例：山形県）, widget: string, required: false }
+              - { name: brandId, label: "Sakenowa 銘柄編號（選填，銘柄頁網址 #brand- 後面的數字）", widget: number, value_type: int, required: false }
+              - { name: product, label: 商品名, widget: string, required: false }
+              - { name: category, label: 類別, widget: string, required: false }
+              - { name: source, label: 來源網址（https://）, widget: string, pattern: ['^https://', '請填 https:// 開頭的網址'] }
+              - { name: note, label: 備註（來源可信度等，會以紅字顯示）, widget: string, required: false }
+
+  - name: extra
+    label: 銘柄圖片與介紹
+    files:
+      - name: brands-extra
+        label: 銘柄圖片與介紹
+        file: data/brands-extra.json
+        format: json
+        fields:
+          - name: items
+            label: 銘柄
+            label_singular: 一個銘柄
+            widget: list
+            summary: '#{{brandId}} {{description}}'
+            fields:
+              - { name: brandId, label: "Sakenowa 銘柄編號（銘柄頁網址 #brand- 後面的數字）", widget: number, value_type: int }
+              - { name: image, label: 酒標圖片（請使用有權使用的圖片）, widget: image, required: false }
+              - { name: imageCredit, label: 圖片來源／授權, widget: string, required: false }
+              - { name: description, label: 人工介紹, widget: text, required: false }
+              - { name: source, label: 介紹來源網址（https://）, widget: string, required: false, pattern: ['^$|^https://', '請填 https:// 開頭的網址'] }

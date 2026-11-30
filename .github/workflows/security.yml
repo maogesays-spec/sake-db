@@ -1,0 +1,48 @@
+# 資安掃描：程式碼弱點（semgrep）、外洩的密碼或金鑰（detect-secrets）、套件漏洞（npm audit）
+# 任何一項發現問題，這個流程就會失敗，GitHub 會寄信通知 repo 擁有者
+name: 資安掃描
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: '23 2 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 22
+      - name: 安裝掃描工具
+        run: python3 -m pip install --quiet semgrep==1.187.0 detect-secrets==1.5.0
+
+      - name: 程式碼弱點掃描（semgrep）
+        run: |
+          semgrep scan --metrics=off --error \
+            --config p/javascript --config p/xss --config p/secrets --config p/github-actions \
+            --exclude node_modules --exclude 'data/*.json' --exclude package-lock.json --exclude admin/vendor
+
+      - name: 外洩密碼與金鑰掃描（detect-secrets，含 git 歷史）
+        run: |
+          detect-secrets scan --all-files --exclude-files 'node_modules|package-lock\.json|data/.*\.json|admin/vendor' . > secrets.json
+          python3 -c "import json,sys;d=json.load(open('secrets.json'))['results'];n=sum(len(v) for v in d.values());[print('發現:',k,[x['type'] for x in v]) for k,v in d.items()];print('目前檔案發現',n,'筆');sys.exit(1 if n else 0)"
+          if git log -p --all -- . ':!admin/vendor' ':!package-lock.json' | grep -nE '(ghp_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{40,}|AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY-----|sk-[A-Za-z0-9]{32,})'; then
+            echo "git 歷史中發現疑似金鑰"; exit 1
+          fi
+          echo "git 歷史未發現金鑰"
+
+      - name: 套件漏洞檢查（npm audit）
+        run: |
+          npm ci
+          npm audit --audit-level=moderate

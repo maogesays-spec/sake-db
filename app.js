@@ -40,16 +40,32 @@ const FLAVORS = ['華麗', '芳醇', '厚重', '沉穩', '辛口', '輕快'];
 const D = { areas: [], breweries: [], brands: [], rankings: null, charts: new Map(), tags: new Map(), brandTags: new Map(), awards: [], extra: new Map() };
 const IDX = {};
 
+// 外部資料一律視為不可信：數字欄位強制轉成數字、文字欄位轉成字串，避免被塞入 HTML
+const num = v => { const n = Number(v); return Number.isFinite(n) ? n : NaN; };
+const str = v => v == null ? '' : String(v);
+const arr = v => Array.isArray(v) ? v : [];
+const okId = o => Number.isInteger(o.id) && o.id >= 0;
+function cleanAward(a) {
+  if (!a || typeof a !== 'object') return null;
+  const o = {};
+  for (const k of ['competition', 'award', 'brand', 'brand_zh', 'brewery', 'brewery_zh', 'prefecture', 'product', 'category', 'source', 'note']) if (a[k] != null) o[k] = str(a[k]);
+  o.year = Number.isInteger(num(a.year)) ? num(a.year) : '';
+  if (a.brandId != null && Number.isInteger(num(a.brandId))) o.brandId = num(a.brandId);
+  return o;
+}
 function ingest(json) {
   if (!json || typeof json !== 'object') return;
-  if (Array.isArray(json)) { D.awards = json; return; }
-  if (json.areas && !json.overall) D.areas = json.areas;
-  if (json.breweries) D.breweries = json.breweries;
-  if (json.brands) D.brands = json.brands;
-  if (json.overall) D.rankings = json;
-  if (json.flavorCharts) D.charts = new Map(json.flavorCharts.map(c => [c.brandId, c]));
-  if (json.tags) D.tags = new Map(json.tags.map(t => [t.id, t.zh || t.tag]));
-  if (json.flavorTags) D.brandTags = new Map(json.flavorTags.map(t => [t.brandId, t.tagIds || []]));
+  if (Array.isArray(json) || Array.isArray(json.awards)) { D.awards = arr(json.awards ?? json).map(cleanAward).filter(Boolean); return; }
+  if (json.areas && !json.overall) D.areas = arr(json.areas).map(a => ({ id: num(a.id), name: str(a.name), zh: str(a.zh) })).filter(okId);
+  if (json.breweries) D.breweries = arr(json.breweries).map(b => ({ id: num(b.id), name: str(b.name), zh: str(b.zh), areaId: num(b.areaId) })).filter(okId);
+  if (json.brands) D.brands = arr(json.brands).map(b => ({ id: num(b.id), name: str(b.name), zh: str(b.zh), breweryId: num(b.breweryId) })).filter(okId);
+  if (json.overall) {
+    const rk = r => ({ rank: num(r.rank), score: num(r.score), brandId: num(r.brandId) });
+    D.rankings = { yearMonth: /^\d{6}$/.test(str(json.yearMonth)) ? str(json.yearMonth) : '', overall: arr(json.overall).map(rk), areas: arr(json.areas).map(a => ({ areaId: num(a.areaId), ranking: arr(a.ranking).map(rk) })) };
+  }
+  if (json.flavorCharts) D.charts = new Map(arr(json.flavorCharts).map(c => [num(c.brandId), { f1: num(c.f1), f2: num(c.f2), f3: num(c.f3), f4: num(c.f4), f5: num(c.f5), f6: num(c.f6) }]));
+  if (json.tags) D.tags = new Map(arr(json.tags).map(t => [num(t.id), str(t.zh || t.tag)]));
+  if (json.flavorTags) D.brandTags = new Map(arr(json.flavorTags).map(t => [num(t.brandId), arr(t.tagIds).map(num)]));
 }
 
 async function getJSON(url) { const r = await fetch(url); if (!r.ok) throw new Error(url + ' ' + r.status); return r.json(); }
@@ -63,9 +79,15 @@ async function load() {
     } catch (e) { /* 試下一個來源 */ }
   }
   try { ingest(await getJSON('data/awards.json')); } catch (e) { }
-  try { ADS = { ...ADS, ...(await getJSON('data/ads.json')) }; } catch (e) { }
+  try {
+    const j = await getJSON('data/ads.json'), ad = a => a && typeof a === 'object' ? Object.fromEntries(['image', 'href', 'advertiser', 'title', 'text', 'cta'].map(k => [k, str(a[k])])) : null;
+    ADS = { contact: { email: str(j.contact?.email), phone: str(j.contact?.phone), url: str(j.contact?.url) }, carousel: arr(j.carousel).map(ad).filter(Boolean), rail: arr(j.rail).map(ad), banner: arr(j.banner).map(ad) };
+  } catch (e) { }
   // 選填：人工整理的銘柄圖片與介紹 [{ brandId, image, imageCredit, description, source }]
-  try { for (const x of await getJSON('data/brands-extra.json')) if (x && x.brandId) D.extra.set(+x.brandId, x); } catch (e) { }
+  try {
+    const j = await getJSON('data/brands-extra.json');
+    for (const x of arr(j.items ?? j)) if (x && Number.isInteger(num(x.brandId))) D.extra.set(num(x.brandId), { image: str(x.image), imageCredit: str(x.imageCredit), description: str(x.description), source: str(x.source) });
+  } catch (e) { }
   return ok;
 }
 
@@ -173,7 +195,8 @@ function brandCard(b) {
 // 台灣菸酒管理法第 37 條：酒類廣告應明顯標示警語
 const WARN = '禁止酒駕　飲酒過量，有害健康　未滿十八歲禁止飲酒';
 let ADS = { contact: {}, carousel: [], rail: [], banner: [] };
-const okImg = u => /^https:\/\//.test(u || '') || /^data\/[\w./-]+$/.test(u || '');
+// 圖片只接受 https 網址或網站內 data/ 底下的檔案（擋掉 javascript:、http: 等）
+const okImg = u => /^https:\/\/[^\s"'<>]+$/.test(u || '') || /^data\/(?!.*\.\.)[^"'<>:\\\n]+$/.test(u || '');
 const okHref = u => /^https?:\/\//.test(u || '');
 function adContact() {
   const c = ADS.contact || {};
@@ -259,7 +282,7 @@ function regionsHtml() {
       `<li><a href="#area-${a.id}">${esc(Z(a))}<span>${fmt(IDX.brandCountByArea.get(a.id) || 0)}</span></a></li>`).join('')}</ul></section>`;
   }).join('');
 }
-const ymText = () => D.rankings?.yearMonth ? `${String(D.rankings.yearMonth).slice(0, 4)} 年 ${+String(D.rankings.yearMonth).slice(4)} 月` : '—';
+const ymText = () => /^\d{6}$/.test(D.rankings?.yearMonth || '') ? `${D.rankings.yearMonth.slice(0, 4)} 年 ${+D.rankings.yearMonth.slice(4)} 月` : '—';
 
 function pageAreas() {
   const counts = [...IDX.brandCountByArea.values()];
@@ -337,7 +360,7 @@ function describe(b) {
   const bw = IDX.brewery.get(b.breweryId), o = IDX.overall.get(b.id), ar = IDX.areaRank.get(b.id);
   const out = [];
   out.push(`${Z(b)}是${bw ? `位於${Z(IDX.area.get(bw.areaId))}的${Z(bw)}` : ''}所釀造的日本酒銘柄。`);
-  const ym = D.rankings?.yearMonth ? `${String(D.rankings.yearMonth).slice(0, 4)} 年 ${+String(D.rankings.yearMonth).slice(4)} 月` : '';
+  const ym = ymText() === '—' ? '' : ymText();
   if (o) out.push(`在 Sakenowa ${ym}的人氣排名中名列全國第 ${o.rank} 名${ar ? `、縣內第 ${ar.rank} 名` : ''}。`);
   else if (ar) out.push(`在 Sakenowa ${ym}的人氣排名中名列縣內第 ${ar.rank} 名。`);
   const c = D.charts.get(b.id);
@@ -374,7 +397,7 @@ function pageBrand(id) {
   const sib = (IDX.brandByBrew.get(b.breweryId) || []).filter(x => x.id !== id).sort(brandSort);
   return `<section class="band"><div class="wrap">
     <div class="crumbs"><a href="#">全國</a> / ${bw ? `<a href="#area-${bw.areaId}">${areaName(bw.areaId)}</a> / <a href="#brewery-${bw.id}">${esc(Z(bw))}</a>` : ''}</div>
-    <div class="label">${(() => { const x = D.extra.get(id); return x?.image && /^https?:\/\/|^data\//.test(x.image) ? `<figure class="photo"><img src="${esc(x.image)}" alt="${esc(Z(b))} 酒標" loading="lazy">${x.imageCredit ? `<figcaption>圖片：${esc(x.imageCredit)}</figcaption>` : ''}</figure>` : ''; })() || `<div class="label-card"><span class="small">${bw ? esc(Z(bw)) : ''}<br>${bw ? areaName(bw.areaId) : ''}</span><span class="big">${esc(Z(b))}</span>
+    <div class="label">${(() => { const x = D.extra.get(id); return okImg(x?.image) ? `<figure class="photo"><img src="${esc(x.image)}" alt="${esc(Z(b))} 酒標" loading="lazy">${x.imageCredit ? `<figcaption>圖片：${esc(x.imageCredit)}</figcaption>` : ''}</figure>` : ''; })() || `<div class="label-card"><span class="small">${bw ? esc(Z(bw)) : ''}<br>${bw ? areaName(bw.areaId) : ''}</span><span class="big">${esc(Z(b))}</span>
       ${o && o.rank <= 10 ? `<span class="stamp">全國<br>${o.rank}位</span>` : aws.length ? '<span class="stamp">得獎</span>' : ''}</div>`}
     <div><h1>${esc(Z(b))}</h1>${ja(b)}
       <div class="intro">${D.extra.get(id)?.description ? `<p>${esc(D.extra.get(id).description)}${/^https?:\/\//.test(D.extra.get(id).source || '') ? ` <a href="${esc(D.extra.get(id).source)}" rel="noopener">來源</a>` : ''}</p>` : ''}<p>${esc(describe(b))}</p></div>${extLinks(b, bw)}
