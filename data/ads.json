@@ -1,5 +1,9 @@
 {
-  "contact": { "email": "", "url": "" },
+  "contact": {
+    "email": "maogesays@gmail.com",
+    "phone": "",
+    "url": ""
+  },
   "carousel": [],
   "rail": [],
   "banner": []
