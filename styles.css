@@ -280,10 +280,11 @@ body.luxe .card .meta b,body.luxe .rank .n,.strip-in b{font-variant-numeric:lini
 .rail .ad-warn{font-size:11px;letter-spacing:-.01em}
 
 /* 每頁最下方的飲酒警語條 */
-.warn-bar{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 28px;padding:16px max(5vw,16px) calc(16px + env(safe-area-inset-bottom,0px));background:#17171a;color:#fff;font:700 clamp(16px,1.8vw,20px)/1.4 var(--gothic);letter-spacing:.08em;text-align:center}
+/* 飲酒警語：捲動時固定在畫面最下方（sticky：到頁尾時停回原位，不蓋住頁尾） */
+.warn-bar{position:sticky;bottom:0;z-index:20;display:flex;flex-wrap:wrap;justify-content:center;gap:2px 24px;padding:9px max(5vw,16px) calc(9px + env(safe-area-inset-bottom,0px));background:#17171a;color:#fff;font:700 clamp(14px,1.4vw,17px)/1.4 var(--gothic);letter-spacing:.08em;text-align:center;box-shadow:0 -6px 18px rgba(0,0,0,.18)}
 .warn-bar span{white-space:nowrap}
-body.luxe .warn-bar{background:#0a0908;color:#f3ecdd;border-top:1px solid rgba(200,168,107,.45)}
-@media(max-width:600px){.warn-bar{flex-direction:column;gap:2px;font-size:16px}}
+body.luxe .warn-bar{background:#0a0908;color:#f3ecdd;border-top:1px solid rgba(200,168,107,.45);box-shadow:0 -6px 18px rgba(0,0,0,.5)}
+@media(max-width:600px){.warn-bar{gap:0 10px;padding-top:7px;padding-bottom:calc(7px + env(safe-area-inset-bottom,0px));font-size:13px;letter-spacing:.02em}}
 .ver{margin-top:8px!important;font-size:12px}
 
 /* 毛哥說 logo（朱印）＋ 杉玉錄 */
