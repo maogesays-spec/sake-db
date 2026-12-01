@@ -9,10 +9,9 @@ on:
     - cron: '17 3 2 * *'
   workflow_dispatch:
 
+# 預設只給讀取權限，各 job 依需要再開（最小權限）
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
   group: pages
@@ -21,6 +20,9 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: read
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
@@ -34,6 +36,9 @@ jobs:
         run: |
           mkdir -p _site
           cp -r index.html app.js styles.css data assets admin _site/
+          # 遠振（Apache/LiteSpeed）用的安全標頭；GitHub Pages 會忽略
+          cp hosting/.htaccess _site/.htaccess
+          cp hosting/admin.htaccess _site/admin/.htaccess
           # 加上版本號，避免瀏覽器沿用快取的舊版 app.js / styles.css
           sed -i "s/__VERSION__/${GITHUB_SHA::7}/g" _site/index.html
           grep -o 'v=[0-9a-f]*' _site/index.html
@@ -43,15 +48,19 @@ jobs:
           path: _site
       # 另存一份給遠振部署用
       - name: 保存網站檔案給遠振部署
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: site-cpanel
           path: _site
           retention-days: 1
+          include-hidden-files: true
 
   deploy:
     needs: build
     runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
@@ -63,14 +72,16 @@ jobs:
   deploy-cpanel:
     needs: build
     runs-on: ubuntu-latest
+    # 不需要任何 GitHub 權限，只用到 FTP 的 Secrets
+    permissions: {}
     steps:
       - name: 取回網站檔案
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: site-cpanel
           path: _site
       - name: 透過 FTP 上傳到遠振
-        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        uses: SamKirkland/FTP-Deploy-Action@8e83cea8672e3fbcbb9fdafff34debf6ae4c5f65 # v4.3.5（第三方，會拿到 FTP 密碼，務必鎖定 SHA）
         with:
           server: ${{ secrets.FTP_SERVER }}
           username: ${{ secrets.FTP_USERNAME }}

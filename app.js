@@ -43,6 +43,7 @@ const IDX = {};
 // 外部資料一律視為不可信：數字欄位強制轉成數字、文字欄位轉成字串，避免被塞入 HTML
 const num = v => { const n = Number(v); return Number.isFinite(n) ? n : NaN; };
 const str = v => v == null ? '' : String(v);
+const imgPath = v => str(v).trim().replace(/^\/+(?=data\/)/, '');
 const arr = v => Array.isArray(v) ? v : [];
 const okId = o => Number.isInteger(o.id) && o.id >= 0;
 function cleanAward(a) {
@@ -80,13 +81,13 @@ async function load() {
   }
   try { ingest(await getJSON('data/awards.json')); } catch (e) { }
   try {
-    const j = await getJSON('data/ads.json'), ad = a => a && typeof a === 'object' ? Object.fromEntries(['image', 'href', 'advertiser', 'title', 'text', 'cta'].map(k => [k, str(a[k])])) : null;
+    const j = await getJSON('data/ads.json'), ad = a => a && typeof a === 'object' ? Object.fromEntries(['image', 'href', 'advertiser', 'title', 'text', 'cta'].map(k => [k, k === 'image' ? imgPath(a[k]) : str(a[k])])) : null;
     ADS = { contact: { email: str(j.contact?.email), phone: str(j.contact?.phone), url: str(j.contact?.url) }, carousel: arr(j.carousel).map(ad).filter(Boolean), rail: arr(j.rail).map(ad), banner: arr(j.banner).map(ad) };
   } catch (e) { }
   // 選填：人工整理的銘柄圖片與介紹 [{ brandId, image, imageCredit, description, source }]
   try {
     const j = await getJSON('data/brands-extra.json');
-    for (const x of arr(j.items ?? j)) if (x && Number.isInteger(num(x.brandId))) D.extra.set(num(x.brandId), { image: str(x.image), imageCredit: str(x.imageCredit), description: str(x.description), source: str(x.source) });
+    for (const x of arr(j.items ?? j)) if (x && Number.isInteger(num(x.brandId))) D.extra.set(num(x.brandId), { image: imgPath(x.image), imageCredit: str(x.imageCredit), description: str(x.description), source: str(x.source) });
   } catch (e) { }
   return ok;
 }
@@ -389,6 +390,9 @@ function extLinks(b, bw) {
   return `<div class="ext">${L.map(([u, t]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(t)} ↗</a>`).join('')}</div>`;
 }
 
+// 多段文字：空行分段、單一換行轉成 <br>（每段都先跳脫）
+const paras = t => str(t).trim() ? str(t).trim().split(/\n\s*\n/).map(p => `<p>${esc(p.trim()).replace(/\n/g, '<br>')}</p>`).join('') : '';
+
 function pageBrand(id) {
   const b = IDX.brand.get(id); if (!b) return notFound();
   const bw = IDX.brewery.get(b.breweryId), o = IDX.overall.get(id), ar = IDX.areaRank.get(id);
@@ -400,7 +404,7 @@ function pageBrand(id) {
     <div class="label">${(() => { const x = D.extra.get(id); return okImg(x?.image) ? `<figure class="photo"><img src="${esc(x.image)}" alt="${esc(Z(b))} 酒標" loading="lazy">${x.imageCredit ? `<figcaption>圖片：${esc(x.imageCredit)}</figcaption>` : ''}</figure>` : ''; })() || `<div class="label-card"><span class="small">${bw ? esc(Z(bw)) : ''}<br>${bw ? areaName(bw.areaId) : ''}</span><span class="big">${esc(Z(b))}</span>
       ${o && o.rank <= 10 ? `<span class="stamp">全國<br>${o.rank}位</span>` : aws.length ? '<span class="stamp">得獎</span>' : ''}</div>`}
     <div><h1>${esc(Z(b))}</h1>${ja(b)}
-      <div class="intro">${D.extra.get(id)?.description ? `<p>${esc(D.extra.get(id).description)}${/^https?:\/\//.test(D.extra.get(id).source || '') ? ` <a href="${esc(D.extra.get(id).source)}" rel="noopener">來源</a>` : ''}</p>` : ''}<p>${esc(describe(b))}</p></div>${extLinks(b, bw)}
+      <div class="intro">${paras(D.extra.get(id)?.description)}${D.extra.get(id)?.description && /^https:\/\//.test(D.extra.get(id).source || '') ? `<p class="src"><a href="${esc(D.extra.get(id).source)}" target="_blank" rel="noopener">介紹來源 ↗</a></p>` : ''}${D.extra.get(id)?.description ? '<h3 class="intro-h">數據摘要</h3>' : ''}<p>${esc(describe(b))}</p></div>${extLinks(b, bw)}
       <div class="facts"><div><b>${o ? o.rank + ' 位' : '—'}</b><span>全國排名</span></div><div><b>${ar ? ar.rank + ' 位' : '—'}</b><span>縣內排名</span></div>
       <div><b>${o ? Number(o.score).toFixed(2) : ar ? Number(ar.score).toFixed(2) : '—'}</b><span>人氣分數</span></div><div><b>${aws.length}</b><span>得獎紀錄</span></div></div>
       <div class="cols"><div><h3>風味圖</h3>${radar(D.charts.get(id))}</div>

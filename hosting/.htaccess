@@ -1,0 +1,16 @@
+# 杉玉錄：遠振 cPanel（Apache / LiteSpeed）設定。GitHub Pages 會忽略這個檔案。
+# 全部包在 IfModule 裡：主機沒有對應模組時直接略過，不會造成 500 錯誤。
+
+<IfModule mod_headers.c>
+  Header always set X-Content-Type-Options "nosniff"
+  Header always set X-Frame-Options "SAMEORIGIN"
+  Header always set Referrer-Policy "strict-origin-when-cross-origin"
+  Header always set Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+</IfModule>
+
+# FTP 部署工具留在主機上的同步紀錄（含所有檔案清單與雜湊），不對外公開
+<IfModule mod_authz_core.c>
+  <Files ".ftp-deploy-sync-state.json">
+    Require all denied
+  </Files>
+</IfModule>
