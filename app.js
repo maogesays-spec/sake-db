@@ -81,6 +81,11 @@ async function load() {
   }
   try { ingest(await getJSON('data/awards.json')); } catch (e) { }
   try {
+    const m = await getJSON('data/japan-map.json');
+    const prefs = arr(m.prefectures).filter(p => /^[MmLlHhVvCcSsQqTtAaZz0-9.,\s\-eE]+$/.test(str(p.d))).map(p => ({ id: str(p.id).replace(/[^a-z]/g, ''), name: str(p.name), d: str(p.d) }));
+    if (prefs.length > 40) D.map = { vb: /^[\d.\s-]+$/.test(str(m.viewBox)) ? str(m.viewBox) : '0 0 438 516', prefs };
+  } catch (e) { }
+  try {
     const j = await getJSON('data/ads.json'), ad = a => a && typeof a === 'object' ? Object.fromEntries(['image', 'href', 'advertiser', 'title', 'text', 'cta'].map(k => [k, k === 'image' ? imgPath(a[k]) : str(a[k])])) : null;
     ADS = { contact: { email: str(j.contact?.email), phone: str(j.contact?.phone), url: str(j.contact?.url) }, carousel: arr(j.carousel).map(ad).filter(Boolean), rail: arr(j.rail).map(ad), banner: arr(j.banner).map(ad) };
   } catch (e) { }
@@ -285,6 +290,91 @@ function regionsHtml() {
 }
 const ymText = () => /^\d{6}$/.test(D.rankings?.yearMonth || '') ? `${D.rankings.yearMonth.slice(0, 4)} 年 ${+D.rankings.yearMonth.slice(4)} 月` : '—';
 
+// ---------- 產地地圖（木版畫風：墨色濃淡、套色錯位的影子、青海波的海） ----------
+function atlasHtml(lv, topArea) {
+  const byJa = new Map(D.areas.map(a => [a.name, a]));
+  const ring = (cx, cy) => [9, 6.5, 4, 1.6].map((r, i) => `<circle cx="${cx}" cy="${cy}" r="${r}"${i ? ' fill="none"' : ''}/>`).join('');
+  const land = D.map.prefs.map(p => {
+    const a = byJa.get(p.name), cnt = a ? IDX.brandCountByArea.get(a.id) || 0 : 0, nm = esc(a ? short(Z(a)) : short(p.name));
+    return `<a class="pref d${lv(cnt)}${a && topArea.has(a.id) ? ' top' : ''}" data-pid="${p.id}"${a ? ` href="#area-${a.id}" data-area="${a.id}"` : ''} aria-label="${nm}：${fmt(cnt)} 個銘柄"><path d="${p.d}"/></a>`;
+  }).join('');
+  return `<div class="atlas">
+    <figure class="atlas-map">
+      <svg id="jmap" viewBox="${D.map.vb}" role="group" aria-label="日本各都道府縣的銘柄數地圖">
+        <defs><pattern id="sgh" width="18" height="9" patternUnits="userSpaceOnUse"><g class="sgh">${ring(9, 4.5)}${ring(0, 9)}${ring(18, 9)}</g></pattern></defs>
+        <rect class="sea" x="-600" y="-600" width="1700" height="1800" fill="url(#sgh)"/>
+        <g class="inset" aria-hidden="true"></g>
+        <g class="shadow" aria-hidden="true">${D.map.prefs.map(p => `<path data-pid="${p.id}" d="${p.d}"/>`).join('')}</g>
+        <g class="land">${land}</g>
+        <g class="labels" aria-hidden="true"></g>
+      </svg>
+      <figcaption>地圖底圖：<a href="https://github.com/VictorCazanave/svg-maps" target="_blank" rel="noopener">svg-maps/japan</a>（CC BY 4.0），沖繩縣移至左上角框內。</figcaption>
+    </figure>
+    <aside class="atlas-panel" id="apanel" aria-live="polite"></aside>
+  </div>`;
+}
+function atlasDefault() {
+  return `<p class="ap-k">日本全國</p><h2 class="ap-t"><span class="ap-hover">滑過地圖<br>看各縣概況</span><span class="ap-touch">點選地圖<br>進入各縣</span></h2>
+    <div class="ap-legend"><span>銘柄數</span><span class="ap-scale">${[0, 1, 2, 3, 4].map(i => `<i class="d${i}"></i>`).join('')}</span><span>少 → 多</span></div>
+    <p class="ap-seal"><i></i>有銘柄進入全國人氣前十</p>
+    <div class="panel-h" style="margin-top:22px"><h3>全國人氣前五</h3><a href="#ranking">完整排名</a></div>${rankList(D.rankings?.overall || [], { max: 5, showArea: true })}`;
+}
+function atlasInfo(a) {
+  const brews = IDX.brewByArea.get(a.id) || [], rk = (IDX.areaRankList.get(a.id) || []).slice(0, 3);
+  const region = REGIONS.find(([, p]) => p.some(x => short(x) === short(a.name)))?.[0] || '';
+  return `<p class="ap-k">${esc(region)}</p><h2 class="ap-t">${esc(Z(a))}</h2>
+    <div class="ap-figs"><div><b>${fmt(brews.length)}</b><span>酒造</span></div><div><b>${fmt(IDX.brandCountByArea.get(a.id) || 0)}</b><span>銘柄</span></div></div>
+    ${rk.length ? `<h3 class="ap-h">縣內人氣前三</h3>${rankList(rk, { showArea: false })}` : '<p class="muted">此縣目前沒有排名資料。</p>'}
+    <a class="ap-go" href="#area-${a.id}">進入${esc(Z(a))}的酒造名錄 →</a>`;
+}
+function bindAtlas() {
+  const svg = document.getElementById('jmap'), panel = document.getElementById('apanel'); if (!svg || !panel) return;
+  panel.innerHTML = atlasDefault();
+  const NS = 'http://www.w3.org/2000/svg', el = (t, at) => { const e = document.createElementNS(NS, t); for (const k in at) e.setAttribute(k, at[k]); return e; };
+  const land = svg.querySelector('.land'), labels = svg.querySelector('.labels');
+  // 沖繩移到左上角框內
+  const oki = land.querySelector('[data-pid="okinawa"] path'), okiSh = svg.querySelector('.shadow [data-pid="okinawa"]');
+  if (oki) {
+    const bb = oki.getBBox(), sc = 1, tx = 22 - bb.x * sc, ty = 32 - bb.y * sc, tf = `translate(${tx} ${ty}) scale(${sc})`;
+    oki.setAttribute('transform', tf); okiSh?.setAttribute('transform', tf);
+    const ins = svg.querySelector('.inset');
+    ins.append(el('rect', { x: 14, y: 14, width: bb.width * sc + 20, height: bb.height * sc + 26, rx: 4 }));
+    const t = el('text', { x: 20, y: 25 }); t.textContent = short(Z(D.areas.find(x => x.name === '沖縄県')) || '沖繩'); ins.append(t);
+  }
+  // 構圖：以本土與沖繩框為準裁切（鹿兒島的奄美群島、東京的小笠原等遠方離島不撐大畫面）
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  const grow = b => { x0 = Math.min(x0, b.x); y0 = Math.min(y0, b.y); x1 = Math.max(x1, b.x + b.width); y1 = Math.max(y1, b.y + b.height); };
+  for (const a of land.querySelectorAll('a.pref')) if (!['okinawa', 'kagoshima', 'tokyo'].includes(a.dataset.pid)) grow(a.querySelector('path').getBBox());
+  grow(svg.querySelector('.inset').getBBox());
+  const pad = 10;
+  svg.setAttribute('viewBox', `${x0 - pad} ${y0 - pad} ${x1 - x0 + pad * 2} ${y1 - y0 + pad * 2 + 26}`);
+  // 縣名：取真正落在陸地上的點，面積夠大的縣才常駐顯示
+  for (const a of land.querySelectorAll('a.pref')) {
+    const path = a.querySelector('path'), pid = a.dataset.pid; if (pid === 'okinawa') continue;
+    const bb = path.getBBox(), N = 18, pts = [];
+    for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) { const x = bb.x + (i + .5) * bb.width / N, y = bb.y + (j + .5) * bb.height / N; if (path.isPointInFill(new DOMPoint(x, y))) pts.push([x, y]); }
+    if (!pts.length) continue;
+    const cx = pts.reduce((s, p) => s + p[0], 0) / pts.length, cy = pts.reduce((s, p) => s + p[1], 0) / pts.length;
+    const [lx, ly] = path.isPointInFill(new DOMPoint(cx, cy)) ? [cx, cy] : pts.reduce((b, p) => (p[0] - cx) ** 2 + (p[1] - cy) ** 2 < (b[0] - cx) ** 2 + (b[1] - cy) ** 2 ? p : b);
+    const areaU = pts.length / (N * N) * bb.width * bb.height, fs = Math.max(6.5, Math.min(11, Math.sqrt(areaU) / 4.2));
+    const lvl = +(a.className.baseVal.match(/d(\d)/) || [0, 0])[1];
+    const t = el('text', { x: lx.toFixed(1), y: ly.toFixed(1), 'data-pid': pid, class: `lb${lvl >= 3 ? ' on-dark' : ''}${areaU < 260 ? ' sm' : ''}`, 'font-size': fs.toFixed(1) });
+    t.textContent = (a.getAttribute('aria-label') || '').split('：')[0]; labels.append(t);
+    if (a.classList.contains('top')) labels.append(el('circle', { class: 'seal-dot', cx: (lx + fs * 1.35).toFixed(1), cy: (ly - fs * .75).toFixed(1), r: 2.6 }));
+  }
+  // 互動：滑過浮起、面板顯示該縣
+  let cur = null;
+  const on = a => {
+    if (cur === a) return; off(); cur = a; a.classList.add('on'); land.append(a);
+    labels.querySelector(`text[data-pid="${a.dataset.pid}"]`)?.classList.add('show');
+    const area = IDX.area.get(+a.dataset.area); if (area) panel.innerHTML = atlasInfo(area);
+  };
+  const off = () => { if (!cur) return; cur.classList.remove('on'); labels.querySelector(`text[data-pid="${cur.dataset.pid}"]`)?.classList.remove('show'); cur = null; };
+  land.addEventListener('mouseover', e => { const a = e.target.closest('a.pref'); if (a) on(a); });
+  land.addEventListener('focusin', e => { const a = e.target.closest('a.pref'); if (a) on(a); });
+  svg.addEventListener('mouseleave', () => { off(); panel.innerHTML = atlasDefault(); });
+}
+
 function pageAreas() {
   const counts = [...IDX.brandCountByArea.values()];
   const q = counts.filter(Boolean).sort((a, b) => a - b), cut = k => q[Math.floor((q.length - 1) * k)] ?? 0;
@@ -299,15 +389,15 @@ function pageAreas() {
   const regions = regionsHtml(), ym = ymText();
   return `<section class="band"><div class="wrap">
     <div class="hero-head"><div><h1>依產地瀏覽<br>日本全國的清酒</h1>
-      <p class="lede">點選地圖上的都道府縣進入當地酒造名錄。顏色越深，代表該縣收錄的銘柄越多；紅點標示有銘柄進入全國前十名的縣。</p></div>
+      <p class="lede">墨色越濃，代表該縣收錄的銘柄越多；朱印標示有銘柄進入全國前十的縣。滑過地圖看各縣概況，點選進入當地酒造名錄。</p></div>
       <div class="figs"><div><b>${fmt(D.areas.length)}</b><span>都道府縣</span></div><div><b>${fmt(D.breweries.length)}</b><span>酒造</span></div>
       <div><b>${fmt(D.brands.length)}</b><span>銘柄</span></div><div><b>${fmt(D.awards.length)}</b><span>得獎紀錄</span></div></div></div>
-    <div class="hero"><div class="map-box"><div class="tmap">${tiles}</div>
+    ${D.map ? atlasHtml(lv, topArea) : `<div class="hero"><div class="map-box"><div class="tmap">${tiles}</div>
       <div class="legend">銘柄數 少 <i style="background:var(--t1)"></i><i style="background:var(--t2)"></i><i style="background:var(--t3)"></i><i style="background:var(--t4)"></i> 多
       <span style="margin-left:14px;display:inline-flex;gap:6px;align-items:center"><span class="dot"></span>有全國前十銘柄</span></div></div>
       <div><div class="panel-h"><h2>全國人氣前十</h2><a href="#ranking">完整 100 名</a></div>
       <p class="muted" style="margin:0 0 4px;font-size:13px">${ym} · Sakenowa 打卡數據</p>
-      ${rankList(D.rankings?.overall || [], { max: 10 })}</div></div>
+      ${rankList(D.rankings?.overall || [], { max: 10 })}</div></div>`}
   </div></section>
   <section class="band" style="background:var(--paper)"><div class="wrap"><h2>九大地方</h2>
     <p class="lede">數字為各縣收錄的銘柄數。</p><div class="regions">${regions}</div></div></section>`;
@@ -498,7 +588,7 @@ function route() {
   const [k, v] = [h.split('-')[0], +h.split('-')[1]];
   let nav = 'home';
   clearInterval(carTimer);
-  if (k === 'areas') { app.innerHTML = pageAreas(); nav = 'areas'; }
+  if (k === 'areas') { app.innerHTML = pageAreas(); nav = 'areas'; bindAtlas(); }
   else if (k === 'area') { app.innerHTML = withRail(pageArea(v)); nav = 'areas'; }
   else if (k === 'brewery') app.innerHTML = withRail(pageBrewery(v));
   else if (k === 'brand') app.innerHTML = withRail(pageBrand(v));
