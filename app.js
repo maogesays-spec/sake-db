@@ -304,7 +304,7 @@ function atlasHtml(lv, topArea) {
         <defs><pattern id="sgh" width="18" height="9" patternUnits="userSpaceOnUse"><g class="sgh">${ring(9, 4.5)}${ring(0, 9)}${ring(18, 9)}</g></pattern></defs>
         <rect class="sea" x="-600" y="-600" width="1700" height="1800" fill="url(#sgh)"/>
         <g class="inset" aria-hidden="true"></g>
-        <g class="shadow" aria-hidden="true">${D.map.prefs.map(p => `<path data-pid="${p.id}" d="${p.d}"/>`).join('')}</g>
+        <g class="shadow" transform="translate(1.6 2.3)" aria-hidden="true">${D.map.prefs.map(p => `<path data-pid="${p.id}" d="${p.d}"/>`).join('')}</g>
         <g class="land">${land}</g>
         <g class="labels" aria-hidden="true"></g>
       </svg>
@@ -333,12 +333,14 @@ function bindAtlas() {
   const NS = 'http://www.w3.org/2000/svg', el = (t, at) => { const e = document.createElementNS(NS, t); for (const k in at) e.setAttribute(k, at[k]); return e; };
   const land = svg.querySelector('.land'), labels = svg.querySelector('.labels');
   // 沖繩移到左上角框內
-  const oki = land.querySelector('[data-pid="okinawa"] path'), okiSh = svg.querySelector('.shadow [data-pid="okinawa"]');
+  const oki = land.querySelector('a.pref[data-pid="okinawa"]'), okiSh = svg.querySelector('.shadow [data-pid="okinawa"]');
   if (oki) {
-    const bb = oki.getBBox(), sc = 1, tx = 22 - bb.x * sc, ty = 32 - bb.y * sc, tf = `translate(${tx} ${ty}) scale(${sc})`;
-    oki.setAttribute('transform', tf); okiSh?.setAttribute('transform', tf);
+    const bb = oki.querySelector('path').getBBox(), sc = 1.45, tx = 22 - bb.x * sc, ty = 32 - bb.y * sc, tf = `translate(${tx} ${ty}) scale(${sc})`;
+    oki.setAttribute('transform', tf); okiSh?.setAttribute('transform', tf); oki.classList.add('oki');
     const ins = svg.querySelector('.inset');
     ins.append(el('rect', { x: 14, y: 14, width: bb.width * sc + 20, height: bb.height * sc + 26, rx: 4 }));
+    // 沖繩的島很小：整個框都可以滑過與點選
+    if (oki.getAttribute('href')) { ins.classList.add('hit'); ins.removeAttribute('aria-hidden'); ins.setAttribute('role', 'link'); ins.setAttribute('tabindex', '-1'); }
     const t = el('text', { x: 20, y: 25 }); t.textContent = short(Z(D.areas.find(x => x.name === '沖縄県')) || '沖繩'); ins.append(t);
   }
   // 構圖：以本土與沖繩框為準裁切（鹿兒島的奄美群島、東京的小笠原等遠方離島不撐大畫面）
@@ -373,6 +375,8 @@ function bindAtlas() {
   land.addEventListener('mouseover', e => { const a = e.target.closest('a.pref'); if (a) on(a); });
   land.addEventListener('focusin', e => { const a = e.target.closest('a.pref'); if (a) on(a); });
   svg.addEventListener('mouseleave', () => { off(); panel.innerHTML = atlasDefault(); });
+  const ins = svg.querySelector('.inset.hit');
+  if (ins && oki) { ins.addEventListener('mouseover', () => on(oki)); ins.addEventListener('click', () => { location.hash = oki.getAttribute('href').slice(1); }); }
 }
 
 function pageAreas() {
