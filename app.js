@@ -306,7 +306,7 @@ function applyMeta(m) {
 
 // ---------- 廣告 ----------
 // 台灣菸酒管理法第 37 條：酒類廣告應明顯標示警語
-const WARN = '禁止酒駕　飲酒過量，有害健康　未滿十八歲禁止飲酒';
+const WARN = '禁止酒駕　飲酒過量，有害健康';
 let ADS = { contact: {}, carousel: [], rail: [], banner: [] };
 // 圖片只接受 https 網址或網站內 data/ 底下的檔案（擋掉 javascript:、http: 等）
 const okImg = u => /^https:\/\/[^\s"'<>]+$/.test(u || '') || /^data\/(?!.*\.\.)[^"'<>:\\\n]+$/.test(u || '');
@@ -342,7 +342,7 @@ function carousel() {
   const slides = [];
   for (let i = 0; i < Math.max(house.length, ads.length); i++) { if (house[i]) slides.push(house[i]); if (i < ads.length) slides.push({ ad: ads[i] ?? {} }); }
   const html = slides.map((s, i) => {
-    if (!s.ad) return `<a class="slide s-${s.tone}" href="${s.href}"><span class="s-v" aria-hidden="true">${esc(s.v)}</span><span class="s-in"><span class="s-k">${esc(s.k)}</span><span class="s-t">${esc(s.t)}</span><span class="s-p">${esc(s.p)}</span><span class="s-cta">${esc(s.cta)} →</span></span></a>`;
+    if (!s.ad) return `<a class="slide s-${s.tone}" href="${s.href}"><span class="s-v" aria-hidden="true">${[...String(s.v)].slice(0, 4).map(c => `<i>${esc(c)}</i>`).join('')}</span><span class="s-in"><span class="s-k">${esc(s.k)}</span><span class="s-t">${esc(s.t)}</span><span class="s-p">${esc(s.p)}</span><span class="s-cta">${esc(s.cta)} →</span></span></a>`;
     const a = s.ad;
     if (okImg(a.image)) {
       const img = `<img src="${esc(asset(a.image))}" alt="${esc(a.title || a.advertiser || '廣告')}" ${i ? 'loading="lazy"' : ''}>`;
@@ -354,6 +354,46 @@ function carousel() {
     <div class="car-nav"><button class="car-prev" aria-label="上一張">‹</button><span class="car-dots">${slides.map((_, i) => `<button aria-label="第 ${i + 1} 張"${i ? '' : ' aria-current="true"'}></button>`).join('')}</span><button class="car-next" aria-label="下一張">›</button></div>
     <p class="ad-warn car-warn">${WARN}</p></section>`;
 }
+// ---------- 飲酒警語（菸酒管理法第 37 條、施行細則第 11 條） ----------
+// 規定：警語區塊 ≥ 版面 10%（連續獨立），文字面積 ≥ 警語底色 1/2，顏色與底色對比。
+// 做法：依區塊寬度自動挑一行或兩行排版，算出最大字級與所需高度。文字面積以每字 1em×1em、不含空白保守計算。
+const WARN_LAYOUTS = [['禁止酒駕　飲酒過量，有害健康'], ['禁止酒駕', '飲酒過量，有害健康']];
+const WARN_INK = 13, WARN_MIN_SHARE = 0.105, WARN_MIN_FILL = 0.56;
+function warnLayout(W, H) {
+  let best = null;
+  for (const lines of WARN_LAYOUTS) {
+    const f = Math.min(W * 0.96 / Math.max(...lines.map(l => [...l].length)), H * 0.9 / (lines.length * 1.08));
+    const fill = WARN_INK * f * f / (W * H);
+    if (!best || fill > best.fill) best = { lines, f, fill };
+  }
+  return best;
+}
+// el：警語元素；area：它所屬版面的高度（不含警語本身）；overlay：警語是否疊在版面內（輪播）
+function fitWarn(el, area, overlay) {
+  const W = el.clientWidth; if (!W || !area) return;
+  const minH = Math.ceil(overlay ? area * WARN_MIN_SHARE : area * WARN_MIN_SHARE / (1 - WARN_MIN_SHARE));
+  let pick = null;
+  // 又寬又矮的版面（橫幅）要靠加高警語才能讓字夠大，所以搜尋上限也看寬度
+  for (let h = minH; h <= Math.max(minH * 4, W * 0.12); h += 2) {
+    const l = warnLayout(W, h);
+    if (!pick || l.fill > pick.fill) pick = { ...l, h };
+    if (l.fill >= WARN_MIN_FILL) { pick = { ...l, h }; break; }
+  }
+  el.style.height = pick.h + 'px'; el.style.fontSize = pick.f.toFixed(2) + 'px';
+  el.dataset.fill = pick.fill.toFixed(3);
+  el.innerHTML = pick.lines.map(l => `<span>${l}</span>`).join('');
+  return pick.h;
+}
+function fitWarnings() {
+  if (window.__SSR__) return;
+  const bar = document.querySelector('.warn-bar'); if (bar) fitWarn(bar, innerHeight, true);
+  for (const w of document.querySelectorAll('.ad-warn:not(.car-warn)')) fitWarn(w, w.previousElementSibling?.getBoundingClientRect().height, false);
+  const car = document.querySelector('.car'), cw = car?.querySelector('.car-warn');
+  if (cw) { const th = car.querySelector('.car-track').getBoundingClientRect().height, h = fitWarn(cw, th, true); if (h) { car.style.setProperty('--cw', h + 'px'); car.style.setProperty('--car-h', th + 'px'); } }
+}
+let fitT; addEventListener('resize', () => { clearTimeout(fitT); fitT = setTimeout(fitWarnings, 120); });
+document.fonts?.ready.then(() => fitWarnings());
+
 let carTimer;
 function bindCarousel() {
   clearInterval(carTimer);
@@ -719,6 +759,7 @@ function route() {
   else { app.innerHTML = pageHome(); bindCarousel(); }
   applyMeta(pageMeta(k === '404' ? '404' : k, v));
   const sns = document.getElementById('sns'); if (sns) sns.innerHTML = socialHtml();
+  fitWarnings();
   document.body.classList.toggle('luxe', k === '');
   document.querySelectorAll('[data-nav]').forEach(a => a.toggleAttribute('aria-current', a.dataset.nav === nav && k !== 'search'));
   const af = document.getElementById('af');

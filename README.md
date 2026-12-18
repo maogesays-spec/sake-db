@@ -130,3 +130,19 @@ Sakenowa 不含得獎資料，請自行整理到 `data/awards.json`：
 - **社群與 LINE**：在後台填寫；頁尾顯示社群連結與「LINE 加入好友」，銘柄頁有「分享到 LINE」（官方分享網址，不載入 LINE 程式）。
 
 上線後請到 Google Search Console 與 Bing Webmaster Tools 驗證網域並提交 `sitemap.xml`。
+
+## 飲酒警語（菸酒管理法第 37 條、施行細則第 11 條）
+
+- 警語「禁止酒駕　飲酒過量，有害健康」出現在：每頁底部（捲動時固定在畫面下方）、每個廣告版位、首頁輪播。
+- 規定：警語區塊 ≥ 版面 10%（連續獨立），文字面積 ≥ 警語底色 1/2，顏色與底色對比。
+- `app.js` 的 `fitWarn()` 依版面寬度自動選擇一行或兩行，算出字級與高度；文字面積以每字 1em×1em、不含空白保守計算。
+- 部署前 `scripts/check-warnings.cjs` 會用瀏覽器在 4 種螢幕尺寸量測所有警語，任何一處不合格，部署就會中止。
+- 「未滿十八歲禁止飲酒」非法定必要警語，放在頁尾一般文字，以免壓縮法定警語的字級。
+
+本機檢查：
+
+```bash
+npm run build
+node scripts/serve-static.cjs _site_cpanel / 4173 &
+node scripts/check-warnings.cjs http://localhost:4173/
+```

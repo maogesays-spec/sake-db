@@ -40,6 +40,12 @@ jobs:
           cp hosting/admin.htaccess _site_cpanel/admin/.htaccess
           # GitHub Pages：備份副本，全站標記不要收錄，正式網址指向遠振
           node scripts/build-site.mjs --base /sake-db/ --out _site --noindex
+      - name: 飲酒警語法規檢查（菸酒管理法施行細則第 11 條；不合格就不部署）
+        run: |
+          npx playwright install --with-deps chromium
+          node scripts/serve-static.cjs _site_cpanel / 4173 &
+          sleep 2
+          node scripts/check-warnings.cjs http://localhost:4173/
       - uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5
       - uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4
         with:
