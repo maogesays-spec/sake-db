@@ -5,26 +5,27 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' https: data:; connect-src 'self' https://muro.sakenowa.com; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
 <meta name="referrer" content="strict-origin-when-cross-origin">
-<title>杉玉錄｜日本酒銘柄總覽</title>
-<meta name="description" content="杉玉錄：毛哥說的日本酒資料庫。依地區、酒造、銘柄整理全日本清酒，含人氣排名、風味圖與得獎紀錄。">
-<link rel="icon" type="image/png" sizes="32x32" href="assets/icon-32.png">
-<link rel="apple-touch-icon" href="assets/icon-180.png">
+<meta name="base-path" content="{{BASE}}">
+<!--SEO--><title>杉玉錄｜日本酒銘柄總覽</title>
+<meta name="description" content="杉玉錄：毛哥說的日本酒資料庫。依地區、酒造、銘柄整理全日本清酒，含人氣排名、風味圖與得獎紀錄。"><!--/SEO-->
+<link rel="icon" type="image/png" sizes="32x32" href="{{BASE}}assets/icon-32.png">
+<link rel="apple-touch-icon" href="{{BASE}}assets/icon-180.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Shippori+Mincho+B1:wght@500;700;800&family=Noto+Serif+TC:wght@500;700&family=Zen+Kaku+Gothic+New:wght@400;500;700&family=Cormorant+Garamond:ital,wght@0,500;1,500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=__VERSION__">
+<link rel="stylesheet" href="{{BASE}}styles.css?v=__VERSION__">
 </head>
-<body>
+<body class="{{BODYCLASS}}">
 <header class="top">
   <div class="top-in">
-    <a class="logo" href="#">
-      <img class="logo-img" src="assets/logo-128.png" width="34" height="64" alt="毛哥說">
+    <a class="logo" href="{{BASE}}">
+      <img class="logo-img" src="{{BASE}}assets/logo-128.png" width="34" height="64" alt="毛哥說">
       <span class="logo-name"><span class="logo-t">杉玉錄</span><span class="logo-s">日本酒銘柄總覽</span></span>
     </a>
     <nav class="nav">
-      <a href="#areas" data-nav="areas">地區</a>
-      <a href="#ranking" data-nav="ranking">排名</a>
-      <a href="#awards" data-nav="awards">得獎</a>
+      <a href="{{BASE}}areas/" data-nav="areas">地區</a>
+      <a href="{{BASE}}ranking/" data-nav="ranking">排名</a>
+      <a href="{{BASE}}awards/" data-nav="awards">得獎</a>
     </nav>
     <label class="search">
       <span class="sr">搜尋銘柄或酒造</span>
@@ -32,12 +33,13 @@
     </label>
   </div>
 </header>
-<main id="app" aria-live="polite"><div class="band"><p class="muted">載入資料中…</p></div></main>
+<main id="app" aria-live="polite"><!--MAIN--><div class="band"><p class="muted">載入資料中…</p></div><!--/MAIN--></main>
 <footer class="foot band">
-  <p>資料來源：<a href="https://sakenowa.com" rel="noopener">Sakenowa 資料計畫</a>（依其授權條款使用；酒名由日文自動轉為繁體）。排名為 Sakenowa 使用者打卡數據，非官方評比；得獎紀錄來自 <code>data/awards.json</code>。</p>
+  <div id="sns"><!--SNS--></div>
+  <p>資料來源：<a href="https://sakenowa.com" rel="noopener">Sakenowa 資料計畫</a>（依其授權條款使用；酒名由日文自動轉為繁體）。排名為 Sakenowa 使用者打卡數據，非官方評比；得獎紀錄由杉玉錄整理，附原始來源。</p>
   <p class="ver">網站版本：<span id="ver">開發中</span></p>
 </footer>
 <div class="warn-bar" role="note" aria-label="飲酒警語"><span>禁止酒駕</span><span>飲酒過量，有害健康</span><span>未滿十八歲禁止飲酒</span></div>
-<script src="app.js?v=__VERSION__"></script>
+<script src="{{BASE}}app.js?v=__VERSION__"></script>
 </body>
 </html>

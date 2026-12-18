@@ -21,6 +21,32 @@ media_folder: data/uploads
 public_folder: data/uploads
 
 collections:
+  - name: site
+    label: 網站設定
+    files:
+      - name: site
+        label: 正式網址、社群與 LINE
+        file: data/site.json
+        format: json
+        fields:
+          - { name: siteUrl, label: 正式網址（例：https://www.example.com/，設定後才會產生 sitemap 與 canonical）, widget: string, required: false, pattern: ['^$|^https://[a-zA-Z0-9.-]+(/[A-Za-z0-9_/-]*)?$', '請填 https:// 開頭的網域'] }
+          - name: social
+            label: 毛哥說社群網址
+            widget: object
+            fields:
+              - { name: facebook, label: Facebook 粉絲專頁, widget: string, required: false, pattern: ['^$|^https://', '請填 https:// 開頭的網址'] }
+              - { name: instagram, label: Instagram, widget: string, required: false, pattern: ['^$|^https://', '請填 https:// 開頭的網址'] }
+              - { name: youtube, label: YouTube, widget: string, required: false, pattern: ['^$|^https://', '請填 https:// 開頭的網址'] }
+              - { name: tiktok, label: TikTok, widget: string, required: false, pattern: ['^$|^https://', '請填 https:// 開頭的網址'] }
+              - { name: threads, label: Threads, widget: string, required: false, pattern: ['^$|^https://', '請填 https:// 開頭的網址'] }
+          - name: line
+            label: LINE 官方帳號
+            widget: object
+            fields:
+              - { name: addFriendUrl, label: 加入好友連結（https://lin.ee/… 或 https://line.me/R/ti/p/@…）, widget: string, required: false, pattern: ['^$|^https://(lin\.ee|line\.me|page\.line\.me)/', '請填 LINE 官方的加入好友連結'] }
+              - { name: id, label: 官方帳號 ID（@ 開頭）, widget: string, required: false, pattern: ['^$|^@[A-Za-z0-9._-]{1,30}$', '請填 @ 開頭的 ID'] }
+              - { name: qrImage, label: 加入好友 QR code 圖片（電腦版顯示）, widget: image, required: false }
+
   - name: ads
     label: 廣告
     files:

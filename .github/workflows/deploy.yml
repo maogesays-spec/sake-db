@@ -1,4 +1,4 @@
-# 下載最新 Sakenowa 資料並發布到 GitHub Pages 與遠振 cPanel
+# 下載最新 Sakenowa 資料，產生網站並發布到遠振 cPanel（正式網站）與 GitHub Pages（備份，不收錄）
 # 觸發：推送到 main、每月 2 日自動執行、或在 Actions 頁手動按 Run workflow
 name: 更新資料並發布網站
 
@@ -32,16 +32,14 @@ jobs:
         run: npm ci
       - name: 下載 Sakenowa 資料並轉成繁體
         run: node scripts/fetch-data.mjs
-      - name: 整理要發布的檔案
+      - name: 產生網站（每頁預先輸出 HTML、sitemap、robots.txt、llms.txt）
         run: |
-          mkdir -p _site
-          cp -r index.html app.js styles.css data assets admin _site/
-          # 遠振（Apache/LiteSpeed）用的安全標頭；GitHub Pages 會忽略
-          cp hosting/.htaccess _site/.htaccess
-          cp hosting/admin.htaccess _site/admin/.htaccess
-          # 加上版本號，避免瀏覽器沿用快取的舊版 app.js / styles.css
-          sed -i "s/__VERSION__/${GITHUB_SHA::7}/g" _site/index.html
-          grep -o 'v=[0-9a-f]*' _site/index.html
+          # 遠振：正式網站，網站在網域根目錄
+          node scripts/build-site.mjs --base / --out _site_cpanel
+          cp hosting/.htaccess _site_cpanel/.htaccess
+          cp hosting/admin.htaccess _site_cpanel/admin/.htaccess
+          # GitHub Pages：備份副本，全站標記不要收錄，正式網址指向遠振
+          node scripts/build-site.mjs --base /sake-db/ --out _site --noindex
       - uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5
       - uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4
         with:
@@ -51,7 +49,7 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: site-cpanel
-          path: _site
+          path: _site_cpanel
           retention-days: 1
           include-hidden-files: true
 
@@ -79,7 +77,7 @@ jobs:
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: site-cpanel
-          path: _site
+          path: _site_cpanel
       - name: 透過 FTP 上傳到遠振
         uses: SamKirkland/FTP-Deploy-Action@8e83cea8672e3fbcbb9fdafff34debf6ae4c5f65 # v4.3.5（第三方，會拿到 FTP 密碼，務必鎖定 SHA）
         with:

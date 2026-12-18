@@ -1,0 +1,122 @@
+// 產生網站：用 jsdom 執行網站本身的 app.js，為每一頁預先輸出完整 HTML（搜尋引擎與 AI 都讀得到），
+// 並產生 sitemap.xml、robots.txt、llms.txt。
+//
+// 用法：node scripts/build-site.mjs --base / --out _site_cpanel
+//       node scripts/build-site.mjs --base /sake-db/ --out _site --noindex   （GitHub Pages 副本，不讓搜尋引擎收錄）
+import { readFile, writeFile, mkdir, cp, rm } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import vm from 'node:vm';
+import { JSDOM, VirtualConsole } from 'jsdom';
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 ? process.argv[i + 1] : d; };
+const BASE = arg('base', '/').replace(/\/?$/, '/');
+const OUT = join(ROOT, arg('out', '_site'));
+const NOINDEX = process.argv.includes('--noindex');
+const VERSION = (process.env.GITHUB_SHA || 'dev').slice(0, 7);
+if (!/^\/[\w\-/]*$/.test(BASE)) throw new Error('base 格式錯誤：' + BASE);
+
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+// JSON-LD 放在 <script> 裡：把 < 轉義，避免資料中的 </script> 跳出
+const ld = o => `<script type="application/ld+json">${JSON.stringify(o).replace(/</g, '\\u003c')}</script>`;
+const t0 = Date.now();
+
+// 1. 複製靜態檔案
+await rm(OUT, { recursive: true, force: true });
+await mkdir(OUT, { recursive: true });
+for (const f of ['app.js', 'styles.css', 'assets', 'data', 'admin']) await cp(join(ROOT, f), join(OUT, f), { recursive: true });
+
+// 2. 範本
+const template = (await readFile(join(ROOT, 'index.html'), 'utf8')).replaceAll('{{BASE}}', BASE).replaceAll('__VERSION__', VERSION);
+const APP = await readFile(join(ROOT, 'app.js'), 'utf8');
+
+// 3. 在 jsdom 中執行 app.js（資料從輸出資料夾讀取，不連外網）
+const ORIGIN = 'https://build.invalid';
+const vc = new VirtualConsole();
+vc.on('jsdomError', e => { if (!/Not implemented/.test(e.message)) console.error('jsdom:', e.message); });
+const dom = new JSDOM(template.replace('{{BODYCLASS}}', ''), { url: ORIGIN + BASE, runScripts: 'outside-only', virtualConsole: vc });
+const { window } = dom;
+window.fetch = async url => {
+  const u = new URL(url, window.location.href);
+  if (u.origin !== ORIGIN || !u.pathname.startsWith(BASE)) return { ok: false, status: 404 };
+  try {
+    const text = await readFile(join(OUT, decodeURIComponent(u.pathname.slice(BASE.length))), 'utf8');
+    return { ok: true, status: 200, json: async () => JSON.parse(text) };
+  } catch { return { ok: false, status: 404 }; }
+};
+// 執行的是本 repo 自己的 app.js（不是外部輸入），放進 jsdom 的 VM context
+const api = await new Promise(resolve => { window.__SSR__ = resolve; new vm.Script(APP, { filename: 'app.js' }).runInContext(dom.getInternalVMContext()); });
+if (!(await api.load())) throw new Error('讀不到 data/ 的 Sakenowa 資料，請先執行 node scripts/fetch-data.mjs');
+api.index();
+const SITE = api.site(), { D, IDX, U } = api;
+if (!SITE.siteUrl) console.warn('⚠ data/site.json 沒有設定 siteUrl（正式網址）：不產生 canonical、og:url、sitemap');
+
+// 4. 要預先產生的頁面（只產生有實質內容、要讓搜尋引擎收錄的頁面；其他頁面由 404.html 的程式即時顯示並標記 noindex）
+const pages = [['', NaN], ['areas', NaN], ['ranking', NaN], ['awards', NaN]];
+for (const a of D.areas) if ((IDX.brewByArea.get(a.id) || []).length) pages.push(['area', a.id]);
+for (const b of D.breweries) if ((IDX.brandByBrew.get(b.id) || []).length) pages.push(['brewery', b.id]);
+for (const b of D.brands) if (api.brandIndexable(b.id)) pages.push(['brand', b.id]);
+
+const sns = api.socialHtml();
+function render(k, v, pathOverride) {
+  const path = pathOverride || U(k || null, Number.isFinite(v) ? v : null);
+  window.history.replaceState(null, '', path);
+  api.route();
+  // 正式網址：要收錄的頁面指向自己；GitHub Pages 副本指向遠振的正式網址（跨網域 canonical）；不收錄的頁面不宣告
+  const m = api.pageMeta(k, v), abs = m.robots.startsWith('index') ? api.abs(path) : '';
+  const robots = NOINDEX ? 'noindex,follow' : m.robots;
+  const img = m.image ? (/^https:/.test(m.image) ? m.image : api.abs(U()) + m.image) : (SITE.siteUrl ? api.abs(U()) + 'assets/og.jpg' : '');
+  const head = [
+    `<title>${esc(m.title)}</title>`,
+    `<meta name="description" content="${esc(m.desc)}">`,
+    `<meta name="robots" content="${robots}">`,
+    NOINDEX ? '<meta name="site-noindex" content="1">' : '',
+    abs ? `<link rel="canonical" href="${esc(abs)}">` : '',
+    `<meta property="og:site_name" content="杉玉錄">`, `<meta property="og:locale" content="zh_TW">`,
+    `<meta property="og:type" content="${k === 'brand' ? 'article' : 'website'}">`,
+    `<meta property="og:title" content="${esc(m.title)}">`, `<meta property="og:description" content="${esc(m.desc)}">`,
+    abs ? `<meta property="og:url" content="${esc(abs)}">` : '',
+    img ? `<meta property="og:image" content="${esc(img)}">` : '',
+    `<meta name="twitter:card" content="summary_large_image">`,
+    ...m.ld.map(o => ld(JSON.parse(JSON.stringify(o)))),
+  ].filter(Boolean).join('\n');
+  return template
+    .replace(/<!--SEO-->[\s\S]*?<!--\/SEO-->/, head)
+    .replace(/<!--MAIN-->[\s\S]*?<!--\/MAIN-->/, window.document.getElementById('app').innerHTML)
+    .replace('<!--SNS-->', sns)
+    .replace('{{BODYCLASS}}', k === '' ? 'luxe' : '');
+}
+
+const indexed = [];
+for (const [k, v] of pages) {
+  const html = render(k, v), rel = U(k || null, Number.isFinite(v) ? v : null).slice(BASE.length);
+  await mkdir(join(OUT, rel), { recursive: true });
+  await writeFile(join(OUT, rel, 'index.html'), html);
+  if (api.pageMeta(k, v).robots.startsWith('index')) indexed.push(rel);
+}
+// 404.html：找不到的網址，以及沒有預先產生的銘柄頁，都由這頁載入後用程式即時顯示
+await writeFile(join(OUT, '404.html'), render('404', NaN, U('404')));
+
+// 5. sitemap.xml、robots.txt、llms.txt（只有正式網站產生）
+if (SITE.siteUrl && !NOINDEX) {
+  const today = new Date().toISOString().slice(0, 10);
+  await writeFile(join(OUT, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${indexed.map(r => `<url><loc>${esc(SITE.siteUrl + r)}</loc><lastmod>${today}</lastmod></url>`).join('\n')}\n</urlset>\n`);
+  await writeFile(join(OUT, 'robots.txt'), [
+    '# 杉玉錄', 'User-agent: *', 'Allow: /', `Disallow: ${BASE}admin/`, `Disallow: ${BASE}search/`, '',
+    '# AI 搜尋與助理（GEO）：允許讀取公開內容',
+    ...['OAI-SearchBot', 'ChatGPT-User', 'PerplexityBot', 'Perplexity-User', 'ClaudeBot', 'Claude-SearchBot', 'Claude-User', 'Google-Extended', 'Applebot-Extended'].flatMap(b => [`User-agent: ${b}`, 'Allow: /', `Disallow: ${BASE}admin/`, '']),
+    `Sitemap: ${SITE.siteUrl}sitemap.xml`, '',
+  ].join('\n'));
+  const top = (D.rankings?.overall || []).slice(0, 10).map(r => IDX.brand.get(r.brandId)).filter(Boolean);
+  await writeFile(join(OUT, 'llms.txt'), [
+    '# 杉玉錄｜日本酒銘柄總覽', '',
+    `> 毛哥說的日本酒資料庫。依日本 47 都道府縣整理 ${D.breweries.length} 間酒造、${D.brands.length} 個銘柄，附人氣排名（Sakenowa 使用者打卡數據）、六軸風味圖與 IWC、Kura Master、全國新酒鑑評會得獎紀錄。內容為繁體中文。`, '',
+    '## 主要頁面', `- [產地地圖](${SITE.siteUrl}areas/)：各都道府縣的酒造與銘柄數`, `- [人氣排名](${SITE.siteUrl}ranking/)：全國前 100 名與各縣排名`, `- [得獎紀錄](${SITE.siteUrl}awards/)：附原始來源連結`, '',
+    '## 網址結構', `- 縣：${SITE.siteUrl}area/{編號}/`, `- 酒造：${SITE.siteUrl}brewery/{編號}/`, `- 銘柄：${SITE.siteUrl}brand/{編號}/`, '',
+    '## 本月人氣前十', ...top.map(b => `- [${b.zh || b.name}](${SITE.siteUrl}brand/${b.id}/)`), '',
+    '## 資料來源', '- 酒造、銘柄、排名、風味：Sakenowa 資料計畫（https://sakenowa.com）', '- 得獎紀錄：各賽事官方公告與酒造公告，見各筆紀錄的來源連結', '',
+  ].join('\n'));
+}
+console.log(`✓ ${BASE} → ${OUT}：${pages.length} 頁（收錄 ${indexed.length} 頁）${NOINDEX ? '，全站 noindex' : ''}，${((Date.now() - t0) / 1000).toFixed(1)} 秒`);
+window.close();

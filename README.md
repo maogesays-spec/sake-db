@@ -6,22 +6,24 @@
 ## 開始
 
 ```bash
-node scripts/fetch-data.mjs   # 下載 7 個 Sakenowa API 到 data/（Node 18+）
-npx serve .                   # 或 python3 -m http.server
+npm ci
+npm run data    # 下載 Sakenowa 資料到 data/（Node 22+）
+npm run build   # 產生網站到 _site_cpanel/（每頁預先輸出 HTML）
+npm start       # 本機預覽 http://localhost:3000
 ```
 
-讀取順序：`data/*.json` → 直接呼叫 Sakenowa API → 頁面上拖曳 JSON 檔。
+網站以 `index.html` 為範本，建置時用 jsdom 執行 `app.js`，替每個縣、酒造、有內容的銘柄輸出完整 HTML（含標題、描述、canonical、Open Graph、JSON-LD），並產生 `sitemap.xml`、`robots.txt`、`llms.txt`。沒有預先產生的頁面由 `404.html` 載入後即時顯示（標記 noindex）。
 
 ## 頁面
 
 | 路徑 | 內容 |
 |---|---|
-| `#` | 47 都道府縣磚塊地圖（依銘柄數上色）、全國前十、九大地方名錄 |
-| `#area-ID` | 縣內銘柄排名、縣內酒造排名、可篩選的酒造名錄 |
-| `#brewery-ID` | 酒造的所有銘柄（直書酒標卡＋風味圖） |
-| `#brand-ID` | 排名、人氣分數、六軸風味圖、風味標籤、得獎紀錄、同酒造銘柄 |
-| `#ranking` | 全國 100／九大地方／單一縣的銘柄排名與酒造排名 |
-| `#awards` | 得獎銘柄列表，可依賽事篩選，並統計得獎最多的縣 |
+| `/` | 47 都道府縣磚塊地圖（依銘柄數上色）、全國前十、九大地方名錄 |
+| `/area/ID/` | 縣內銘柄排名、縣內酒造排名、可篩選的酒造名錄 |
+| `/brewery/ID/` | 酒造的所有銘柄（直書酒標卡＋風味圖） |
+| `/brand/ID/` | 排名、人氣分數、六軸風味圖、風味標籤、得獎紀錄、同酒造銘柄 |
+| `/ranking/` | 全國 100／九大地方／單一縣的銘柄排名與酒造排名 |
+| `/awards/` | 得獎銘柄列表，可依賽事篩選，並統計得獎最多的縣 |
 
 **酒造排名**是推算出來的：取旗下銘柄在 Sakenowa 排名中的最高分，同分時比較上榜銘柄數。
 
@@ -117,3 +119,14 @@ Sakenowa 不含得獎資料，請自行整理到 `data/awards.json`：
 ## 資安
 
 詳見 [SECURITY.md](SECURITY.md)。`.github/workflows/security.yml` 會在每次修改與每週一自動掃描。
+
+## SEO、AEO、GEO
+
+- **正式網址**：在後台「網站設定」填入遠振的網域（`siteUrl`）。設定後才會產生 canonical、og:url、sitemap.xml、robots.txt、llms.txt。
+- **GitHub Pages 副本**：全站 `noindex`，canonical 指向遠振，避免重複內容。
+- **收錄範圍**：縣、酒造、有排名／得獎／風味資料／人工介紹的銘柄；其他銘柄 `noindex`，補上內容後自動開放。
+- **結構化資料**：WebSite（含站內搜尋）、Organization（毛哥說，sameAs 列出社群）、BreadcrumbList、Product（銘柄）、Organization（酒造）。不把 Sakenowa 分數標成 aggregateRating（Google 規定評分須來自本站使用者）。
+- **AI 爬蟲**：robots.txt 明確允許 OAI-SearchBot、ChatGPT-User、PerplexityBot、ClaudeBot、Claude-SearchBot 等。
+- **社群與 LINE**：在後台填寫；頁尾顯示社群連結與「LINE 加入好友」，銘柄頁有「分享到 LINE」（官方分享網址，不載入 LINE 程式）。
+
+上線後請到 Google Search Console 與 Bing Webmaster Tools 驗證網域並提交 `sitemap.xml`。

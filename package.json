@@ -4,9 +4,13 @@
   "type": "module",
   "scripts": {
     "data": "node scripts/fetch-data.mjs",
-    "start": "npx --yes serve -l 3000 ."
+    "build": "node scripts/build-site.mjs --base / --out _site_cpanel",
+    "start": "npx --yes serve -l 3000 _site_cpanel"
   },
   "dependencies": {
     "opencc-js": "1.0.5"
+  },
+  "devDependencies": {
+    "jsdom": "31.0.1"
   }
 }

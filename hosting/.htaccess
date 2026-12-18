@@ -1,5 +1,9 @@
 # 杉玉錄：遠振 cPanel（Apache / LiteSpeed）設定。GitHub Pages 會忽略這個檔案。
-# 全部包在 IfModule 裡：主機沒有對應模組時直接略過，不會造成 500 錯誤。
+# 標頭與權限設定包在 IfModule 裡：主機沒有對應模組時直接略過，不會造成 500 錯誤。
+
+# 每頁的 index.html；找不到的網址交給 404.html（網站程式會即時顯示沒有預先產生的銘柄頁）
+DirectoryIndex index.html
+ErrorDocument 404 /404.html
 
 <IfModule mod_headers.c>
   Header always set X-Content-Type-Options "nosniff"

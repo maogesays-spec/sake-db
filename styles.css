@@ -350,3 +350,18 @@ body.luxe .logo-img{filter:brightness(1.45) saturate(1.15)}
 .inset.hit{cursor:pointer}
 .inset.hit rect{fill:transparent;pointer-events:all}
 .inset.hit:hover rect{stroke:var(--seal);stroke-dasharray:none}
+
+/* 毛哥說社群與 LINE */
+#sns{max-width:1240px;margin:0 auto 18px}
+.sns-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.sns-h{font:800 18px var(--mincho);margin-right:6px;color:var(--ink)}
+.sns{display:inline-flex;align-items:center;min-height:40px;padding:6px 16px;border:1px solid var(--rule);border-radius:999px;color:var(--ink);text-decoration:none;font-size:14px;font-weight:500}
+.sns:hover{border-color:var(--ink)}
+.sns-line{background:#06C755;border-color:#06C755;color:#fff}
+.sns-line:hover{background:#05b34c;border-color:#05b34c}
+.line-qr{display:block;margin-top:12px;border-radius:8px;background:#fff;padding:6px}
+@media(hover:none){.line-qr{display:none}}
+.ext-line{display:inline-flex;align-items:center;min-height:40px;margin:4px 0 8px;padding:6px 14px;border-radius:999px;background:#06C755;color:#fff;font-size:14px;text-decoration:none;white-space:nowrap}
+.ext-line:hover{background:#05b34c}
+body.luxe .sns{border-color:#3a3329;color:#efe9dc}
+body.luxe .sns-line{border-color:#06C755;color:#fff}
