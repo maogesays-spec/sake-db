@@ -382,3 +382,8 @@ body.luxe .warn-bar{background:#0a0908;color:#f3ecdd;border-top:1px solid rgba(2
 .s-v{writing-mode:horizontal-tb;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;line-height:1;letter-spacing:0;overflow:hidden}
 .s-v i{font-style:normal;display:block;height:1em;line-height:1}
 @media(max-width:600px){.banner-wrap .ad-txt{flex-wrap:nowrap;justify-content:center;padding:22px 12px 6px;gap:2px}.banner-wrap .ad-txt b{font-size:17px}.banner-wrap .ad-txt span,.banner-wrap .ad-c{font-size:13px}}
+/* 程式尚未計算（或 JavaScript 沒有執行、新舊檔案混雜）時的保險樣式：允許換行、較小字級，警語一定完整顯示。
+   fitWarn() 計算後會加上 data-fill，改用法規比例的字級與高度。 */
+.warn-bar:not([data-fill]){height:auto;min-height:10.5vh;padding:6px max(4vw,12px) calc(6px + env(safe-area-inset-bottom,0px));font-size:min(3.2vh,6vw);flex-direction:row;flex-wrap:wrap;column-gap:.8em;white-space:normal}
+.ad-warn:not([data-fill]){height:auto;min-height:0;padding:6px 8px;font-size:12px;flex-direction:row;flex-wrap:wrap;column-gap:.6em;white-space:normal}
+.warn-bar:not([data-fill]) span,.ad-warn:not([data-fill]) span{white-space:nowrap}
