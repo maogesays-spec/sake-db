@@ -278,11 +278,16 @@ function pageMeta(k, v) {
     if (!brandIndexable(v)) m.robots = 'noindex,follow';
     if (x?.image) m.image = x.image;
     m.ld.push(crumbs([home, a && [Z(a), U('area', a.id)], bw && [Z(bw), U('brewery', bw.id)], [Z(b), m.path]]),
-      { '@context': 'https://schema.org', '@type': 'Product', name: Z(b), alternateName: b.name !== Z(b) ? b.name : undefined, category: '日本酒', description: m.desc,
-        ...(x?.image && absUrl(U()) ? { image: /^https:/.test(x.image) ? x.image : absUrl(U()) + x.image } : {}),
-        brand: { '@type': 'Brand', name: Z(b) },
-        ...(bw ? { manufacturer: { '@type': 'Organization', name: Z(bw), address: { '@type': 'PostalAddress', addressRegion: a ? Z(a) : undefined, addressCountry: 'JP' } } } : {}),
-        ...(aws.length ? { award: aws.map(w => `${w.year} ${w.competition} ${w.award}`) } : {}) });
+      // 銘柄是品牌：用 Brand（不賣酒、沒有價格，不能用 Product；Google 會要求 offers／review／aggregateRating）
+      { '@context': 'https://schema.org', '@type': 'Brand', ...(absUrl(m.path) ? { '@id': absUrl(m.path) + '#brand', url: absUrl(m.path) } : {}),
+        name: Z(b), alternateName: b.name !== Z(b) ? b.name : undefined, description: m.desc,
+        ...(x?.image && absUrl(U()) ? { logo: /^https:/.test(x.image) ? x.image : absUrl(U()) + x.image } : {}) },
+      // 釀造這個品牌的酒造；得獎紀錄掛在酒造（Organization 可用 award）
+      ...(bw ? [{ '@context': 'https://schema.org', '@type': 'Organization', name: Z(bw), alternateName: bw.name !== Z(bw) ? bw.name : undefined,
+        ...(absUrl(U('brewery', bw.id)) ? { url: absUrl(U('brewery', bw.id)) } : {}),
+        address: { '@type': 'PostalAddress', addressRegion: a ? Z(a) : undefined, addressCountry: 'JP' },
+        brand: absUrl(m.path) ? { '@id': absUrl(m.path) + '#brand' } : { '@type': 'Brand', name: Z(b) },
+        ...(aws.length ? { award: aws.map(w => `${w.year} ${w.competition} ${w.award}（${Z(b)}${w.product ? ' ' + w.product : ''}）`) } : {}) }] : []));
   } else if (k === 'ranking') {
     m.title = `日本酒人氣排名${ym ? ` ${ym}` : ''}：全國前 100 名與各縣排名｜${SITE_NAME}`;
     m.desc = 'Sakenowa 使用者打卡數據統計的日本酒人氣排名，可切換全國、九大地方與各都道府縣，並列出酒造排名。';
