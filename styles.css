@@ -387,3 +387,12 @@ body.luxe .warn-bar{background:#0a0908;color:#f3ecdd;border-top:1px solid rgba(2
 .warn-bar:not([data-fill]){height:auto;min-height:10.5vh;padding:6px max(4vw,12px) calc(6px + env(safe-area-inset-bottom,0px));font-size:min(3.2vh,6vw);flex-direction:row;flex-wrap:wrap;column-gap:.8em;white-space:normal}
 .ad-warn:not([data-fill]){height:auto;min-height:0;padding:6px 8px;font-size:12px;flex-direction:row;flex-wrap:wrap;column-gap:.6em;white-space:normal}
 .warn-bar:not([data-fill]) span,.ad-warn:not([data-fill]) span{white-space:nowrap}
+
+/* 側欄與橫幅不再附警語條：廣告區塊改為四角圓角 */
+.ad-link{border-radius:10px}
+.ad-ph .ad-link{border-bottom:1px dashed var(--rule)}
+body.luxe .ad-ph .ad-link{border-bottom-color:rgba(200,168,107,.4)}
+
+/* 頁尾：資料來源縮小變淡、版權列 */
+.foot p{font-size:12px;opacity:.85}
+.foot .copy{margin-top:8px!important;opacity:1;font-size:13px;letter-spacing:.04em}

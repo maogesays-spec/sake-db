@@ -28,7 +28,7 @@ await mkdir(OUT, { recursive: true });
 for (const f of ['app.js', 'styles.css', 'assets', 'data', 'admin']) await cp(join(ROOT, f), join(OUT, f), { recursive: true });
 
 // 2. 範本
-const template = (await readFile(join(ROOT, 'index.html'), 'utf8')).replaceAll('{{BASE}}', BASE).replaceAll('__VERSION__', VERSION);
+const template = (await readFile(join(ROOT, 'index.html'), 'utf8')).replaceAll('{{BASE}}', BASE).replaceAll('__VERSION__', VERSION).replaceAll('{{YEAR}}', String(new Date().getFullYear()));
 const APP = await readFile(join(ROOT, 'app.js'), 'utf8');
 
 // 3. 在 jsdom 中執行 app.js（資料從輸出資料夾讀取，不連外網）
@@ -95,6 +95,8 @@ for (const [k, v] of pages) {
   await writeFile(join(OUT, rel, 'index.html'), html);
   if (api.pageMeta(k, v).robots.startsWith('index')) indexed.push(rel);
 }
+// 網站版本（確認部署用）：https://網域/version.txt
+await writeFile(join(OUT, 'version.txt'), `${VERSION}\n${new Date().toISOString()}\n`);
 // 404.html：找不到的網址，以及沒有預先產生的銘柄頁，都由這頁載入後用程式即時顯示
 await writeFile(join(OUT, '404.html'), render('404', NaN, U('404')));
 

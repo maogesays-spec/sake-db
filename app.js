@@ -7,8 +7,6 @@ const app = document.getElementById('app');
 const BASE = (() => { const v = document.querySelector('meta[name="base-path"]')?.content || '/'; return /^\/[\w\-/]*$/.test(v) ? v.replace(/\/?$/, '/') : '/'; })();
 const U = (k, id) => BASE + (k ? `${k}/` + (id != null ? `${id}/` : '') : '');
 const asset = p => /^data\//.test(p || '') ? BASE + p : p;
-// 頁尾顯示網站版本（發布時由 GitHub Actions 把 __VERSION__ 換成 commit 編號）
-try { const v = new URL(document.currentScript.src).searchParams.get('v'); if (v && !v.startsWith('__')) document.getElementById('ver').textContent = v; } catch (e) { }
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = n => Number(n).toLocaleString('zh-Hant');
 
@@ -328,7 +326,8 @@ function adBox(ad, kind, label) {
     : okImg(ad.image) ? `${tag}<img src="${esc(asset(ad.image))}" alt="${esc(ad.title || ad.advertiser || '廣告')}" loading="lazy">`
     : `${tag}<span class="ad-txt"><b>${esc(ad.title)}</b>${ad.text ? `<span>${esc(ad.text)}</span>` : ''}${ad.cta ? `<em>${esc(ad.cta)} →</em>` : ''}</span>`;
   const link = has && okHref(ad.href) ? `<a class="ad-link" href="${esc(ad.href)}" target="_blank" rel="sponsored noopener">${body}</a>` : `<div class="ad-link">${body}</div>`;
-  return `<div class="ad ad-${kind}${has ? '' : ' ad-ph'}">${link}<p class="ad-warn">${WARN}</p></div>`;
+  // 側欄與橫幅不另加警語（依網站經營者決定）；酒類廣告請在廣告圖片內放入法定警語，頁面底部警語條仍常駐
+  return `<div class="ad ad-${kind}${has ? '' : ' ad-ph'}">${link}</div>`;
 }
 const rail = () => `<aside class="rail" aria-label="廣告"><div class="rail-in">${adBox(ADS.rail?.[0], 'mrec', '側欄廣告・300×250')}${adBox(ADS.rail?.[1], 'sky', '側欄廣告・300×600')}</div></aside>`;
 const withRail = html => `<div class="shell"><div class="main">${html}</div>${rail()}</div>`;

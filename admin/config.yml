@@ -67,7 +67,7 @@ collections:
             widget: list
             required: false
             fields: &adfields
-              - { name: image, label: 圖片, widget: image, required: false }
+              - { name: image, label: 圖片（酒類廣告請在圖片內放入法定警語「禁止酒駕　飲酒過量，有害健康」：警語至少佔圖片 10%，文字至少佔警語區塊一半）, widget: image, required: false }
               - { name: href, label: 點擊連結（https://）, widget: string, required: false, pattern: ['^$|^https://', '請填 https:// 開頭的網址'] }
               - { name: advertiser, label: 廣告主名稱, widget: string }
               - { name: title, label: 標題（沒有圖片時顯示，也是圖片的替代文字）, widget: string, required: false }
