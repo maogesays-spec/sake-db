@@ -5,6 +5,23 @@
 DirectoryIndex index.html
 ErrorDocument 404 /404.html
 
+# 統一網址：sakego.com.tw、http:// 一律 301 轉到 https://www.sakego.com.tw（保留路徑）
+# - 只套用在 sakego.com.tw，不影響其他網域或 cPanel 預覽網址
+# - /.well-known/（SSL 憑證 AutoSSL 驗證）不轉址，避免憑證續約失敗
+# - 同時判斷 X-Forwarded-Proto，避免主機前面有代理時無限轉址
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteCond %{REQUEST_URI} !^/\.well-known/
+  RewriteCond %{HTTP_HOST} ^sakego\.com\.tw$ [NC]
+  RewriteRule ^ https://www.sakego.com.tw%{REQUEST_URI} [L,R=301]
+
+  RewriteCond %{REQUEST_URI} !^/\.well-known/
+  RewriteCond %{HTTP_HOST} ^www\.sakego\.com\.tw$ [NC]
+  RewriteCond %{HTTPS} !=on
+  RewriteCond %{HTTP:X-Forwarded-Proto} !=https
+  RewriteRule ^ https://www.sakego.com.tw%{REQUEST_URI} [L,R=301]
+</IfModule>
+
 <IfModule mod_headers.c>
   Header always set X-Content-Type-Options "nosniff"
   Header always set X-Frame-Options "SAMEORIGIN"
