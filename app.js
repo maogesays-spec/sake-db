@@ -362,7 +362,8 @@ function carousel() {
 // 規定：警語區塊 ≥ 版面 10%（連續獨立），文字面積 ≥ 警語底色 1/2，顏色與底色對比。
 // 做法：依區塊寬度自動挑一行或兩行排版，算出最大字級與所需高度。文字面積以每字 1em×1em、不含空白保守計算。
 const WARN_LAYOUTS = [['禁止酒駕　飲酒過量，有害健康'], ['禁止酒駕', '飲酒過量，有害健康']];
-const WARN_INK = 13, WARN_MIN_SHARE = 0.105, WARN_MIN_FILL = 0.56;
+// 法規下限：佔版面 10%、文字 50%；保留 0.5% 與 3% 的安全空間（手機上高度約可少 8px）
+const WARN_INK = 13, WARN_MIN_SHARE = 0.105, WARN_MIN_FILL = 0.53;
 function warnLayout(W, H) {
   let best = null;
   for (const lines of WARN_LAYOUTS) {
@@ -385,7 +386,8 @@ function fitWarn(el, area, overlay) {
   }
   el.style.height = pick.h + 'px'; el.style.fontSize = pick.f.toFixed(2) + 'px';
   el.dataset.fill = pick.fill.toFixed(3);
-  el.innerHTML = pick.lines.map(l => `<span>${l}</span>`).join('');
+  // 「禁止酒駕」以金色強調（內容為程式內固定字串，非外部資料）
+  el.innerHTML = pick.lines.map(l => `<span>${l.replace('禁止酒駕', '<b>禁止酒駕</b>')}</span>`).join('');
   return pick.h;
 }
 function fitWarnings() {

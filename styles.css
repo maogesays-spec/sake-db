@@ -396,3 +396,8 @@ body.luxe .ad-ph .ad-link{border-bottom-color:rgba(200,168,107,.4)}
 /* 頁尾：資料來源縮小變淡、版權列 */
 .foot p{font-size:12px;opacity:.85}
 .foot .copy{margin-top:8px!important;opacity:1;font-size:13px;letter-spacing:.04em}
+
+/* ===== 警語條精緻化：明朝體、金色主句、暖墨黑底、金色細線（比例仍由 fitWarn() 依法規計算） ===== */
+.warn-bar,.car-warn{background:#141210;color:#f6f2e8;font-family:var(--mincho);font-weight:800;letter-spacing:.02em;border-top:1px solid rgba(200,168,107,.55);box-shadow:0 -10px 24px rgba(0,0,0,.22)}
+body.luxe .warn-bar{background:#0d0c0b;border-top-color:rgba(200,168,107,.6)}
+.warn-bar b,.car-warn b{color:#e2c88f;font-weight:inherit}
