@@ -1,16 +1,16 @@
 {
-  "siteUrl": "",
+  "siteUrl": "https://www.sakego.com.tw/",
+  "gaId": "G-XV2TTEFPCB",
   "social": {
-    "facebook": "",
+    "facebook": "https://facebook.com/maogessays",
     "instagram": "",
-    "youtube": "",
-    "tiktok": "",
+    "youtube": "https://www.youtube.com/@maogesays",
+    "tiktok": "https://tiktok.com/@maogesays",
     "threads": ""
   },
   "line": {
-    "addFriendUrl": "",
-    "id": "",
-    "qrImage": ""
-  },
-  "gaId": "G-XV2TTEFPCB"
+    "addFriendUrl": "https://lin.ee/Y8D3yzx",
+    "id": "@398etfel",
+    "qrImage": "/data/uploads/L_gainfriends_2dbarcodes_GW.png"
+  }
 }
