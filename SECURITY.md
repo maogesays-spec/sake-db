@@ -71,3 +71,10 @@ GitHub Pages 不能自訂 HTTP 標頭，所以以下項目無法設定：`X-Fram
 **待確認**
 - 遠振 `.htaccess` 新增的 `DirectoryIndex`、`ErrorDocument 404`：需在遠振主機實際確認（若出現 500 錯誤，刪除這兩行即可）。
 - `robots.txt` 列出 `/admin/`：後台路徑本來就公開在 repo 中，且需 GitHub 權杖才能登入，風險低。
+
+### 2026-12-21：加入 Google Analytics 4
+
+- 第三方程式：只載入 Google Tag Manager 的 gtag.js；啟動程式放在本站 `assets/ga.js`，不使用 inline script，CSP 的 `script-src` 只多允許 `https://www.googletagmanager.com`。
+- 只在正式網站載入，GitHub 備份網站與後台不載入；設定正式網址後另以網域比對，其他網域不送資料。
+- 驗證：模擬正式網域（含 www）時 gtag 正常載入、dataLayer 含 `config G-XV2TTEFPCB`、CSP 無攔截；其他網域與 GitHub 備份網站不載入。
+- 個資：GA 會使用 Cookie 收集瀏覽行為，網站應提供隱私權政策說明用途（待補）。

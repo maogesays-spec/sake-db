@@ -79,6 +79,8 @@ function render(k, v, pathOverride) {
     abs ? `<meta property="og:url" content="${esc(abs)}">` : '',
     img ? `<meta property="og:image" content="${esc(img)}">` : '',
     `<meta name="twitter:card" content="summary_large_image">`,
+    // Google Analytics：只放在正式網站（遠振），GitHub 備份網站不追蹤
+    SITE.gaId && !NOINDEX ? `<script src="${BASE}assets/ga.js?v=${VERSION}" data-ga="${esc(SITE.gaId)}"${SITE.siteUrl ? ` data-host="${esc(new URL(SITE.siteUrl).hostname.replace(/^www\./, ''))}"` : ''}></script>` : '',
     ...m.ld.map(o => ld(JSON.parse(JSON.stringify(o)))),
   ].filter(Boolean).join('\n');
   return template

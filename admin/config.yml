@@ -30,6 +30,7 @@ collections:
         format: json
         fields:
           - { name: siteUrl, label: 正式網址（例：https://www.example.com/，設定後才會產生 sitemap 與 canonical）, widget: string, required: false, pattern: ['^$|^https://[a-zA-Z0-9.-]+(/[A-Za-z0-9_/-]*)?$', '請填 https:// 開頭的網域'] }
+          - { name: gaId, label: Google Analytics 評估 ID（G- 開頭）, widget: string, required: false, pattern: ['^$|^G-[A-Z0-9]{4,15}$', '格式為 G- 加英數字，例如 G-AB12CD34EF'] }
           - name: social
             label: 毛哥說社群網址
             widget: object

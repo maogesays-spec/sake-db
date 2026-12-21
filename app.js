@@ -207,7 +207,7 @@ function cleanSite(j) {
   const https = v => /^https:\/\/[^\s"'<>]+$/.test(str(v)) ? str(v) : '';
   const siteUrl = /^https:\/\/[a-z0-9.-]+(\/[\w\-/]*)?$/i.test(str(j.siteUrl).trim()) ? str(j.siteUrl).trim().replace(/\/?$/, '/') : '';
   return {
-    siteUrl,
+    siteUrl, gaId: /^G-[A-Z0-9]{4,15}$/.test(str(j.gaId).trim()) ? str(j.gaId).trim() : '',
     social: SOCIAL.map(([k, label]) => ({ k, label, url: https(j.social?.[k]) })).filter(x => x.url),
     line: { addFriendUrl: /^https:\/\/(lin\.ee|line\.me|page\.line\.me)\/[^\s"'<>]+$/.test(str(j.line?.addFriendUrl)) ? str(j.line.addFriendUrl) : '',
             id: /^@[\w.\-]{1,30}$/.test(str(j.line?.id)) ? str(j.line.id) : '', qrImage: okImg(imgPath(j.line?.qrImage)) ? imgPath(j.line.qrImage) : '' },
