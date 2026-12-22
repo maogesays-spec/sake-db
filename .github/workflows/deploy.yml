@@ -93,7 +93,7 @@ jobs:
           sparse-checkout: scripts/indexnow.mjs
           sparse-checkout-cone-mode: false
       - name: 記下上傳前線上的頁面指紋（IndexNow 只通知有更新的頁面）
-        run: curl -sf --max-time 30 -o old-indexnow-pages.json https://www.sakego.com.tw/indexnow-pages.json || echo '{}' > old-indexnow-pages.json
+        run: curl -sf --max-time 30 -A 'Mozilla/5.0' -o old-indexnow-pages.json https://www.sakego.com.tw/indexnow-pages.json || echo '{}' > old-indexnow-pages.json
       - name: 透過 FTP 上傳到遠振
         uses: SamKirkland/FTP-Deploy-Action@8e83cea8672e3fbcbb9fdafff34debf6ae4c5f65 # v4.3.5（第三方，會拿到 FTP 密碼，務必鎖定 SHA）
         with:
