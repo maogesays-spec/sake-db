@@ -32,7 +32,8 @@ const MIN_SHARE = 0.10, MIN_FILL = 0.50;
           out.push(one(wn, wr.height / (ad.height + wr.height), '廣告 ' + wn.parentElement.className.replace(/\s*ad-ph/, '')));
         }
         const car = document.querySelector('.car');
-        if (car) { const cw = car.querySelector('.car-warn'); out.push(one(cw, cw.getBoundingClientRect().height / car.querySelector('.car-track').getBoundingClientRect().height, '首頁輪播')); }
+        const cw = car && car.querySelector('.car-warn');
+        if (cw) { out.push(one(cw, cw.getBoundingClientRect().height / car.querySelector('.car-track').getBoundingClientRect().height, '首頁輪播')); }
         return out;
       });
       for (const it of items) {

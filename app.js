@@ -215,11 +215,27 @@ function cleanSite(j) {
 }
 // 正式網址（canonical）：有設定網域時才產生，避免寫錯網址
 const absUrl = path => SITE.siteUrl ? SITE.siteUrl + path.replace(BASE, '') : '';
+// 頁尾：品牌＋社群（左）、LINE 卡片（右）。圖示為簡化的單色線條，不載入任何第三方程式
+const SNS_ICON = {
+  facebook: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 8h3V4h-3c-2.8 0-4 1.8-4 4.3V10H7v4h3v7h4v-7h3l1-4h-4V8.6c0-.4.3-.6.7-.6z"/></svg>',
+  instagram: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="17.3" cy="6.7" r="1.2"/></svg>',
+  youtube: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21.6 7.2a2.6 2.6 0 0 0-1.8-1.8C18.2 5 12 5 12 5s-6.2 0-7.8.4A2.6 2.6 0 0 0 2.4 7.2 27 27 0 0 0 2 12a27 27 0 0 0 .4 4.8 2.6 2.6 0 0 0 1.8 1.8C5.8 19 12 19 12 19s6.2 0 7.8-.4a2.6 2.6 0 0 0 1.8-1.8A27 27 0 0 0 22 12a27 27 0 0 0-.4-4.8zM10 15V9l5.2 3z"/></svg>',
+  tiktok: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.6 3c.3 2.3 1.7 3.8 4 4v3.2a7 7 0 0 1-4-1.3v6.2a5.9 5.9 0 1 1-5.9-5.9h.6v3.3a2.7 2.7 0 1 0 2.1 2.6V3z"/></svg>',
+  threads: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12.2 21c-5 0-8.2-3.3-8.2-9s3.2-9 8.2-9c3.7 0 6.3 1.9 7.4 5.2l-2.6.7c-.8-2.3-2.4-3.4-4.8-3.4-3.4 0-5.3 2.4-5.3 6.5s1.9 6.5 5.3 6.5c2.6 0 4.3-1.3 4.3-3.2 0-1.2-.6-2-1.6-2.4-.3 2.6-1.8 4.1-4.2 4.1-2.1 0-3.6-1.3-3.6-3.1 0-2 1.7-3.3 4.4-3.3.6 0 1.1 0 1.6.1-.2-1.1-.9-1.7-2.1-1.7-.9 0-1.6.3-2.1.9l-1.7-1.6c.9-1 2.2-1.6 3.8-1.6 2.5 0 4 1.6 4.3 4.2 2 .7 3.3 2.3 3.3 4.4 0 3.3-2.8 5.6-6.4 5.6z"/></svg>',
+};
+const LINE_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3C6.5 3 2 6.6 2 11.1c0 4 3.6 7.4 8.4 8 .3.1.8.2.9.5.1.3.1.7 0 1l-.1.9c0 .3-.2 1 .9.5s5.9-3.5 8-6C21.6 14.4 22 12.8 22 11.1 22 6.6 17.5 3 12 3zM8.2 13.5H6.3c-.3 0-.5-.2-.5-.5V9.1c0-.3.2-.5.5-.5s.5.2.5.5v3.4h1.4c.3 0 .5.2.5.5s-.2.5-.5.5zm2-.5c0 .3-.2.5-.5.5s-.5-.2-.5-.5V9.1c0-.3.2-.5.5-.5s.5.2.5.5zm4.6 0c0 .2-.1.4-.3.5h-.2c-.2 0-.3-.1-.4-.2l-2-2.7V13c0 .3-.2.5-.5.5s-.5-.2-.5-.5V9.1c0-.2.1-.4.3-.5h.2c.2 0 .3.1.4.2l2 2.7V9.1c0-.3.2-.5.5-.5s.5.2.5.5zm3.1-2.4c.3 0 .5.2.5.5s-.2.5-.5.5h-1.4v.9h1.4c.3 0 .5.2.5.5s-.2.5-.5.5H16c-.3 0-.5-.2-.5-.5V9.1c0-.3.2-.5.5-.5h1.9c.3 0 .5.2.5.5s-.2.5-.5.5h-1.4v.9z"/></svg>';
 function socialHtml() {
-  const L = SITE.line, items = SITE.social.map(x => `<a class="sns sns-${x.k}" href="${esc(x.url)}" target="_blank" rel="noopener me">${x.label}</a>`);
-  if (L.addFriendUrl) items.push(`<a class="sns sns-line" href="${esc(L.addFriendUrl)}" target="_blank" rel="noopener">LINE 加入好友${L.id ? `（${esc(L.id)}）` : ''}</a>`);
-  if (!items.length) return '';
-  return `<div class="sns-row"><span class="sns-h">毛哥說</span>${items.join('')}</div>${L.qrImage ? `<img class="line-qr" src="${esc(asset(L.qrImage))}" alt="LINE 官方帳號 QR code" width="120" height="120" loading="lazy">` : ''}`;
+  const L = SITE.line, sns = SITE.social;
+  if (!sns.length && !L.addFriendUrl) return '';
+  const pills = sns.map(x => `<a class="sns sns-${x.k}" href="${esc(x.url)}" target="_blank" rel="noopener me">${SNS_ICON[x.k] || ''}<span>${x.label}</span></a>`).join('');
+  const line = L.addFriendUrl ? `<div class="ft-line">
+      ${L.qrImage ? `<img class="line-qr" src="${esc(asset(L.qrImage))}" alt="LINE 官方帳號 QR code" width="104" height="104" loading="lazy">` : ''}
+      <div class="ft-line-t"><b>加入毛哥說 LINE</b><span>新酒介紹・活動消息${L.id ? `・${esc(L.id)}` : ''}</span>
+      <a class="line-btn" href="${esc(L.addFriendUrl)}" target="_blank" rel="noopener">${LINE_ICON}<span>加入好友</span></a></div></div>` : '';
+  return `<div class="ft">
+    <div class="ft-brand"><div class="ft-id"><img src="${BASE}assets/logo-128.png" width="30" height="56" alt="毛哥說"><div><b>杉玉錄</b><span>毛哥說的日本酒資料庫</span></div></div>
+      ${pills ? `<div class="sns-row" aria-label="毛哥說社群">${pills}</div>` : ''}</div>
+    ${line}</div>`;
 }
 // 分享到 LINE（官方分享網址，不載入 LINE 的程式）
 function lineShare(path) {
@@ -356,7 +372,7 @@ function carousel() {
   }).join('');
   return `<section class="car" aria-roledescription="carousel" aria-label="精選與廣告"><div class="car-track" tabindex="0">${html}</div>
     <div class="car-nav"><button class="car-prev" aria-label="上一張">‹</button><span class="car-dots">${slides.map((_, i) => `<button aria-label="第 ${i + 1} 張"${i ? '' : ' aria-current="true"'}></button>`).join('')}</span><button class="car-next" aria-label="下一張">›</button></div>
-    <p class="ad-warn car-warn">${WARN}</p></section>`;
+    </section>`;
 }
 // ---------- 飲酒警語（菸酒管理法第 37 條、施行細則第 11 條） ----------
 // 規定：警語區塊 ≥ 版面 10%（連續獨立），文字面積 ≥ 警語底色 1/2，顏色與底色對比。

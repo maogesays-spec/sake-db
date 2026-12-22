@@ -401,3 +401,32 @@ body.luxe .ad-ph .ad-link{border-bottom-color:rgba(200,168,107,.4)}
 .warn-bar,.car-warn{background:#141210;color:#f6f2e8;font-family:var(--mincho);font-weight:800;letter-spacing:.02em;border-top:1px solid rgba(200,168,107,.55);box-shadow:0 -10px 24px rgba(0,0,0,.22)}
 body.luxe .warn-bar{background:#0d0c0b;border-top-color:rgba(200,168,107,.6)}
 .warn-bar b,.car-warn b{color:#e2c88f;font-weight:inherit}
+
+/* ===== 頁尾（重新設計）：品牌＋社群｜LINE 卡片 ===== */
+#sns{max-width:1240px;margin:0 auto}
+.ft{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:28px 48px;align-items:center;padding-bottom:26px;margin-bottom:22px;border-bottom:1px solid var(--rule)}
+.ft-id{display:flex;align-items:center;gap:12px;margin-bottom:16px}
+.ft-id img{height:52px;width:auto}
+.ft-id b{display:block;font:800 22px/1.1 var(--mincho);letter-spacing:.12em;color:var(--ink)}
+.ft-id span{display:block;font-size:13px;color:var(--mute);margin-top:4px;letter-spacing:.04em}
+.sns-row{display:flex;flex-wrap:wrap;gap:8px}
+.foot .sns,body.luxe .foot .sns{display:inline-flex;align-items:center;gap:8px;min-height:42px;padding:8px 16px;border:1px solid var(--rule);border-radius:999px;color:var(--ink);text-decoration:none;font-size:14px;font-weight:500;background:transparent;transition:border-color .2s,background .2s}
+.foot .sns svg{width:18px;height:18px;fill:currentColor;flex:none}
+.foot .sns:hover{border-color:var(--ink)}
+body.luxe .foot .sns{border-color:#3a3329;color:#efe9dc}
+body.luxe .foot .sns:hover{border-color:#c8a86b;color:#e6cf9a}
+.ft-line{display:flex;align-items:center;gap:18px;padding:16px 18px;border-radius:14px;background:var(--paper);border:1px solid var(--rule)}
+body.luxe .ft-line{background:#151412;border-color:#2e2922}
+.line-qr{display:block;width:104px;height:104px;border-radius:8px;background:#fff;padding:5px;margin:0}
+.ft-line-t>b{display:block;font:800 18px/1.2 var(--mincho);color:var(--ink);letter-spacing:.04em}
+.ft-line-t>span{display:block;font-size:13px;color:var(--mute);margin:5px 0 12px}
+.line-btn span{color:#fff}
+body.luxe .ft-line-t>b{color:#f3ecdd}
+/* LINE 官方綠＋白色粗體字（避免被頁尾連結的金色覆蓋） */
+.foot a.line-btn,body.luxe .foot a.line-btn{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:8px 20px;border-radius:999px;background:#06C755;color:#fff;font-size:15px;font-weight:700;text-decoration:none;letter-spacing:.04em;box-shadow:0 4px 14px rgba(6,199,85,.28)}
+.foot a.line-btn:hover{background:#05b34c}
+.line-btn svg{width:22px;height:22px;fill:#fff}
+.foot p{max-width:1240px}
+@media(max-width:760px){.ft{grid-template-columns:minmax(0,1fr)}.ft-line{justify-self:stretch}}
+@media(hover:none){.line-qr{display:none}}
+.car{--cw:12px}
