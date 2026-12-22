@@ -1,0 +1,23 @@
+# 手動重送 IndexNow：把正式網站目前所有頁面重新通知 Bing、Yandex、Naver 等（不需要重新部署網站）
+# 用法：GitHub → Actions → IndexNow 重送 → Run workflow
+name: IndexNow 重送
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  submit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/indexnow.mjs
+          sparse-checkout-cone-mode: false
+      - name: 取得正式網站的頁面清單
+        run: curl -sf --max-time 30 -o pages.json https://www.sakego.com.tw/indexnow-pages.json
+      - name: 送出全部頁面
+        run: node scripts/indexnow.mjs pages.json
