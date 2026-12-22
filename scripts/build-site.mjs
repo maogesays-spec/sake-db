@@ -7,6 +7,7 @@ import { readFile, writeFile, mkdir, cp, rm } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
+import { createHash } from 'node:crypto';
 import { JSDOM, VirtualConsole } from 'jsdom';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -15,6 +16,8 @@ const BASE = arg('base', '/').replace(/\/?$/, '/');
 const OUT = join(ROOT, arg('out', '_site'));
 const NOINDEX = process.argv.includes('--noindex');
 const VERSION = (process.env.GITHUB_SHA || 'dev').slice(0, 7);
+// IndexNow 金鑰：依協定必須公開放在網站根目錄（不是密碼），用來證明網站擁有權
+const INDEXNOW_KEY = 'f11a78d7e823e5165ef1948f20a494c1';
 if (!/^\/[\w\-/]*$/.test(BASE)) throw new Error('base 格式錯誤：' + BASE);
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -90,12 +93,16 @@ function render(k, v, pathOverride) {
     .replace('{{BODYCLASS}}', k === '' ? 'luxe' : '');
 }
 
-const indexed = [];
+const indexed = [], hashes = {};
 for (const [k, v] of pages) {
   const html = render(k, v), rel = U(k || null, Number.isFinite(v) ? v : null).slice(BASE.length);
   await mkdir(join(OUT, rel), { recursive: true });
   await writeFile(join(OUT, rel, 'index.html'), html);
-  if (api.pageMeta(k, v).robots.startsWith('index')) indexed.push(rel);
+  if (api.pageMeta(k, v).robots.startsWith('index')) {
+    indexed.push(rel);
+    // 內容指紋（去掉每次部署都會變的版本號），用來判斷哪些頁面真的有更新、要通知 IndexNow
+    hashes[rel] = createHash('sha256').update(html.replaceAll(VERSION, '')).digest('hex').slice(0, 16);
+  }
 }
 // 網站版本（確認部署用）：https://網域/version.txt
 await writeFile(join(OUT, 'version.txt'), `${VERSION}\n${new Date().toISOString()}\n`);
@@ -109,9 +116,12 @@ if (SITE.siteUrl && !NOINDEX) {
   await writeFile(join(OUT, 'robots.txt'), [
     '# 杉玉錄', 'User-agent: *', 'Allow: /', `Disallow: ${BASE}admin/`, `Disallow: ${BASE}search/`, '',
     '# AI 搜尋與助理（GEO）：允許讀取公開內容',
-    ...['OAI-SearchBot', 'ChatGPT-User', 'PerplexityBot', 'Perplexity-User', 'ClaudeBot', 'Claude-SearchBot', 'Claude-User', 'Google-Extended', 'Applebot-Extended'].flatMap(b => [`User-agent: ${b}`, 'Allow: /', `Disallow: ${BASE}admin/`, '']),
+    ...['OAI-SearchBot', 'ChatGPT-User', 'PerplexityBot', 'Perplexity-User', 'ClaudeBot', 'Claude-SearchBot', 'Claude-User', 'Google-Extended', 'Applebot-Extended', 'Bingbot', 'Meta-ExternalFetcher', 'Meta-WebIndexer'].flatMap(b => [`User-agent: ${b}`, 'Allow: /', `Disallow: ${BASE}admin/`, '']),
     `Sitemap: ${SITE.siteUrl}sitemap.xml`, '',
   ].join('\n'));
+  // IndexNow：金鑰檔＋各頁內容指紋（部署後由 scripts/indexnow.mjs 比對上一版，只通知有更新的頁面）
+  await writeFile(join(OUT, INDEXNOW_KEY + '.txt'), INDEXNOW_KEY);
+  await writeFile(join(OUT, 'indexnow-pages.json'), JSON.stringify({ siteUrl: SITE.siteUrl, key: INDEXNOW_KEY, pages: hashes }));
   const top = (D.rankings?.overall || []).slice(0, 10).map(r => IDX.brand.get(r.brandId)).filter(Boolean);
   await writeFile(join(OUT, 'llms.txt'), [
     '# 杉玉錄｜日本酒銘柄總覽', '',

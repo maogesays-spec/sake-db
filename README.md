@@ -167,3 +167,9 @@ node scripts/check-warnings.cjs http://localhost:4173/
 
 **指定投放**：每則廣告可填 `areaIds`、`breweryIds`、`brandIds`（逗號分隔的編號，編號看網址 `/area/15/`、`/brewery/397/`、`/brand/4261/`）。三項都空白＝全站。
 挑選順序：指定這支銘柄 ＞ 這間酒造 ＞ 這個縣 ＞ 全站廣告；同一層隨機。
+
+## IndexNow（通知 Bing／ChatGPT 等搜尋引擎）
+
+- 建置時產生金鑰檔 `/f11a78d7e823e5165ef1948f20a494c1.txt`（依協定公開，不是密碼）與 `indexnow-pages.json`（各頁內容指紋）。
+- 部署到遠振後，`scripts/indexnow.mjs` 比對上一版指紋，只把內容有變的頁面送到 `api.indexnow.org`（Bing、Yandex、Naver、Seznam 共用）。
+- 送出失敗只會在 Actions 顯示警告，不影響部署。
