@@ -6,7 +6,6 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.googletagmanager.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' https: data:; connect-src 'self' https://muro.sakenowa.com https://*.google-analytics.com https://*.analytics.google.com https://www.googletagmanager.com; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="base-path" content="{{BASE}}">
-<meta name="version" content="__VERSION__">
 <!--SEO--><title>杉玉錄｜日本酒銘柄總覽</title>
 <meta name="description" content="杉玉錄：毛哥說的日本酒資料庫。依地區、酒造、銘柄整理全日本清酒，含人氣排名、風味圖與得獎紀錄。"><!--/SEO-->
 <link rel="icon" type="image/png" sizes="32x32" href="{{BASE}}assets/icon-32.png">
@@ -14,7 +13,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Shippori+Mincho+B1:wght@500;700;800&family=Noto+Serif+TC:wght@500;700&family=Zen+Kaku+Gothic+New:wght@400;500;700&family=Cormorant+Garamond:ital,wght@0,500;1,500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="{{BASE}}styles.css?v=__VERSION__">
+<link rel="stylesheet" href="{{BASE}}styles.css?v=__CSSV__">
 </head>
 <body class="{{BODYCLASS}}">
 <header class="top">
@@ -38,9 +37,9 @@
 <footer class="foot band">
   <div id="sns"><!--SNS--></div>
   <p>資料來源：<a href="https://sakenowa.com" rel="noopener">Sakenowa 資料計畫</a>（依其授權條款使用；酒名由日文自動轉為繁體）。排名為 Sakenowa 使用者打卡數據，非官方評比；得獎紀錄由杉玉錄整理，附原始來源。</p>
-  <p class="copy">© {{YEAR}} 杉玉錄・毛哥說</p>
+  <p class="copy">© {{YEAR}} 杉玉錄・毛哥說<span class="foot-links"><a href="{{BASE}}advertise/">廣告合作</a><a href="{{BASE}}privacy/">隱私權政策</a></span></p>
 </footer>
 <div class="warn-bar" role="note" aria-label="飲酒警語：禁止酒駕，飲酒過量，有害健康"><span>禁止酒駕</span><span>飲酒過量，有害健康</span></div>
-<script src="{{BASE}}app.js?v=__VERSION__"></script>
+<script src="{{BASE}}app.js?v=__JSV__"></script>
 </body>
 </html>

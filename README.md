@@ -173,3 +173,10 @@ node scripts/check-warnings.cjs http://localhost:4173/
 - 建置時產生金鑰檔 `/f11a78d7e823e5165ef1948f20a494c1.txt`（依協定公開，不是密碼）與 `indexnow-pages.json`（各頁內容指紋）。
 - 部署到遠振後，`scripts/indexnow.mjs` 比對上一版指紋，只把內容有變的頁面送到 `api.indexnow.org`（Bing、Yandex、Naver、Seznam 共用）。
 - 送出失敗只會在 Actions 顯示警告，不影響部署。
+
+## 隱私權政策、廣告合作、部署速度
+
+- `/privacy/`：隱私權政策（Google Analytics、Cookie、停用方式、聯絡方式）。內容寫在 `app.js` 的 `pagePrivacy()`，修改後請更新「最後更新」日期。
+- `/advertise/`：廣告合作頁，列出各版位尺寸、指定投放與酒類廣告警語規定；洽詢 email 來自後台「廣告版位 → 刊登洽詢」，LINE 來自網站設定。空的廣告位都連到這頁。
+- 頁尾有這兩頁的連結。
+- **版本號依檔案內容計算**（`styles.css`、`app.js`、`assets/ga.js` 的雜湊）：內容沒變的頁面每次建置都一模一樣，遠振只會上傳真正有改的檔案。部署版本看 `/version.txt`。

@@ -316,6 +316,14 @@ function pageMeta(k, v) {
     m.title = `日本酒得獎紀錄：IWC、Kura Master、全國新酒鑑評會｜${SITE_NAME}`;
     m.desc = `整理 IWC 冠軍清酒、Kura Master 主席獎與評審團獎、全國新酒鑑評會金獎等 ${D.awards.length} 筆得獎紀錄，附來源連結。`;
     m.ld.push(crumbs([home, ['得獎紀錄', m.path]]));
+  } else if (k === 'privacy') {
+    m.title = `隱私權政策｜${SITE_NAME}`;
+    m.desc = '杉玉錄如何使用 Google Analytics 等工具、蒐集哪些資料、如何停用，以及聯絡方式。';
+    m.ld.push(crumbs([home, ['隱私權政策', m.path]]));
+  } else if (k === 'advertise') {
+    m.title = `廣告合作｜在日本酒資料庫刊登廣告｜${SITE_NAME}`;
+    m.desc = `杉玉錄廣告版位：首頁輪播、側欄、橫幅與銘柄頁贊助卡片，可依縣、酒造、銘柄指定投放。收錄 ${fmt(D.brands.length)} 個銘柄。`;
+    m.ld.push(crumbs([home, ['廣告合作', m.path]]));
   } else { m.title = k === 'search' ? `搜尋｜${SITE_NAME}` : `找不到這一頁｜${SITE_NAME}`; m.robots = 'noindex,follow'; }
   return m;
 }
@@ -360,9 +368,69 @@ function sponsorCard() {
 const okImg = u => /^https:\/\/[^\s"'<>]+$/.test(u || '') || /^data\/(?!.*\.\.)[^"'<>:\\\n]+$/.test(u || '');
 const okHref = u => /^https?:\/\//.test(u || '');
 function adContact() {
-  const c = ADS.contact || {};
-  if (okHref(c.url)) return `<a class="ad-c" href="${esc(c.url)}" target="_blank" rel="noopener">刊登洽詢 ↗</a>`;
-  return c.email || c.phone ? `<span class="ad-c">刊登洽詢：${esc(c.email || c.phone)}</span>` : '';
+  return `<a class="ad-c" href="${U('advertise')}">刊登方式與洽詢 →</a>`;
+}
+// 刊登洽詢：mailto 只接受格式正確的 email（主旨與內文先編碼）
+const okMail = s => /^[^\s@<>"'()]+@[^\s@<>"'()]+\.[a-z]{2,}$/i.test(s || '');
+function contactLinks(subject) {
+  const c = ADS.contact || {}, out = [];
+  if (okMail(c.email)) out.push(`<a class="btn-gold" href="mailto:${esc(c.email)}?subject=${encodeURIComponent(subject)}">Email 洽詢：${esc(c.email)}</a>`);
+  if (SITE.line?.addFriendUrl) out.push(`<a class="btn-line" href="${esc(SITE.line.addFriendUrl)}" target="_blank" rel="noopener">LINE 洽詢${SITE.line.id ? `（${esc(SITE.line.id)}）` : ''}</a>`);
+  if (okHref(c.url)) out.push(`<a class="btn-ghost" href="${esc(c.url)}" target="_blank" rel="noopener">洽詢表單 ↗</a>`);
+  if (c.phone) out.push(`<span class="btn-ghost">電話：${esc(c.phone)}</span>`);
+  return out.join('');
+}
+function pagePrivacy() {
+  const c = ADS.contact || {}, ga = !!SITE.gaId;
+  return `<section class="band"><div class="wrap doc">
+    <div class="ph"><div><h1>隱私權政策</h1><p class="lede">杉玉錄（sakego.com.tw，由毛哥說經營）重視您的隱私。本頁說明本站使用哪些工具、蒐集哪些資料，以及您可以如何選擇。</p></div></div>
+    <h2>一、本站不要求您提供個人資料</h2>
+    <p>瀏覽杉玉錄不需要註冊或登入，本站不會要求您提供姓名、電話、地址等可直接識別個人的資料。</p>
+    <h2>二、網站流量統計（Google Analytics）</h2>
+    ${ga ? `<p>本站使用 Google Analytics 4 了解網站使用情形，例如：瀏覽了哪些頁面、停留時間、使用的裝置與瀏覽器、約略所在地區（國家或城市層級）、從哪個網站或搜尋連過來。</p>
+    <ul><li>這些資料以統計方式呈現，本站無法從中辨識特定個人。</li>
+    <li>Google Analytics 會在您的瀏覽器存放 Cookie（名稱以 <code>_ga</code> 開頭），用來區分不同的造訪。</li>
+    <li>依 Google 說明，Google Analytics 4 不會記錄或儲存 IP 位址。資料由 Google 依其<a href="https://policies.google.com/privacy?hl=zh-TW" target="_blank" rel="noopener">隱私權政策</a>處理。</li>
+    <li>使用目的：了解哪些內容受歡迎、改善網站內容與瀏覽體驗。本站不會將統計資料出售給第三方。</li></ul>` : '<p>本站目前沒有使用網站流量統計工具。</p>'}
+    <h2>三、如何停用統計</h2>
+    <ul><li>安裝 Google 提供的 <a href="https://tools.google.com/dlpage/gaoptout?hl=zh-TW" target="_blank" rel="noopener">Google Analytics 停用瀏覽器外掛程式</a>。</li>
+    <li>在瀏覽器設定中封鎖或清除 Cookie，或使用無痕模式。停用後仍可正常瀏覽本站全部內容。</li></ul>
+    <h2>四、其他第三方服務</h2>
+    <ul><li><b>字型</b>：本站使用 Google Fonts 顯示字型，您的瀏覽器會向 Google 伺服器下載字型檔。</li>
+    <li><b>廣告與外部連結</b>：本站廣告與贊助內容為圖片或文字連結，不使用廣告追蹤程式。點擊後會前往廣告主、LINE、Facebook、YouTube、TikTok 等網站，這些網站依各自的隱私權政策處理您的資料。</li>
+    <li><b>酒類資料</b>：酒造、銘柄、排名與風味資料來自 <a href="https://sakenowa.com" target="_blank" rel="noopener">Sakenowa 資料計畫</a>，於本站建置時取得，瀏覽時不會將您的資料傳給 Sakenowa。</li></ul>
+    <h2>五、酒類資訊與未成年</h2>
+    <p>本站為日本酒資訊網站。未滿 18 歲請勿飲酒。禁止酒駕，飲酒過量，有害健康。</p>
+    <h2>六、您的權利與聯絡方式</h2>
+    <p>依個人資料保護法，您可以就本站處理的個人資料請求查詢、閱覽、更正或刪除。對本政策有任何疑問，請聯絡：${okMail(c.email) ? `<a href="mailto:${esc(c.email)}?subject=${encodeURIComponent('杉玉錄 隱私權詢問')}">${esc(c.email)}</a>` : '本站社群帳號'}。</p>
+    <h2>七、政策修訂</h2>
+    <p>本政策如有修訂，將公布於本頁。最後更新：2026 年 12 月 22 日。</p>
+  </div></section>`;
+}
+function pageAdvertise() {
+  const slot = (t, size, where, note) => `<li class="adv-slot"><div class="adv-size">${size}</div><div><b>${t}</b><p>${where}</p>${note ? `<p class="adv-note">${note}</p>` : ''}</div></li>`;
+  return `<section class="band"><div class="wrap doc">
+    <div class="ph"><div><h1>廣告合作</h1><p class="lede">杉玉錄是毛哥說經營的繁體中文日本酒資料庫，收錄 ${fmt(D.breweries.length)} 間酒造、${fmt(D.brands.length)} 個銘柄，讀者是正在查酒、比較、準備購買的日本酒愛好者。</p></div></div>
+    <div class="adv-cta">${contactLinks('杉玉錄 廣告刊登洽詢')}</div>
+    <h2>適合的合作夥伴</h2>
+    <p>日本酒進口商與代理商、酒舖與網路商店、日本料理與居酒屋、酒器與周邊品牌、日本旅遊與酒藏體驗、品酒活動與課程。</p>
+    <h2>廣告版位</h2>
+    <ul class="adv-slots">
+      ${slot('首頁輪播', '1600×600', '首頁最上方大圖，與網站精選內容交錯輪播，全站曝光最高的位置。', '重要文字請放在畫面中央，手機版會裁切左右兩側。')}
+      ${slot('側欄上方', '300×250', '銘柄頁、酒造頁、各縣頁面、搜尋頁的右側（手機版在內容下方）。', '')}
+      ${slot('側欄下方', '300×600', '同上，位於側欄下方的直式大版位。', '')}
+      ${slot('橫幅', '970×90', '人氣排名頁與得獎紀錄頁的上方。', '')}
+      ${slot('銘柄頁贊助卡片', '圖片 600×600＋文字', '銘柄介紹下方、酒造頁「旗下銘柄」上方，例如「在○○酒舖買得到 → 前往購買」。', '最貼近購買決定的位置，適合酒舖、進口商。')}
+    </ul>
+    <h2>指定投放</h2>
+    <p>每則廣告都可以指定只出現在特定的<b>縣</b>、<b>酒造</b>或<b>銘柄</b>頁面，例如：新潟酒造的廣告只出現在新潟相關頁面，進口商的廣告只出現在自家代理酒款的頁面。同一版位可同時刊登多則廣告，每次瀏覽隨機輪替。</p>
+    <h2>刊登須知</h2>
+    <ul><li>所有廣告與贊助內容皆標示「廣告」或「贊助」，連結附 <code>rel="sponsored"</code>。</li>
+    <li><b>酒類廣告</b>須符合菸酒管理法第 37 條：圖片中須清楚標示「禁止酒駕」及「飲酒過量，有害健康」警語，警語至少佔版面 10%、文字至少佔警語區塊一半，且不得以未成年人為對象、不得鼓勵飲酒或宣稱療效。</li>
+    <li>點擊連結須為 https 網址。圖片請提供 JPG、PNG 或 WebP。</li>
+    <li>價格依版位、期間與指定範圍報價，歡迎來信洽詢。</li></ul>
+    <div class="adv-cta">${contactLinks('杉玉錄 廣告刊登洽詢')}</div>
+  </div></section>`;
 }
 function adBox(ad, kind, label) {
   const has = ad && (okImg(ad.image) || ad.title);
@@ -794,7 +862,7 @@ function parsePath() {
   return [k, v != null && /^\d+$/.test(v) ? +v : NaN];
 }
 function go(href, replace) { history[replace ? 'replaceState' : 'pushState'](null, '', href); route(); }
-const ROUTES = ['', 'areas', 'area', 'brewery', 'brand', 'ranking', 'awards', 'search'];
+const ROUTES = ['', 'areas', 'area', 'brewery', 'brand', 'ranking', 'awards', 'search', 'privacy', 'advertise'];
 function route() {
   if (!D.brands.length) { app.innerHTML = pageLoader(); bindLoader(); return; }
   let [k, v] = parsePath();
@@ -813,6 +881,8 @@ function route() {
   else if (k === 'ranking') { app.innerHTML = banner() + pageRanking(); nav = 'ranking'; bindRanking(); }
   else if (k === 'awards') { app.innerHTML = banner() + pageAwards(); nav = 'awards'; bindAwards(); }
   else if (k === 'search') { const q = new URLSearchParams(location.search).get('q') || ''; const inp = document.getElementById('q'); if (inp && inp.value !== q) inp.value = q; app.innerHTML = withRail(pageSearch(q)); }
+  else if (k === 'privacy') app.innerHTML = pagePrivacy();
+  else if (k === 'advertise') app.innerHTML = pageAdvertise();
   else if (k === '404') app.innerHTML = notFound();
   else { app.innerHTML = pageHome(); bindCarousel(); }
   applyMeta(pageMeta(k === '404' ? '404' : k, v));

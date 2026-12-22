@@ -31,7 +31,10 @@ await mkdir(OUT, { recursive: true });
 for (const f of ['app.js', 'styles.css', 'assets', 'data', 'admin']) await cp(join(ROOT, f), join(OUT, f), { recursive: true });
 
 // 2. 範本
-const template = (await readFile(join(ROOT, 'index.html'), 'utf8')).replaceAll('{{BASE}}', BASE).replaceAll('__VERSION__', VERSION).replaceAll('{{YEAR}}', String(new Date().getFullYear()));
+// 版本號依檔案內容計算：內容沒變，網址就不變，頁面 HTML 也不變（遠振只需上傳真正有改的檔案）
+const fileHash = async f => createHash('sha256').update(await readFile(join(ROOT, f))).digest('hex').slice(0, 10);
+const HASH = { css: await fileHash('styles.css'), js: await fileHash('app.js'), ga: await fileHash('assets/ga.js') };
+const template = (await readFile(join(ROOT, 'index.html'), 'utf8')).replaceAll('{{BASE}}', BASE).replaceAll('__CSSV__', HASH.css).replaceAll('__JSV__', HASH.js).replaceAll('{{YEAR}}', String(new Date().getFullYear()));
 const APP = await readFile(join(ROOT, 'app.js'), 'utf8');
 
 // 3. 在 jsdom 中執行 app.js（資料從輸出資料夾讀取，不連外網）
@@ -56,7 +59,7 @@ const SITE = api.site(), { D, IDX, U } = api;
 if (!SITE.siteUrl) console.warn('⚠ data/site.json 沒有設定 siteUrl（正式網址）：不產生 canonical、og:url、sitemap');
 
 // 4. 要預先產生的頁面（只產生有實質內容、要讓搜尋引擎收錄的頁面；其他頁面由 404.html 的程式即時顯示並標記 noindex）
-const pages = [['', NaN], ['areas', NaN], ['ranking', NaN], ['awards', NaN]];
+const pages = [['', NaN], ['areas', NaN], ['ranking', NaN], ['awards', NaN], ['advertise', NaN], ['privacy', NaN]];
 for (const a of D.areas) if ((IDX.brewByArea.get(a.id) || []).length) pages.push(['area', a.id]);
 for (const b of D.breweries) if ((IDX.brandByBrew.get(b.id) || []).length) pages.push(['brewery', b.id]);
 for (const b of D.brands) if (api.brandIndexable(b.id)) pages.push(['brand', b.id]);
@@ -83,7 +86,7 @@ function render(k, v, pathOverride) {
     img ? `<meta property="og:image" content="${esc(img)}">` : '',
     `<meta name="twitter:card" content="summary_large_image">`,
     // Google Analytics：只放在正式網站（遠振），GitHub 備份網站不追蹤
-    SITE.gaId && !NOINDEX ? `<script src="${BASE}assets/ga.js?v=${VERSION}" data-ga="${esc(SITE.gaId)}"${SITE.siteUrl ? ` data-host="${esc(new URL(SITE.siteUrl).hostname.replace(/^www\./, ''))}"` : ''}></script>` : '',
+    SITE.gaId && !NOINDEX ? `<script src="${BASE}assets/ga.js?v=${HASH.ga}" data-ga="${esc(SITE.gaId)}"${SITE.siteUrl ? ` data-host="${esc(new URL(SITE.siteUrl).hostname.replace(/^www\./, ''))}"` : ''}></script>` : '',
     ...m.ld.map(o => ld(JSON.parse(JSON.stringify(o)))),
   ].filter(Boolean).join('\n');
   return template
@@ -101,7 +104,7 @@ for (const [k, v] of pages) {
   if (api.pageMeta(k, v).robots.startsWith('index')) {
     indexed.push(rel);
     // 內容指紋（去掉每次部署都會變的版本號），用來判斷哪些頁面真的有更新、要通知 IndexNow
-    hashes[rel] = createHash('sha256').update(html.replaceAll(VERSION, '')).digest('hex').slice(0, 16);
+    hashes[rel] = createHash('sha256').update(html).digest('hex').slice(0, 16);
   }
 }
 // 網站版本（確認部署用）：https://網域/version.txt
