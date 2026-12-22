@@ -7,7 +7,15 @@ import { readFile } from 'node:fs/promises';
 const [curFile, oldFile] = process.argv.slice(2);
 const done = m => { console.log(m); console.log('::warning::IndexNow：' + m); process.exit(0); };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const cur = JSON.parse(await readFile(curFile, 'utf8'));
+// 第一個參數可以是檔案，或正式網站上的網址（手動重送用）
+const load = async f => {
+  if (!/^https:\/\//.test(f)) return readFile(f, 'utf8');
+  const r = await fetch(f, { signal: AbortSignal.timeout(30000) });
+  return r.text();
+};
+const curText = await load(curFile);
+let cur;
+try { cur = JSON.parse(curText); } catch { done('頁面清單不是 JSON（可能被主機防火牆擋下），前 200 字：' + curText.slice(0, 200).replace(/\s+/g, ' ')); }
 let old = {};
 if (oldFile) try { const o = JSON.parse(await readFile(oldFile, 'utf8')); if (o && typeof o.pages === 'object') old = o.pages; } catch { console.log('沒有上一版紀錄，送出全部頁面'); }
 

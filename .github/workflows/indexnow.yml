@@ -17,7 +17,7 @@ jobs:
           persist-credentials: false
           sparse-checkout: scripts/indexnow.mjs
           sparse-checkout-cone-mode: false
-      - name: 取得正式網站的頁面清單
-        run: curl -sf --max-time 30 -o pages.json https://www.sakego.com.tw/indexnow-pages.json
       - name: 送出全部頁面
-        run: node scripts/indexnow.mjs pages.json
+        run: |
+          curl -s --max-time 30 -A 'Mozilla/5.0' -o /dev/null -w 'curl 讀取頁面清單：HTTP %{http_code} %{content_type}\n' https://www.sakego.com.tw/indexnow-pages.json || true
+          node scripts/indexnow.mjs https://www.sakego.com.tw/indexnow-pages.json
