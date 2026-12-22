@@ -154,3 +154,16 @@ node scripts/check-warnings.cjs http://localhost:4173/
 - 只在正式網站（遠振）載入：`assets/ga.js` 由 `build-site.mjs` 插入，GitHub 備份網站不插入；設定了 `siteUrl` 後，只在該網域（含 www）送資料。
 - 站內換頁靠 GA4「加強型評估」的「根據瀏覽器記錄事件的網頁變更」記錄，請保持勾選。
 - CSP 只額外允許 `www.googletagmanager.com`（script、connect）、`*.google-analytics.com`、`*.analytics.google.com`（connect）。
+
+## 廣告擴充（多則輪播、指定投放、贊助卡片）
+
+| 欄位（data/ads.json） | 位置 | 說明 |
+|---|---|---|
+| `carousel` | 首頁輪播 | 不限數量，與網站精選交錯；只放全站廣告 |
+| `railTop` | 側欄上方 300×250 | 可多則，每次打開頁面隨機顯示一則 |
+| `railBottom` | 側欄下方 300×600 | 同上 |
+| `banner` | 排名頁、得獎頁上方 970×90 | 同上 |
+| `sponsors` | 銘柄頁、酒造頁的贊助卡片 | 例：推薦購買通路；可選擇附上法定警語（預設附上） |
+
+**指定投放**：每則廣告可填 `areaIds`、`breweryIds`、`brandIds`（逗號分隔的編號，編號看網址 `/area/15/`、`/brewery/397/`、`/brand/4261/`）。三項都空白＝全站。
+挑選順序：指定這支銘柄 ＞ 這間酒造 ＞ 這個縣 ＞ 全站廣告；同一層隨機。

@@ -5,7 +5,7 @@
 // 用法：node scripts/check-warnings.cjs http://localhost:3000/   任何一項不合格即以代碼 1 結束（部署會中止）
 const { chromium } = require('playwright');
 const BASE = (process.argv[2] || 'http://localhost:3000/').replace(/\/?$/, '/');
-const PAGES = ['', 'areas/', 'ranking/', 'awards/', 'brand/1/'];
+const PAGES = ['', 'areas/', 'ranking/', 'awards/', 'brand/1/', 'brewery/1/'];
 const VIEWPORTS = [[1440, 900], [1024, 768], [390, 844], [360, 640]];
 const MIN_SHARE = 0.10, MIN_FILL = 0.50;
 

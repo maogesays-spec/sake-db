@@ -5,6 +5,8 @@
     "url": ""
   },
   "carousel": [],
-  "rail": [],
-  "banner": []
+  "banner": [],
+  "railTop": [],
+  "railBottom": [],
+  "sponsors": []
 }

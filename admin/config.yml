@@ -64,7 +64,7 @@ collections:
               - { name: phone, label: 電話, widget: string, required: false }
               - { name: url, label: 洽詢網址（https://）, widget: string, required: false, pattern: ['^$|^https://', '請填 https:// 開頭的網址'] }
           - name: carousel
-            label: 首頁輪播（建議 1600×600，重要文字放中間）
+            label: 首頁輪播（建議 1600×600，重要文字放中間；只放全站廣告）
             widget: list
             required: false
             fields: &adfields
@@ -74,18 +74,47 @@ collections:
               - { name: title, label: 標題（沒有圖片時顯示，也是圖片的替代文字）, widget: string, required: false }
               - { name: text, label: 說明文字（沒有圖片時顯示）, widget: string, required: false }
               - { name: cta, label: 按鈕文字（沒有圖片時顯示）, widget: string, required: false }
-          - name: rail
-            label: 側欄（第 1 個 300×250、第 2 個 300×600）
+          - name: railTop
+            label: 側欄上方 300×250（可放多則，每次打開頁面隨機顯示一則）
             widget: list
             required: false
-            max: 2
-            fields: *adfields
+            fields: &targeted
+              - { name: image, label: 圖片（酒類廣告請在圖片內放入法定警語：至少佔圖片 10%，文字至少佔警語區塊一半）, widget: image, required: false }
+              - { name: href, label: 點擊連結（https://）, widget: string, required: false, pattern: ['^$|^https://', '請填 https:// 開頭的網址'] }
+              - { name: advertiser, label: 廣告主名稱, widget: string }
+              - { name: title, label: 標題（沒有圖片時顯示）, widget: string, required: false }
+              - { name: text, label: 說明文字（沒有圖片時顯示）, widget: string, required: false }
+              - { name: cta, label: 按鈕文字（沒有圖片時顯示）, widget: string, required: false }
+              - { name: areaIds, label: "指定縣（選填）：縣編號，逗號分隔，例 15,28。編號看網址 /area/15/", widget: string, required: false, pattern: ['^[0-9,，、 ]*$', '只能填數字與逗號'] }
+              - { name: breweryIds, label: "指定酒造（選填）：酒造編號，逗號分隔。編號看網址 /brewery/123/", widget: string, required: false, pattern: ['^[0-9,，、 ]*$', '只能填數字與逗號'] }
+              - { name: brandIds, label: "指定銘柄（選填）：銘柄編號，逗號分隔。編號看網址 /brand/765/；三項都空白＝全站", widget: string, required: false, pattern: ['^[0-9,，、 ]*$', '只能填數字與逗號'] }
+          - name: railBottom
+            label: 側欄下方 300×600（可放多則，每次隨機顯示一則）
+            widget: list
+            required: false
+            fields: *targeted
           - name: banner
-            label: 橫幅（970×90，排名頁與得獎頁上方）
+            label: 橫幅 970×90（排名頁與得獎頁上方；可放多則，每次隨機顯示一則）
             widget: list
             required: false
-            max: 1
             fields: *adfields
+          - name: sponsors
+            label: 銘柄頁／酒造頁贊助卡片（例：推薦購買通路；可放多則，可指定縣、酒造、銘柄）
+            label_singular: 一張贊助卡片
+            widget: list
+            required: false
+            summary: '{{advertiser}}｜{{title}}'
+            fields:
+              - { name: advertiser, label: 贊助商名稱, widget: string }
+              - { name: title, label: 標題（例：在○○酒舖買得到）, widget: string }
+              - { name: text, label: 說明文字, widget: string, required: false }
+              - { name: cta, label: 按鈕文字（例：前往購買）, widget: string, required: false }
+              - { name: href, label: 點擊連結（https://）, widget: string, pattern: ['^https://', '請填 https:// 開頭的網址'] }
+              - { name: image, label: 方形圖片（選填，建議 600×600：商品或店家 logo）, widget: image, required: false }
+              - { name: warn, label: 附上法定警語（酒類銷售或推廣請保持勾選；酒器、餐廳等非酒類可取消）, widget: boolean, default: true }
+              - { name: areaIds, label: "指定縣（選填）：縣編號，逗號分隔。編號看網址 /area/15/", widget: string, required: false, pattern: ['^[0-9,，、 ]*$', '只能填數字與逗號'] }
+              - { name: breweryIds, label: "指定酒造（選填）：酒造編號，逗號分隔。編號看網址 /brewery/123/", widget: string, required: false, pattern: ['^[0-9,，、 ]*$', '只能填數字與逗號'] }
+              - { name: brandIds, label: "指定銘柄（選填）：銘柄編號，逗號分隔。編號看網址 /brand/765/；三項都空白＝所有銘柄頁與酒造頁", widget: string, required: false, pattern: ['^[0-9,，、 ]*$', '只能填數字與逗號'] }
 
   - name: awards
     label: 得獎紀錄
@@ -109,7 +138,7 @@ collections:
               - { name: brewery, label: 酒造（日文原名）, widget: string, required: false }
               - { name: brewery_zh, label: 酒造（繁體）, widget: string, required: false }
               - { name: prefecture, label: 都道府縣（日文，例：山形県）, widget: string, required: false }
-              - { name: brandId, label: "Sakenowa 銘柄編號（選填，銘柄頁網址 #brand- 後面的數字）", widget: number, value_type: int, required: false }
+              - { name: brandId, label: "Sakenowa 銘柄編號（選填，銘柄頁網址 /brand/ 後面的數字，例 /brand/4261/ 填 4261；不是自己編的）", widget: number, value_type: int, required: false }
               - { name: product, label: 商品名, widget: string, required: false }
               - { name: category, label: 類別, widget: string, required: false }
               - { name: source, label: 來源網址（https://）, widget: string, pattern: ['^https://', '請填 https:// 開頭的網址'] }
@@ -129,7 +158,7 @@ collections:
             widget: list
             summary: '#{{brandId}} {{description}}'
             fields:
-              - { name: brandId, label: "Sakenowa 銘柄編號（銘柄頁網址 #brand- 後面的數字）", widget: number, value_type: int }
+              - { name: brandId, label: "Sakenowa 銘柄編號（銘柄頁網址 /brand/ 後面的數字，例 /brand/4261/ 填 4261；不是自己編的）", widget: number, value_type: int }
               - { name: image, label: 酒標圖片（請使用有權使用的圖片）, widget: image, required: false }
               - { name: imageCredit, label: 圖片來源／授權, widget: string, required: false }
               - { name: description, label: 人工介紹, widget: text, required: false }

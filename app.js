@@ -89,8 +89,14 @@ async function load() {
     if (prefs.length > 40) D.map = { vb: /^[\d.\s-]+$/.test(str(m.viewBox)) ? str(m.viewBox) : '0 0 438 516', prefs };
   } catch (e) { }
   try {
-    const j = await getJSON(BASE + 'data/ads.json'), ad = a => a && typeof a === 'object' ? Object.fromEntries(['image', 'href', 'advertiser', 'title', 'text', 'cta'].map(k => [k, k === 'image' ? imgPath(a[k]) : str(a[k])])) : null;
-    ADS = { contact: { email: str(j.contact?.email), phone: str(j.contact?.phone), url: str(j.contact?.url) }, carousel: arr(j.carousel).map(ad).filter(Boolean), rail: arr(j.rail).map(ad), banner: arr(j.banner).map(ad) };
+    const j = await getJSON(BASE + 'data/ads.json');
+    // 指定投放：縣／酒造／銘柄編號，逗號分隔；空白代表全站
+    const ids = v => (Array.isArray(v) ? v : str(v).split(/[,，、\s]+/)).filter(s => String(s).trim() !== '').map(num).filter(n => Number.isInteger(n) && n >= 0);
+    const ad = a => a && typeof a === 'object' ? { ...Object.fromEntries(['image', 'href', 'advertiser', 'title', 'text', 'cta'].map(k => [k, k === 'image' ? imgPath(a[k]) : str(a[k])])),
+      areaIds: ids(a.areaIds), breweryIds: ids(a.breweryIds), brandIds: ids(a.brandIds), warn: a.warn !== false } : null;
+    const list = (...xs) => xs.flatMap(arr).map(ad).filter(Boolean);
+    ADS = { contact: { email: str(j.contact?.email), phone: str(j.contact?.phone), url: str(j.contact?.url) }, carousel: list(j.carousel),
+      railTop: list(j.railTop, arr(j.rail).slice(0, 1)), railBottom: list(j.railBottom, arr(j.rail).slice(1, 2)), banner: list(j.banner), sponsors: list(j.sponsors) };
   } catch (e) { }
   // 選填：人工整理的銘柄圖片與介紹 [{ brandId, image, imageCredit, description, source }]
   try {
@@ -326,7 +332,30 @@ function applyMeta(m) {
 // ---------- 廣告 ----------
 // 台灣菸酒管理法第 37 條：酒類廣告應明顯標示警語
 const WARN = '禁止酒駕　飲酒過量，有害健康';
-let ADS = { contact: {}, carousel: [], rail: [], banner: [] };
+let ADS = { contact: {}, carousel: [], railTop: [], railBottom: [], banner: [], sponsors: [] };
+// 目前頁面的縣／酒造／銘柄，用來挑選指定投放的廣告（route() 每次換頁時設定）
+let CTX = {};
+// 從一組廣告中挑一則：指定這支銘柄 > 這間酒造 > 這個縣 > 全站廣告；同一層隨機（建置時固定取第一則）
+function adPick(list) {
+  const tier = a => {
+    if (!a.brandIds.length && !a.breweryIds.length && !a.areaIds.length) return 1;
+    if (CTX.brandId && a.brandIds.includes(CTX.brandId)) return 4;
+    if (CTX.breweryId && a.breweryIds.includes(CTX.breweryId)) return 3;
+    if (CTX.areaId && a.areaIds.includes(CTX.areaId)) return 2;
+    return 0;
+  };
+  const ok = arr(list).map(x => [tier(x), x]).filter(x => x[0] > 0);
+  if (!ok.length) return null;
+  const top = Math.max(...ok.map(x => x[0])), pool = ok.filter(x => x[0] === top).map(x => x[1]);
+  return pool[window.__SSR__ ? 0 : Math.floor(Math.random() * pool.length)];
+}
+// 銘柄頁／酒造頁的贊助卡片（沒有贊助時不顯示）
+function sponsorCard() {
+  const s = adPick(ADS.sponsors); if (!s || !(s.title || okImg(s.image))) return '';
+  const body = `${okImg(s.image) ? `<img src="${esc(asset(s.image))}" alt="${esc(s.title || s.advertiser || '贊助')}" loading="lazy">` : ''}<span class="sp-t"><span class="sp-k">贊助${s.advertiser ? '・' + esc(s.advertiser) : ''}</span>${s.title ? `<b>${esc(s.title)}</b>` : ''}${s.text ? `<span class="sp-p">${esc(s.text)}</span>` : ''}${s.cta ? `<em>${esc(s.cta)} →</em>` : ''}</span>`;
+  const link = okHref(s.href) ? `<a class="sp-link" href="${esc(s.href)}" target="_blank" rel="sponsored noopener">${body}</a>` : `<div class="sp-link">${body}</div>`;
+  return `<aside class="sponsor" aria-label="贊助內容">${link}${s.warn ? `<p class="ad-warn">${WARN}</p>` : ''}</aside>`;
+}
 // 圖片只接受 https 網址或網站內 data/ 底下的檔案（擋掉 javascript:、http: 等）
 const okImg = u => /^https:\/\/[^\s"'<>]+$/.test(u || '') || /^data\/(?!.*\.\.)[^"'<>:\\\n]+$/.test(u || '');
 const okHref = u => /^https?:\/\//.test(u || '');
@@ -345,9 +374,9 @@ function adBox(ad, kind, label) {
   // 側欄與橫幅不另加警語（依網站經營者決定）；酒類廣告請在廣告圖片內放入法定警語，頁面底部警語條仍常駐
   return `<div class="ad ad-${kind}${has ? '' : ' ad-ph'}">${link}</div>`;
 }
-const rail = () => `<aside class="rail" aria-label="廣告"><div class="rail-in">${adBox(ADS.rail?.[0], 'mrec', '側欄廣告・300×250')}${adBox(ADS.rail?.[1], 'sky', '側欄廣告・300×600')}</div></aside>`;
+const rail = () => `<aside class="rail" aria-label="廣告"><div class="rail-in">${adBox(adPick(ADS.railTop), 'mrec', '側欄廣告・300×250')}${adBox(adPick(ADS.railBottom), 'sky', '側欄廣告・300×600')}</div></aside>`;
 const withRail = html => `<div class="shell"><div class="main">${html}</div>${rail()}</div>`;
-const banner = () => `<div class="banner-wrap">${adBox(ADS.banner?.[0], 'banner', '橫幅廣告・970×90')}</div>`;
+const banner = () => `<div class="banner-wrap">${adBox(adPick(ADS.banner), 'banner', '橫幅廣告・970×90')}</div>`;
 
 // ---------- 首頁輪播：網站自家內容與廣告交錯 ----------
 function carousel() {
@@ -358,7 +387,8 @@ function carousel() {
     top && { href: U('brand', top.id), tone: 'seal', k: `${ymText()} 全國人氣第一`, t: Z(top), p: tbw ? `${Z(tbw)}・${Z(IDX.area.get(tbw.areaId))}` : '', cta: '看銘柄介紹', v: Z(top) },
     awb && { href: U('awards'), tone: 'cedar', k: `${aw.year} ${aw.competition}`, t: Z(awb), p: String(aw.award).replace(/（.*）/, ''), cta: '看得獎銘柄', v: Z(awb) },
   ].filter(Boolean);
-  const ads = ADS.carousel?.length ? ADS.carousel : [null, null];
+  const cs = arr(ADS.carousel).filter(x => !x.brandIds.length && !x.breweryIds.length && !x.areaIds.length);
+  const ads = cs.length ? cs : [null, null];
   const slides = [];
   for (let i = 0; i < Math.max(house.length, ads.length); i++) { if (house[i]) slides.push(house[i]); if (i < ads.length) slides.push({ ad: ads[i] ?? {} }); }
   const html = slides.map((s, i) => {
@@ -615,6 +645,7 @@ function pageBrewery(id) {
     <div class="crumbs"><a href="${U()}">全國</a> / <a href="${U('area', b.areaId)}">${areaName(b.areaId)}</a></div>
     <div class="ph"><div><h1>${esc(Z(b))}</h1><p class="lede">${areaName(b.areaId)}</p>${ja(b)}${extLinks(null, b)}</div>
       <div class="figs"><div><b>${bs.length}</b><span>銘柄</span></div><div><b>${best ? best.rank + '位' : '—'}</b><span>全國最佳排名</span></div><div><b>${aw}</b><span>得獎紀錄</span></div></div></div>
+    ${sponsorCard()}
     <h2 style="margin-bottom:16px">旗下銘柄</h2>
     ${bs.length ? `<div class="cards">${bs.map(brandCard).join('')}</div>` : '<p class="muted">尚無銘柄資料。</p>'}
   </div></section>`;
@@ -668,7 +699,7 @@ function pageBrand(id) {
     <div class="label">${(() => { const x = D.extra.get(id); return okImg(x?.image) ? `<figure class="photo"><img src="${esc(asset(x.image))}" alt="${esc(Z(b))} 酒標" loading="lazy">${x.imageCredit ? `<figcaption>圖片：${esc(x.imageCredit)}</figcaption>` : ''}</figure>` : ''; })() || `<div class="label-card"><span class="small">${bw ? esc(Z(bw)) : ''}<br>${bw ? areaName(bw.areaId) : ''}</span><span class="big">${esc(Z(b))}</span>
       ${o && o.rank <= 10 ? `<span class="stamp">全國<br>${o.rank}位</span>` : aws.length ? '<span class="stamp">得獎</span>' : ''}</div>`}
     <div><h1>${esc(Z(b))}</h1>${ja(b)}
-      <div class="intro">${paras(D.extra.get(id)?.description)}${D.extra.get(id)?.description && /^https:\/\//.test(D.extra.get(id).source || '') ? `<p class="src"><a href="${esc(D.extra.get(id).source)}" target="_blank" rel="noopener">介紹來源 ↗</a></p>` : ''}${D.extra.get(id)?.description ? '<h3 class="intro-h">數據摘要</h3>' : ''}<p>${esc(describe(b))}</p></div>${extLinks(b, bw)}${lineShare(U('brand', id))}
+      <div class="intro">${paras(D.extra.get(id)?.description)}${D.extra.get(id)?.description && /^https:\/\//.test(D.extra.get(id).source || '') ? `<p class="src"><a href="${esc(D.extra.get(id).source)}" target="_blank" rel="noopener">介紹來源 ↗</a></p>` : ''}${D.extra.get(id)?.description ? '<h3 class="intro-h">數據摘要</h3>' : ''}<p>${esc(describe(b))}</p></div>${extLinks(b, bw)}${lineShare(U('brand', id))}${sponsorCard()}
       <div class="facts"><div><b>${o ? o.rank + ' 位' : '—'}</b><span>全國排名</span></div><div><b>${ar ? ar.rank + ' 位' : '—'}</b><span>縣內排名</span></div>
       <div><b>${o ? Number(o.score).toFixed(2) : ar ? Number(ar.score).toFixed(2) : '—'}</b><span>人氣分數</span></div><div><b>${aws.length}</b><span>得獎紀錄</span></div></div>
       <div class="cols"><div><h3>風味圖</h3>${radar(D.charts.get(id))}</div>
@@ -769,6 +800,11 @@ function route() {
   let [k, v] = parsePath();
   if (!ROUTES.includes(k) || (['area', 'brewery', 'brand'].includes(k) && !Number.isFinite(v))) k = '404';
   let nav = 'home';
+  // 目前頁面的縣／酒造／銘柄（指定投放的廣告依此挑選）
+  CTX = {};
+  if (k === 'brand') { const b = IDX.brand.get(v), bw = b && IDX.brewery.get(b.breweryId); CTX = { brandId: v, breweryId: bw?.id, areaId: bw?.areaId }; }
+  else if (k === 'brewery') CTX = { breweryId: v, areaId: IDX.brewery.get(v)?.areaId };
+  else if (k === 'area') CTX = { areaId: v };
   clearInterval(carTimer);
   if (k === 'areas') { app.innerHTML = pageAreas(); nav = 'areas'; bindAtlas(); }
   else if (k === 'area') { app.innerHTML = withRail(pageArea(v)); nav = 'areas'; }
