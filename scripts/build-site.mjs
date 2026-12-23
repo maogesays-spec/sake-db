@@ -17,7 +17,7 @@ const OUT = join(ROOT, arg('out', '_site'));
 const NOINDEX = process.argv.includes('--noindex');
 const VERSION = (process.env.GITHUB_SHA || 'dev').slice(0, 7);
 // IndexNow 金鑰：依協定必須公開放在網站根目錄（不是密碼），用來證明網站擁有權
-const INDEXNOW_KEY = 'f11a78d7e823e5165ef1948f20a494c1';
+const INDEXNOW_KEY = 'f11a78d7e823e5165ef1948f20a494c1'; // pragma: allowlist secret（IndexNow 公開金鑰，依協定必須公開）
 if (!/^\/[\w\-/]*$/.test(BASE)) throw new Error('base 格式錯誤：' + BASE);
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
