@@ -30,6 +30,7 @@ collections:
         format: json
         fields:
           - { name: siteUrl, label: 正式網址（例：https://www.example.com/，設定後才會產生 sitemap 與 canonical）, widget: string, required: false, pattern: ['^$|^https://[a-zA-Z0-9.-]+(/[A-Za-z0-9_/-]*)?$', '請填 https:// 開頭的網域'] }
+          - { name: showMaogeScore, label: 顯示毛哥評分（關閉時網站與 API 都不顯示酒款分數，後台填的分數會保留）, widget: boolean, default: false, required: false }
           - { name: gaId, label: Google Analytics 評估 ID（G- 開頭）, widget: string, required: false, pattern: ['^$|^G-[A-Z0-9]{4,15}$', '格式為 G- 加英數字，例如 G-AB12CD34EF'] }
           - name: social
             label: 毛哥說社群網址
@@ -139,6 +140,7 @@ collections:
               - { name: polish, label: 精米步合（%，例 35）, widget: number, value_type: int, min: 1, max: 100, required: false }
               - { name: price, label: 參考價格（例：NT$ 3,800／720ml）, widget: string, required: false }
               - { name: date, label: 品飲日期（例 2026-12-24）, widget: string, required: false, pattern: ['^$|^\d{4}(-\d{2}){0,2}$', '格式：2026-12-24'] }
+              - { name: featured, label: 代表酒款（排名頁「人氣代表酒款」用；同一品牌只勾一支，沒勾就用評分最高的那支，評分關閉時用最先填的那支）, widget: boolean, default: false, required: false }
               - { name: notes, label: 品飲筆記, widget: text, required: false }
               - { name: image, label: 酒款照片（請使用自己拍攝或有權使用的圖片）, widget: image, required: false }
               - { name: video, label: 毛哥說影片連結（YouTube、TikTok、Instagram、Facebook、Threads）, widget: string, required: false, pattern: ['^$|^https://', '請填 https:// 開頭的網址'] }

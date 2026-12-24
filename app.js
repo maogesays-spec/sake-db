@@ -119,7 +119,7 @@ async function load() {
         polish: Number.isFinite(polish) && polish > 0 && polish <= 100 ? polish : null, price: str(s.price),
         score: Number.isFinite(score) && score >= 0 && score <= 100 ? Math.round(score) : null, notes: str(s.notes), image: imgPath(s.image),
         video: /^https:\/\/(www\.|m\.)?(youtube\.com|youtu\.be|tiktok\.com|instagram\.com|facebook\.com|threads\.net)\//.test(video) ? video : '',
-        date: /^\d{4}(-\d{2}){0,2}$/.test(str(s.date)) ? str(s.date) : '' });
+        date: /^\d{4}(-\d{2}){0,2}$/.test(str(s.date)) ? str(s.date) : '', featured: s.featured === true });
     }
   } catch (e) { }
   // 選填：台灣販售店家（後台「台灣店家」）
@@ -149,7 +149,8 @@ function index() {
   IDX.areaRank = new Map();
   for (const a of R.areas || []) for (const r of a.ranking || []) IDX.areaRank.set(r.brandId, { ...r, areaId: a.areaId });
   IDX.areaRankList = new Map((R.areas || []).map(a => [a.areaId, a.ranking || []]));
-  // 酒款
+  // 酒款（後台「網站設定」關閉毛哥評分時，全站與 API 都不顯示分數）
+  if (!SITE.showMaogeScore) for (const s of D.sakes) s.score = null;
   IDX.sake = new Map(D.sakes.filter(s => IDX.brand.has(s.brandId)).map(s => [s.id, s]));
   IDX.sakesByBrand = new Map();
   for (const s of IDX.sake.values()) { if (!IDX.sakesByBrand.has(s.brandId)) IDX.sakesByBrand.set(s.brandId, []); IDX.sakesByBrand.get(s.brandId).push(s); }
@@ -273,6 +274,7 @@ function cleanSite(j) {
   const https = v => /^https:\/\/[^\s"'<>]+$/.test(str(v)) ? str(v) : '';
   const siteUrl = /^https:\/\/[a-z0-9.-]+(\/[\w\-/]*)?$/i.test(str(j.siteUrl).trim()) ? str(j.siteUrl).trim().replace(/\/?$/, '/') : '';
   return {
+    showMaogeScore: j.showMaogeScore === true,
     siteUrl, gaId: /^G-[A-Z0-9]{4,15}$/.test(str(j.gaId).trim()) ? str(j.gaId).trim() : '',
     social: SOCIAL.map(([k, label]) => ({ k, label, url: https(j.social?.[k]) })).filter(x => x.url),
     line: { addFriendUrl: /^https:\/\/(lin\.ee|line\.me|page\.line\.me)\/[^\s"'<>]+$/.test(str(j.line?.addFriendUrl)) ? str(j.line.addFriendUrl) : '',
@@ -861,6 +863,8 @@ function describe(b) {
 const gq = (q, img) => `https://www.google.com/search?${img ? 'tbm=isch&' : ''}q=${encodeURIComponent(q)}`;
 // ---------- 酒款（毛哥說評分、得獎酒款）----------
 const SAKE_GRADES = ['純米大吟釀', '大吟釀', '純米吟釀', '吟釀', '特別純米', '純米', '特別本釀造', '本釀造', '普通酒', '其他'];
+// 品牌的代表酒款：後台勾選「代表酒款」的優先，否則取毛哥評分最高的一支
+const repSake = brandId => { const l = IDX.sakesByBrand?.get(brandId) || []; return l.find(s => s.featured) || l[0] || null; };
 const sakeName = s => `${Z(IDX.brand.get(s.brandId))} ${s.name}`;
 // 獎項等級：國際賽最高獎 1、部門最高獎 2、金獎 3
 const awardTier = a => /冠軍|Champion|主席|Président/i.test(a.award) ? 1 : /評審團|部門第一|Trophy/i.test(a.award) ? 2 : 3;
@@ -885,7 +889,7 @@ function pageSake(id) {
       ${s.notes ? `<h3>毛哥說品飲筆記</h3><div class="intro">${paras(s.notes)}</div>` : ''}
       ${s.video ? `<p><a class="btn-video" href="${esc(s.video)}" target="_blank" rel="noopener">▶ 看毛哥說的影片</a></p>` : ''}
       ${aw.length ? `<h3>得獎紀錄</h3><ul class="rank">${aw.map(a => `<li><span class="n" style="font-size:15px">${esc(a.year)}</span><span><span class="nm">${esc(a.competition)}</span><span class="sub">${esc(a.award)}・${esc(a.product)}</span></span></li>`).join('')}</ul>` : ''}
-      <p class="muted" style="font-size:13px">評分為毛哥說個人品飲評價，僅供參考。品牌人氣排名請見 <a href="${U('brand', b.id)}">${esc(Z(b))}</a>。</p>
+      <p class="muted" style="font-size:13px">${s.score != null ? '評分為毛哥說個人品飲評價，僅供參考。' : ''}品牌人氣排名請見 <a href="${U('brand', b.id)}">${esc(Z(b))}</a>。</p>
       ${whereToBuy(s.brandId, b)}${sponsorCard()}</div></div>
   </div></section>
   ${others.length ? `<section class="band" style="background:var(--paper)"><div class="wrap"><h2 style="margin-bottom:16px">${esc(Z(b))} 的其他酒款</h2><div class="sks">${others.map(sakeCard).join('')}</div></div></section>` : ''}`;
@@ -968,7 +972,7 @@ function pageRanking() {
   const ym = ymText() === '—' ? '' : ymText();
   return `<section class="band"><div class="wrap">
     <div class="ph"><div><h1>人氣排名</h1><p class="lede">依 Sakenowa 使用者打卡與評價統計${ym ? `（${ym}）` : ''}，每月更新。全國排名為前 100 名、各縣排名為縣內前 50 名，兩者分開計算。${IDX.prevYm ? `▲▼ 為與上月（${IDX.prevYm.slice(0, 4)} 年 ${+IDX.prevYm.slice(4)} 月）相比的名次變化。` : ''}</p></div></div>
-    <div class="tabs" id="rtabs"><button aria-pressed="true" data-k="all">全國 100</button>${IDX.prevOverall ? '<button aria-pressed="false" data-k="move">本月升降</button>' : ''}<button aria-pressed="false" data-k="pref">縣別實力</button><button aria-pressed="false" data-k="sake">酒款評分</button><button aria-pressed="false" data-k="awardp">得獎酒款</button>${REGIONS.map(([rn]) => `<button aria-pressed="false" data-k="r:${rn}">${rn}</button>`).join('')}</div>
+    <div class="tabs" id="rtabs"><button aria-pressed="true" data-k="all">全國 100</button>${IDX.prevOverall ? '<button aria-pressed="false" data-k="move">本月升降</button>' : ''}<button aria-pressed="false" data-k="pref">縣別實力</button><button aria-pressed="false" data-k="rep">人氣代表酒款</button>${SITE.showMaogeScore ? '<button aria-pressed="false" data-k="sake">酒款評分</button>' : ''}<button aria-pressed="false" data-k="awardp">得獎酒款</button>${REGIONS.map(([rn]) => `<button aria-pressed="false" data-k="r:${rn}">${rn}</button>`).join('')}</div>
     <div class="tools"><label for="rsel">單一縣</label><select id="rsel"><option value="">—</option>${opts}</select></div>
     <div class="cols w"><div id="rlist"></div><div id="rbrew"></div></div>
   </div></section>`;
@@ -989,6 +993,18 @@ function drawRanking(key) {
     const rise = ups.filter(r => r.d > 0).sort((x, y) => y.d - x.d).slice(0, 20), fresh = ups.filter(r => r.d == null);
     L.innerHTML = `<h2>名次上升最多</h2>${rise.length ? rankList(rise, { scope: 'all' }) : '<p class="muted">本月沒有名次上升的銘柄。</p>'}`;
     Rb.innerHTML = `<h2>新進全國前 100</h2><p class="muted" style="font-size:13px;margin:4px 0 0">上月不在全國前 100 名</p>${fresh.length ? rankList(fresh, { scope: 'all' }) : '<p class="muted">本月沒有新進榜的銘柄。</p>'}`;
+  } else if (key === 'rep') {
+    const top = (D.rankings?.overall || []).slice(0, 20).map(r => ({ r, b: IDX.brand.get(r.brandId) })).filter(x => x.b);
+    const done = top.filter(x => repSake(x.b.id)).length;
+    L.innerHTML = `<h2>全國人氣前 20 名・代表酒款</h2><p class="muted" style="font-size:13px;margin:4px 0 0">${ymText()}・名次為 Sakenowa 全國人氣排名（品牌），每個品牌由毛哥說挑選一支代表酒款</p>
+      <ol class="rank rep">${top.map(({ r, b }) => { const s = repSake(b.id);
+        return `<li><span class="n">${r.rank}</span><span>${s
+          ? `<span class="nm"><a href="${U('sake', s.id)}">${esc(sakeName(s))}</a>${rankMove(b.id, r.rank, 'all')}</span><span class="sub">${[s.grade, brewName(b.breweryId), areaName(IDX.brewery.get(b.breweryId)?.areaId)].filter(Boolean).join('・')}・<a href="${U('brand', b.id)}">品牌頁</a></span>`
+          : `<span class="nm">${brandLink(b)}${rankMove(b.id, r.rank, 'all')}</span><span class="sub">${[brewName(b.breweryId), areaName(IDX.brewery.get(b.breweryId)?.areaId)].filter(Boolean).join('・')}・<span class="rep-todo">代表酒款整理中</span></span>`}</span>
+          <span class="sc">${s && s.score != null ? `<span class="sc-big">${s.score}</span><small class="rep-l">毛哥評分</small>` : `<span class="rep-pop">${Number(r.score).toFixed(2)}</span><small class="rep-l">人氣分數</small>`}</span></li>`; }).join('')}</ol>`;
+    Rb.innerHTML = brewHead('這個榜怎麼排', '') + `<div class="rep-note"><p>Sakenowa 的人氣排名只統計到品牌（例如「十四代」），沒有單一酒款的排名。</p>
+      <p>所以這個榜用<b>品牌的全國人氣名次</b>，每個品牌搭配一支<b>毛哥說挑選的代表酒款</b>：點酒名看品飲筆記${SITE.showMaogeScore ? '與評分' : ''}，點「品牌頁」看人氣與風味。</p>
+      <p>目前已整理 <b>${done}</b>／${top.length} 支代表酒款。名次每月隨 Sakenowa 更新。</p></div>`;
   } else if (key === 'sake') {
     const list = [...IDX.sake.values()].filter(s => s.score != null).sort((x, y) => y.score - x.score || (y.date || '').localeCompare(x.date || ''));
     L.innerHTML = `<h2>毛哥說酒款評分榜</h2><p class="muted" style="font-size:13px;margin:4px 0 0">毛哥說親自品飲的酒款，100 分制。個人評價，僅供參考</p>${list.length ? `<ol class="rank">${list.map((s, i) => { const b = IDX.brand.get(s.brandId); return `<li><span class="n">${i + 1}</span><span><span class="nm"><a href="${U('sake', s.id)}">${esc(sakeName(s))}</a></span><span class="sub">${[s.grade, brewName(b.breweryId)].filter(Boolean).join('・')}</span></span><span class="sc sc-big">${s.score}</span></li>`; }).join('')}</ol>` : '<p class="muted">評分整理中，即將上線。</p>'}`;

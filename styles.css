@@ -562,3 +562,13 @@ body.luxe .mv-dn{color:#90b8e0;background:rgba(144,184,224,.12)}
 .pdpa ol{margin:8px 0;padding-left:1.4em}
 .join .join-ck{display:flex;gap:10px;align-items:flex-start;font-weight:600}
 .join .join-ck input{width:20px;height:20px;min-height:0;flex:none;margin-top:2px;accent-color:var(--seal)}
+
+/* 人氣代表酒款 */
+.rank.rep .sc{display:flex;flex-direction:column;align-items:flex-end;gap:2px}
+.rep-l{font-size:11px;color:var(--mute)}
+.rep-pop{font:700 16px/1 var(--mincho);color:var(--mute)}
+.rep-todo{color:var(--mute);font-style:normal;border:1px dashed var(--rule);border-radius:999px;padding:0 8px;font-size:12px}
+.rep-note{font-size:14px;line-height:1.8}
+.rep-note p{margin:0 0 10px}
+.rank.rep .sc .sc-big{font:800 24px/1 var(--mincho);color:var(--seal)}
+.rep-todo{white-space:nowrap;display:inline-block}

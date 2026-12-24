@@ -215,3 +215,8 @@ node scripts/check-warnings.cjs http://localhost:4173/
 - 金鑰：`data/api-keys.json` 只存 SHA-256 雜湊；配餐規則表在 `scripts/build-api.mjs` 的 `FOODS`
 - 排名歷史：`scripts/rank-history-archive.mjs` 每次部署把本月排名加入 `data/rankings-history.json`（從正式網站取回後累積）
 - 服務條款：`/terms/`（Muse 連接器申請需要）
+
+## 人氣代表酒款、毛哥評分開關
+
+- 排名頁「人氣代表酒款」：Sakenowa 全國人氣前 20 名（品牌），每個品牌搭配一支代表酒款。後台「酒款評分」勾選「代表酒款」指定；沒勾就用評分最高（評分關閉時用最先填）的那支。
+- 後台「網站設定」→「顯示毛哥評分」（預設關閉）：關閉時網站、搜尋結構化資料與 API 都不顯示酒款分數，後台資料保留。
