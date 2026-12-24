@@ -1,3 +1,14 @@
 {
-  "shops": []
+  "shops": [
+    {
+      "name": "日清森",
+      "type": "進口商・代理商",
+      "city": "臺中市",
+      "address": "台中市西區模範街50號",
+      "url": "https://www.sake.com.tw",
+      "phone": "",
+      "note": "",
+      "brandIds": ""
+    }
+  ]
 }
