@@ -7,6 +7,8 @@ on:
     branches: [main]
   schedule:
     - cron: '17 3 2 * *'
+    # 每天台灣時間 00:07 更新一次：讓到期的廣告與店家準時下架（只上傳有變動的檔案）
+    - cron: '7 16 * * *'
   workflow_dispatch:
 
 # 預設只給讀取權限，各 job 依需要再開（最小權限）

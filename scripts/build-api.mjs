@@ -112,9 +112,8 @@ export default async function buildApi({ ROOT, OUT, D, IDX, SITE, VERSION, REGIO
   const foodsFor = chart => { const v = AX.map(k => chart[k]); return FOODS.map(f => [f.name, dist(v, vec(f.target))]).sort((a, b) => a[1] - b[1]).slice(0, 3).map(x => x[0]); };
 
   const shopsBy = IDX.shopsByBrand || new Map();
-  // 付費版位（過了到期日視為免費）；清單已依版位排序
-  const todayTw = new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);
-  const tierOf = s => s.tier && s.tier !== '免費' && !(s.until && s.until < todayTw) ? s.tier : '免費';
+  // 付費版位（下架與過期的店家在載入時已排除）；清單已依版位排序
+  const tierOf = s => s.tier || '免費';
   for (const b of D.brands) {
     const o = IDX.overall.get(b.id), ar = IDX.areaRank.get(b.id), ch = D.charts.get(b.id), ex = D.extra.get(b.id);
     brands[b.id] = {

@@ -45,6 +45,10 @@ const IDX = {};
 // 外部資料一律視為不可信：數字欄位強制轉成數字、文字欄位轉成字串，避免被塞入 HTML
 const num = v => { const n = Number(v); return Number.isFinite(n) ? n : NaN; };
 const str = v => v == null ? '' : String(v);
+// 上架開關＋起訖日期（台灣日期，含當天）：關閉、還沒開始或已經結束就不顯示
+const twToday = () => new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);
+const ymd = v => /^\d{4}-\d{2}-\d{2}$/.test(String(v ?? '').trim()) ? String(v).trim() : '';
+const live = x => x && x.enabled !== false && (!ymd(x.from) || ymd(x.from) <= twToday()) && (!ymd(x.until) || ymd(x.until) >= twToday());
 const imgPath = v => str(v).trim().replace(/^\/+(?=data\/)/, '');
 const arr = v => Array.isArray(v) ? v : [];
 const okId = o => Number.isInteger(o.id) && o.id >= 0;
@@ -97,7 +101,7 @@ async function load() {
     const ids = v => (Array.isArray(v) ? v : str(v).split(/[,，、\s]+/)).filter(s => String(s).trim() !== '').map(num).filter(n => Number.isInteger(n) && n >= 0);
     const ad = a => a && typeof a === 'object' ? { ...Object.fromEntries(['image', 'href', 'advertiser', 'title', 'text', 'cta'].map(k => [k, k === 'image' ? imgPath(a[k]) : str(a[k])])),
       areaIds: ids(a.areaIds), breweryIds: ids(a.breweryIds), brandIds: ids(a.brandIds), warn: a.warn !== false } : null;
-    const list = (...xs) => xs.flatMap(arr).map(ad).filter(Boolean);
+    const list = (...xs) => xs.flatMap(arr).filter(live).map(ad).filter(Boolean);
     ADS = { contact: { email: str(j.contact?.email), phone: str(j.contact?.phone), url: str(j.contact?.url) }, carousel: list(j.carousel),
       railTop: list(j.railTop, arr(j.rail).slice(0, 1)), railBottom: list(j.railBottom, arr(j.rail).slice(1, 2)), banner: list(j.banner), sponsors: list(j.sponsors) };
   } catch (e) { }
@@ -126,7 +130,7 @@ async function load() {
   try {
     const j = await getJSON(BASE + 'data/shops.json');
     const ids = v => (Array.isArray(v) ? v : str(v).split(/[,，、\s]+/)).filter(s => String(s).trim() !== '').map(num).filter(n => Number.isInteger(n) && n >= 0);
-    D.shops = arr(j.shops).map(s => s && typeof s === 'object' ? {
+    D.shops = arr(j.shops).filter(live).map(s => s && typeof s === 'object' ? {
       name: str(s.name), type: SHOP_TYPES.includes(str(s.type)) ? str(s.type) : '酒舖', city: TW_CITIES.includes(str(s.city)) ? str(s.city) : (str(s.type) === '網路商店' ? '' : '其他'),
       address: str(s.address), url: okHref(str(s.url)) ? str(s.url) : '', phone: str(s.phone).replace(/[^\d+\-() #轉]/g, ''), note: str(s.note), brandIds: ids(s.brandIds),
       // 版位：等級、排序（數字小排前面）、到期日（過期自動回到免費）、照片、一句介紹
@@ -540,7 +544,7 @@ function shopPlansHtml(title = '店家版位方案') {
   const P = D.shopPlans; if (!P?.show || !P.plans.length) return '';
   return `<section class="plans"><h2>${esc(title)}</h2>${P.note ? `<p class="muted">${esc(P.note)}</p>` : ''}<div class="plan-grid">${P.plans.map(p => `<div class="plan t-${p.tier === '精選' ? 'feat' : p.tier === '推薦' ? 'rec' : 'free'}">
     <b class="plan-n">${esc(p.name)}</b><p class="plan-p">${esc(p.price || '洽詢')}${p.period ? `<small>／${esc(p.period)}</small>` : ''}</p>${p.features ? `<ul>${p.features.split(/\n+/).filter(x => x.trim()).map(x => `<li>${esc(x.trim())}</li>`).join('')}</ul>` : ''}</div>`).join('')}</div>
-    <p class="muted" style="font-size:13px">付費版位會標示「贊助」，並附飲酒警語；到期後自動回到免費刊登。</p></section>`;
+    <p class="muted" style="font-size:13px">付費版位會標示「贊助」，並附飲酒警語。</p></section>`;
 }
 function pageAdvertise() {
   const slot = (t, size, where, note) => `<li class="adv-slot"><div class="adv-size">${size}</div><div><b>${t}</b><p>${where}</p>${note ? `<p class="adv-note">${note}</p>` : ''}</div></li>`;
@@ -938,8 +942,7 @@ function drawNear(scope) {
 }
 // 店家版位：精選＞推薦＞免費；同等級依後台「排序」數字（小的在前）
 const SHOP_TIERS = ['精選', '推薦', '免費'];
-const today = () => new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10); // 台灣日期
-const shopTier = s => s.tier !== '免費' && s.until && s.until < today() ? '免費' : s.tier;
+const shopTier = s => s.tier;
 const shopSort = (x, y) => SHOP_TIERS.indexOf(shopTier(x)) - SHOP_TIERS.indexOf(shopTier(y)) || x.order - y.order
   || (x.type === '網路商店') - (y.type === '網路商店') || TW_CITIES.indexOf(x.city) - TW_CITIES.indexOf(y.city) || x.name.localeCompare(y.name, 'zh-Hant');
 const TW_CITIES = ['臺北市', '新北市', '基隆市', '桃園市', '新竹市', '新竹縣', '苗栗縣', '臺中市', '彰化縣', '南投縣', '雲林縣', '嘉義市', '嘉義縣', '臺南市', '高雄市', '屏東縣', '宜蘭縣', '花蓮縣', '臺東縣', '澎湖縣', '金門縣', '連江縣', '其他'];
