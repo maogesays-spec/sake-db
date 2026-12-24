@@ -39,7 +39,7 @@ const ja = o => o?.zh && o.zh !== o.name ? `<p class="lede" lang="ja" style="fon
 const FLAVORS = ['華麗', '芳醇', '厚重', '沉穩', '辛口', '輕快'];
 
 // ---------- 資料 ----------
-const D = { areas: [], breweries: [], brands: [], rankings: null, charts: new Map(), tags: new Map(), brandTags: new Map(), awards: [], extra: new Map() };
+const D = { areas: [], breweries: [], brands: [], rankings: null, charts: new Map(), tags: new Map(), brandTags: new Map(), awards: [], extra: new Map(), shops: [] };
 const IDX = {};
 
 // 外部資料一律視為不可信：數字欄位強制轉成數字、文字欄位轉成字串，避免被塞入 HTML
@@ -106,6 +106,15 @@ async function load() {
     const j = await getJSON(BASE + 'data/brands-extra.json');
     for (const x of arr(j.items ?? j)) if (x && Number.isInteger(num(x.brandId))) D.extra.set(num(x.brandId), { image: imgPath(x.image), imageCredit: str(x.imageCredit), description: str(x.description), source: str(x.source) });
   } catch (e) { }
+  // 選填：台灣販售店家（後台「台灣店家」）
+  try {
+    const j = await getJSON(BASE + 'data/shops.json');
+    const ids = v => (Array.isArray(v) ? v : str(v).split(/[,，、\s]+/)).filter(s => String(s).trim() !== '').map(num).filter(n => Number.isInteger(n) && n >= 0);
+    D.shops = arr(j.shops).map(s => s && typeof s === 'object' ? {
+      name: str(s.name), type: SHOP_TYPES.includes(str(s.type)) ? str(s.type) : '酒舖', city: TW_CITIES.includes(str(s.city)) ? str(s.city) : (str(s.type) === '網路商店' ? '' : '其他'),
+      address: str(s.address), url: okHref(str(s.url)) ? str(s.url) : '', phone: str(s.phone).replace(/[^\d+\-() #轉]/g, ''), note: str(s.note), brandIds: ids(s.brandIds),
+    } : null).filter(s => s && s.name);
+  } catch (e) { }
   return ok;
 }
 
@@ -124,6 +133,9 @@ function index() {
   IDX.areaRank = new Map();
   for (const a of R.areas || []) for (const r of a.ranking || []) IDX.areaRank.set(r.brandId, { ...r, areaId: a.areaId });
   IDX.areaRankList = new Map((R.areas || []).map(a => [a.areaId, a.ranking || []]));
+  // 店家：銘柄 → 有賣的店家
+  IDX.shopsByBrand = new Map();
+  for (const s of D.shops || []) for (const id of s.brandIds) { if (!IDX.shopsByBrand.has(id)) IDX.shopsByBrand.set(id, []); IDX.shopsByBrand.get(id).push(s); }
   // 上個月：全國名次、縣內名次（月份不同才比較）
   const P = D.prev && D.prev.yearMonth !== R.yearMonth ? D.prev : null;
   IDX.prevOverall = P ? new Map(P.overall.map(r => [r.brandId, r.rank])) : null;
@@ -343,6 +355,12 @@ function pageMeta(k, v) {
     m.title = `日本酒得獎紀錄：IWC、Kura Master、全國新酒鑑評會｜${SITE_NAME}`;
     m.desc = `整理 IWC 冠軍清酒、Kura Master 主席獎與評審團獎、全國新酒鑑評會金獎等 ${D.awards.length} 筆得獎紀錄，附來源連結。`;
     m.ld.push(crumbs([home, ['得獎紀錄', m.path]]));
+  } else if (k === 'shops') {
+    const n = D.shops?.length || 0;
+    m.title = `台灣哪裡買日本酒：酒舖、網路商店與餐廳${n ? `（${n} 家）` : ''}｜${SITE_NAME}`;
+    m.desc = `杉玉錄整理的台灣日本酒店家，依縣市列出酒舖、網路商店、餐廳與進口商，以及各店有賣的銘柄。`;
+    if (!n) m.robots = 'noindex,follow';
+    m.ld.push(crumbs([home, ['台灣店家', m.path]]));
   } else if (k === 'privacy') {
     m.title = `隱私權政策｜${SITE_NAME}`;
     m.desc = '杉玉錄如何使用 Google Analytics 等工具、蒐集哪些資料、如何停用，以及聯絡方式。';
@@ -770,6 +788,43 @@ function describe(b) {
 
 // 外部連結：用日文原名搜尋圖片、Sakenowa 頁面與酒造官網（Sakenowa 銘柄網址與 API 編號不同，改用站內搜尋）
 const gq = (q, img) => `https://www.google.com/search?${img ? 'tbm=isch&' : ''}q=${encodeURIComponent(q)}`;
+// ---------- 台灣店家 ----------
+const SHOP_TYPES = ['酒舖', '網路商店', '餐廳・居酒屋', '進口商・代理商'];
+const TW_CITIES = ['臺北市', '新北市', '基隆市', '桃園市', '新竹市', '新竹縣', '苗栗縣', '臺中市', '彰化縣', '南投縣', '雲林縣', '嘉義市', '嘉義縣', '臺南市', '高雄市', '屏東縣', '宜蘭縣', '花蓮縣', '臺東縣', '澎湖縣', '金門縣', '連江縣', '其他'];
+const mapUrl = s => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([s.name, s.address || s.city].filter(Boolean).join(' '))}`;
+function shopCard(s, { brands } = {}) {
+  const tel = s.phone.replace(/[^\d+]/g, '');
+  const acts = [
+    s.address || s.city && s.type !== '網路商店' ? `<a href="${esc(mapUrl(s))}" target="_blank" rel="noopener">地圖導航</a>` : '',
+    s.url ? `<a href="${esc(s.url)}" target="_blank" rel="noopener">${s.type === '網路商店' ? '前往購買' : '店家網站'} ↗</a>` : '',
+    tel ? `<a href="tel:${esc(tel)}">撥打電話</a>` : '',
+  ].filter(Boolean).join('');
+  const bl = brands ? s.brandIds.map(i => IDX.brand.get(i)).filter(Boolean) : [];
+  return `<li class="shop"><div class="shop-h"><b>${esc(s.name)}</b><span class="shop-t">${esc(s.type)}${s.city && s.city !== '其他' ? '・' + esc(s.city) : ''}</span></div>
+    ${s.address ? `<p class="shop-a">${esc(s.address)}</p>` : ''}${s.note ? `<p class="shop-n">${esc(s.note)}</p>` : ''}
+    ${bl.length ? `<p class="shop-b">有賣：${bl.slice(0, 12).map(brandLink).join('、')}${bl.length > 12 ? ` 等 ${bl.length} 支` : ''}</p>` : ''}
+    ${acts ? `<div class="shop-act">${acts}</div>` : ''}</li>`;
+}
+// 銘柄頁「在台灣哪裡買」
+function whereToBuy(id, b) {
+  const list = (IDX.shopsByBrand.get(id) || []).slice().sort((x, y) => (x.type === '網路商店') - (y.type === '網路商店') || TW_CITIES.indexOf(x.city) - TW_CITIES.indexOf(y.city));
+  return `<section class="buy" aria-labelledby="buy-h"><h3 id="buy-h">在台灣哪裡買</h3>
+    ${list.length ? `<ul class="shops">${list.map(s => shopCard(s)).join('')}</ul>
+      <p class="buy-f">店家資訊由杉玉錄整理，實際庫存與價格請以店家為準。</p>`
+    : `<p class="buy-e">目前還沒有收錄販售這支酒的台灣店家。<a href="${gq(`${b.name} ${Z(b) !== b.name ? Z(b) + ' ' : ''}台灣 購買`)}" target="_blank" rel="noopener">用 Google 搜尋台灣販售資訊 ↗</a></p>`}
+    <p class="buy-f">${D.shops?.length ? `<a href="${U('shops')}">看全部台灣店家</a>・` : ''}店家想刊登？<a href="${U('advertise')}">聯絡我們</a></p></section>`;
+}
+function pageShops() {
+  const S = D.shops || [];
+  const groups = [...TW_CITIES.filter(c => c !== '其他').map(c => [c, S.filter(s => s.city === c && s.type !== '網路商店')]), ['網路商店', S.filter(s => s.type === '網路商店')], ['其他地區', S.filter(s => s.city === '其他' && s.type !== '網路商店')]].filter(g => g[1].length);
+  return `<section class="band"><div class="wrap">
+    <div class="ph"><div><h1>台灣哪裡買日本酒</h1><p class="lede">杉玉錄整理的台灣日本酒店家${S.length ? `，共 ${S.length} 家` : ''}：酒舖、網路商店、餐廳與進口商。每支銘柄頁面也會列出買得到的店家。</p></div></div>
+    ${groups.length ? `<nav class="city-nav" aria-label="依縣市">${groups.map(([c, l]) => `<a href="#c-${encodeURIComponent(c)}">${esc(c)}<span>${l.length}</span></a>`).join('')}</nav>
+      ${groups.map(([c, l]) => `<h2 class="city-h" id="c-${encodeURIComponent(c)}">${esc(c)}</h2><ul class="shops wide">${l.map(s => shopCard(s, { brands: true })).join('')}</ul>`).join('')}`
+    : '<div class="empty"><h3>店家資料整理中</h3><p>即將上線。</p></div>'}
+    <p class="buy-f" style="margin-top:28px">店家資訊僅供參考，實際庫存與價格請以店家為準。店家想刊登或更正資料，請<a href="${U('advertise')}">聯絡我們</a>。依法未滿 18 歲不得購買酒類。</p>
+  </div></section>`;
+}
 function extLinks(b, bw) {
   const L = [];
   if (b) {
@@ -794,7 +849,7 @@ function pageBrand(id) {
     <div class="label">${(() => { const x = D.extra.get(id); return okImg(x?.image) ? `<figure class="photo"><img src="${esc(asset(x.image))}" alt="${esc(Z(b))} 酒標" loading="lazy">${x.imageCredit ? `<figcaption>圖片：${esc(x.imageCredit)}</figcaption>` : ''}</figure>` : ''; })() || `<div class="label-card"><span class="small">${bw ? esc(Z(bw)) : ''}<br>${bw ? areaName(bw.areaId) : ''}</span><span class="big">${esc(Z(b))}</span>
       ${o && o.rank <= 10 ? `<span class="stamp">全國<br>${o.rank}位</span>` : aws.length ? '<span class="stamp">得獎</span>' : ''}</div>`}
     <div><h1>${esc(Z(b))}</h1>${ja(b)}
-      <div class="intro">${paras(D.extra.get(id)?.description)}${D.extra.get(id)?.description && /^https:\/\//.test(D.extra.get(id).source || '') ? `<p class="src"><a href="${esc(D.extra.get(id).source)}" target="_blank" rel="noopener">介紹來源 ↗</a></p>` : ''}${D.extra.get(id)?.description ? '<h3 class="intro-h">數據摘要</h3>' : ''}<p>${esc(describe(b))}</p></div>${extLinks(b, bw)}${lineShare(U('brand', id))}${sponsorCard()}
+      <div class="intro">${paras(D.extra.get(id)?.description)}${D.extra.get(id)?.description && /^https:\/\//.test(D.extra.get(id).source || '') ? `<p class="src"><a href="${esc(D.extra.get(id).source)}" target="_blank" rel="noopener">介紹來源 ↗</a></p>` : ''}${D.extra.get(id)?.description ? '<h3 class="intro-h">數據摘要</h3>' : ''}<p>${esc(describe(b))}</p></div>${extLinks(b, bw)}${lineShare(U('brand', id))}${whereToBuy(id, b)}${sponsorCard()}
       <div class="facts"><div><b>${o ? o.rank + ' 位' : '—'}${o ? rankMove(id, o.rank, 'all') : ''}</b><span>全國排名</span></div><div><b>${ar ? ar.rank + ' 位' : '—'}${ar ? rankMove(id, ar.rank, ar.areaId) : ''}</b><span>縣內排名</span></div>
       <div><b>${o ? Number(o.score).toFixed(2) : ar ? Number(ar.score).toFixed(2) : '—'}</b><span>人氣分數</span></div><div><b>${aws.length}</b><span>得獎紀錄</span></div></div>
       <div class="cols"><div><h3>風味圖</h3>${radar(D.charts.get(id))}</div>
@@ -913,7 +968,7 @@ function parsePath() {
   return [k, v != null && /^\d+$/.test(v) ? +v : NaN];
 }
 function go(href, replace) { history[replace ? 'replaceState' : 'pushState'](null, '', href); route(); }
-const ROUTES = ['', 'areas', 'area', 'brewery', 'brand', 'ranking', 'awards', 'search', 'privacy', 'advertise'];
+const ROUTES = ['', 'areas', 'area', 'brewery', 'brand', 'ranking', 'awards', 'search', 'privacy', 'advertise', 'shops'];
 function route() {
   if (!D.brands.length) { app.innerHTML = pageLoader(); bindLoader(); return; }
   let [k, v] = parsePath();
@@ -932,6 +987,7 @@ function route() {
   else if (k === 'ranking') { app.innerHTML = banner() + pageRanking(); nav = 'ranking'; bindRanking(); }
   else if (k === 'awards') { app.innerHTML = banner() + pageAwards(); nav = 'awards'; bindAwards(); }
   else if (k === 'search') { const q = new URLSearchParams(location.search).get('q') || ''; const inp = document.getElementById('q'); if (inp && inp.value !== q) inp.value = q; app.innerHTML = withRail(pageSearch(q)); }
+  else if (k === 'shops') { app.innerHTML = pageShops(); nav = 'shops'; }
   else if (k === 'privacy') app.innerHTML = pagePrivacy();
   else if (k === 'advertise') app.innerHTML = pageAdvertise();
   else if (k === '404') app.innerHTML = notFound();

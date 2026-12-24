@@ -116,6 +116,30 @@ collections:
               - { name: breweryIds, label: "指定酒造（選填）：酒造編號，逗號分隔。編號看網址 /brewery/123/", widget: string, required: false, pattern: ['^[0-9,，、 ]*$', '只能填數字與逗號'] }
               - { name: brandIds, label: "指定銘柄（選填）：銘柄編號，逗號分隔。編號看網址 /brand/765/；三項都空白＝所有銘柄頁與酒造頁", widget: string, required: false, pattern: ['^[0-9,，、 ]*$', '只能填數字與逗號'] }
 
+  - name: shops
+    label: 台灣店家
+    files:
+      - name: shops
+        label: 台灣販售店家
+        file: data/shops.json
+        format: json
+        fields:
+          - name: shops
+            label: 店家（銘柄頁「在台灣哪裡買」與「店家」頁會自動列出）
+            label_singular: 一家店
+            widget: list
+            required: false
+            summary: '{{name}}｜{{city}}｜{{type}}'
+            fields:
+              - { name: name, label: 店名, widget: string }
+              - { name: type, label: 類型, widget: select, options: ['酒舖', '網路商店', '餐廳・居酒屋', '進口商・代理商'], default: '酒舖' }
+              - { name: city, label: 縣市（網路商店可選「其他」）, widget: select, options: ['臺北市', '新北市', '基隆市', '桃園市', '新竹市', '新竹縣', '苗栗縣', '臺中市', '彰化縣', '南投縣', '雲林縣', '嘉義市', '嘉義縣', '臺南市', '高雄市', '屏東縣', '宜蘭縣', '花蓮縣', '臺東縣', '澎湖縣', '金門縣', '連江縣', '其他'], default: '臺北市' }
+              - { name: address, label: 地址（選填；有填會出現「地圖導航」）, widget: string, required: false }
+              - { name: url, label: 網站／粉絲頁／購物網址（https://）, widget: string, required: false, pattern: ['^$|^https://', '請填 https:// 開頭的網址'] }
+              - { name: phone, label: 電話（選填）, widget: string, required: false }
+              - { name: note, label: 備註（選填，例：營業時間、可試飲、有冷藏櫃）, widget: string, required: false }
+              - { name: brandIds, label: "有賣的銘柄編號：逗號分隔，例 109,144,4261。編號看銘柄頁網址 /brand/109/", widget: string, required: false, pattern: ['^[0-9,，、 ]*$', '只能填數字與逗號'] }
+
   - name: awards
     label: 得獎紀錄
     files:
