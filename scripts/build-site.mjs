@@ -63,6 +63,7 @@ const pages = [['', NaN], ['areas', NaN], ['ranking', NaN], ['awards', NaN], ['a
 for (const a of D.areas) if ((IDX.brewByArea.get(a.id) || []).length) pages.push(['area', a.id]);
 for (const b of D.breweries) if ((IDX.brandByBrew.get(b.id) || []).length) pages.push(['brewery', b.id]);
 for (const b of D.brands) if (api.brandIndexable(b.id)) pages.push(['brand', b.id]);
+for (const id of IDX.sake.keys()) pages.push(['sake', id]);
 
 const sns = api.socialHtml();
 function render(k, v, pathOverride) {

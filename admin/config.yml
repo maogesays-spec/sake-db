@@ -116,6 +116,33 @@ collections:
               - { name: breweryIds, label: "指定酒造（選填）：酒造編號，逗號分隔。編號看網址 /brewery/123/", widget: string, required: false, pattern: ['^[0-9,，、 ]*$', '只能填數字與逗號'] }
               - { name: brandIds, label: "指定銘柄（選填）：銘柄編號，逗號分隔。編號看網址 /brand/765/；三項都空白＝所有銘柄頁與酒造頁", widget: string, required: false, pattern: ['^[0-9,，、 ]*$', '只能填數字與逗號'] }
 
+  - name: sakes
+    label: 酒款評分
+    files:
+      - name: sakes
+        label: 毛哥說酒款評分
+        file: data/sakes.json
+        format: json
+        fields:
+          - name: items
+            label: 酒款（排名頁「酒款評分」、品牌頁與酒款頁會自動顯示）
+            label_singular: 一支酒款
+            widget: list
+            required: false
+            summary: '#{{id}} {{name}}｜{{score}} 分'
+            fields:
+              - { name: id, label: "酒款編號：自己編的流水號 1、2、3…，不可重複，存檔後不要再改（會變成網址 /sake/1/）", widget: number, value_type: int, min: 1 }
+              - { name: brandId, label: "所屬品牌編號：品牌頁網址 /brand/ 後面的數字，例 十四代＝/brand/144/ 填 144", widget: number, value_type: int }
+              - { name: name, label: 酒款名（例：龍泉、本丸、雙虹）, widget: string }
+              - { name: grade, label: 特定名稱, widget: select, options: ['純米大吟釀', '大吟釀', '純米吟釀', '吟釀', '特別純米', '純米', '特別本釀造', '本釀造', '普通酒', '其他'], required: false }
+              - { name: score, label: 毛哥評分（0–100）, widget: number, value_type: int, min: 0, max: 100, required: false }
+              - { name: polish, label: 精米步合（%，例 35）, widget: number, value_type: int, min: 1, max: 100, required: false }
+              - { name: price, label: 參考價格（例：NT$ 3,800／720ml）, widget: string, required: false }
+              - { name: date, label: 品飲日期（例 2026-12-24）, widget: string, required: false, pattern: ['^$|^\d{4}(-\d{2}){0,2}$', '格式：2026-12-24'] }
+              - { name: notes, label: 品飲筆記, widget: text, required: false }
+              - { name: image, label: 酒款照片（請使用自己拍攝或有權使用的圖片）, widget: image, required: false }
+              - { name: video, label: 毛哥說影片連結（YouTube、TikTok、Instagram、Facebook、Threads）, widget: string, required: false, pattern: ['^$|^https://', '請填 https:// 開頭的網址'] }
+
   - name: shops
     label: 台灣店家
     files:
