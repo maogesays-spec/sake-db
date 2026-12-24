@@ -59,7 +59,7 @@ const SITE = api.site(), { D, IDX, U } = api;
 if (!SITE.siteUrl) console.warn('⚠ data/site.json 沒有設定 siteUrl（正式網址）：不產生 canonical、og:url、sitemap');
 
 // 4. 要預先產生的頁面（只產生有實質內容、要讓搜尋引擎收錄的頁面；其他頁面由 404.html 的程式即時顯示並標記 noindex）
-const pages = [['', NaN], ['areas', NaN], ['ranking', NaN], ['awards', NaN], ['advertise', NaN], ['privacy', NaN], ['shops', NaN], ['lookup', NaN], ['join', NaN]];
+const pages = [['', NaN], ['areas', NaN], ['ranking', NaN], ['awards', NaN], ['advertise', NaN], ['privacy', NaN], ['terms', NaN], ['shops', NaN], ['lookup', NaN], ['join', NaN]];
 for (const a of D.areas) if ((IDX.brewByArea.get(a.id) || []).length) pages.push(['area', a.id]);
 for (const b of D.breweries) if ((IDX.brandByBrew.get(b.id) || []).length) pages.push(['brewery', b.id]);
 for (const b of D.brands) if (api.brandIndexable(b.id)) pages.push(['brand', b.id]);
@@ -118,7 +118,7 @@ if (SITE.siteUrl && !NOINDEX) {
   const today = new Date().toISOString().slice(0, 10);
   await writeFile(join(OUT, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${indexed.map(r => `<url><loc>${esc(SITE.siteUrl + r)}</loc><lastmod>${today}</lastmod></url>`).join('\n')}\n</urlset>\n`);
   await writeFile(join(OUT, 'robots.txt'), [
-    '# 杉玉錄', 'User-agent: *', 'Allow: /', `Disallow: ${BASE}admin/`, `Disallow: ${BASE}search/`, '',
+    '# 杉玉錄', 'User-agent: *', 'Allow: /', `Disallow: ${BASE}admin/`, `Disallow: ${BASE}search/`, `Disallow: ${BASE}api/`, '',
     '# AI 搜尋與助理（GEO）：允許讀取公開內容',
     ...['OAI-SearchBot', 'ChatGPT-User', 'PerplexityBot', 'Perplexity-User', 'ClaudeBot', 'Claude-SearchBot', 'Claude-User', 'Google-Extended', 'Applebot-Extended', 'Bingbot', 'Meta-ExternalFetcher', 'Meta-WebIndexer'].flatMap(b => [`User-agent: ${b}`, 'Allow: /', `Disallow: ${BASE}admin/`, '']),
     `Sitemap: ${SITE.siteUrl}sitemap.xml`, '',
@@ -135,6 +135,11 @@ if (SITE.siteUrl && !NOINDEX) {
     '## 本月人氣前十', ...top.map(b => `- [${b.zh || b.name}](${SITE.siteUrl}brand/${b.id}/)`), '',
     '## 資料來源', '- 酒造、銘柄、排名、風味：Sakenowa 資料計畫（https://sakenowa.com）', '- 得獎紀錄：各賽事官方公告與酒造公告，見各筆紀錄的來源連結', '',
   ].join('\n'));
+}
+// 6. 杉玉錄 API（PHP，只有遠振正式網站：--api）
+if (process.argv.includes('--api')) {
+  const r = await (await import('./build-api.mjs')).default({ ROOT, OUT, D, IDX, SITE, VERSION, REGIONS: api.REGIONS });
+  console.log(`✓ API：${r.brands} 個銘柄、${r.months} 個月份排名、${r.keys} 把金鑰`);
 }
 console.log(`✓ ${BASE} → ${OUT}：${pages.length} 頁（收錄 ${indexed.length} 頁）${NOINDEX ? '，全站 noindex' : ''}，${((Date.now() - t0) / 1000).toFixed(1)} 秒`);
 window.close();

@@ -34,14 +34,17 @@ jobs:
         run: |
           curl -sf --max-time 30 -A 'Mozilla/5.0' -o live-rankings.json https://www.sakego.com.tw/data/rankings.json || true
           curl -sf --max-time 30 -A 'Mozilla/5.0' -o live-rankings-prev.json https://www.sakego.com.tw/data/rankings-prev.json || true
+          curl -sf --max-time 30 -A 'Mozilla/5.0' -o live-rankings-history.json https://www.sakego.com.tw/data/rankings-history.json || true
       - name: 下載 Sakenowa 資料並轉成繁體
         run: node scripts/fetch-data.mjs
       - name: 保存上個月排名（名次升降）
-        run: node scripts/rank-history.mjs live-rankings.json live-rankings-prev.json
+        run: |
+          node scripts/rank-history.mjs live-rankings.json live-rankings-prev.json
+          node scripts/rank-history-archive.mjs live-rankings-history.json
       - name: 產生網站（每頁預先輸出 HTML、sitemap、robots.txt、llms.txt）
         run: |
           # 遠振：正式網站，網站在網域根目錄
-          node scripts/build-site.mjs --base / --out _site_cpanel
+          node scripts/build-site.mjs --base / --out _site_cpanel --api
           cp hosting/.htaccess _site_cpanel/.htaccess
           cp hosting/admin.htaccess _site_cpanel/admin/.htaccess
           # GitHub Pages：備份副本，全站標記不要收錄，正式網址指向遠振

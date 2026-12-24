@@ -1,0 +1,11 @@
+{
+  "_說明": "杉玉錄 API 金鑰：這裡只存 SHA-256 雜湊，看不出原本的金鑰。要停用某把金鑰，把 enabled 改成 false 後部署。",
+  "keys": [
+    {
+      "name": "測試用（LINE、Muse 串接測試）",
+      "sha256": "6aa747e17590af32cb4d1735f20e75d4860ec19759816af1ee9cd623417ad114",
+      "enabled": true,
+      "created": "2026-12-24"
+    }
+  ]
+}

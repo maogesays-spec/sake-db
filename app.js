@@ -387,6 +387,8 @@ function pageMeta(k, v) {
     if (s.score != null) m.ld.push({ '@context': 'https://schema.org', '@type': 'Product', name: sakeName(s), category: s.grade ? `日本酒・${s.grade}` : '日本酒',
       brand: { '@type': 'Brand', name: Z(b) }, ...(s.image && absUrl(U()) ? { image: /^https:/.test(s.image) ? s.image : absUrl(U()) + s.image } : {}),
       review: { '@type': 'Review', reviewRating: { '@type': 'Rating', ratingValue: s.score, bestRating: 100, worstRating: 0 }, author: { '@type': 'Organization', name: '毛哥說' }, ...(s.notes ? { reviewBody: cut(s.notes, 300) } : {}), ...(s.date ? { datePublished: s.date } : {}) } });
+  } else if (k === 'terms') {
+    m.title = `服務條款｜${SITE_NAME}`; m.desc = '杉玉錄網站與 API 的服務條款：資料來源、飲酒警語、API 使用規範與智慧財產權。';
   } else if (k === 'lookup' || k === 'join') {
     m.title = `${k === 'lookup' ? '銘柄編號查詢' : '店家登錄'}｜${SITE_NAME}`;
     m.desc = k === 'lookup' ? '查詢日本酒銘柄在杉玉錄的編號。' : '台灣日本酒店家免費登錄：填寫店家資料並選出店內販售的銘柄。';
@@ -491,6 +493,34 @@ function pagePrivacy() {
     <p>依個人資料保護法，您可以就本站處理的個人資料請求查詢、閱覽、更正或刪除。對本政策有任何疑問，請聯絡：${okMail(c.email) ? `<a href="mailto:${esc(c.email)}?subject=${encodeURIComponent('杉玉錄 隱私權詢問')}">${esc(c.email)}</a>` : '本站社群帳號'}。</p>
     <h2>七、政策修訂</h2>
     <p>本政策如有修訂，將公布於本頁。最後更新：2026 年 12 月 24 日。</p>
+  </div></section>`;
+}
+function pageTerms() {
+  const c = ADS.contact || {}, mail = okMail(c.email) ? `<a href="mailto:${esc(c.email)}">${esc(c.email)}</a>` : '本站社群帳號';
+  return `<section class="band"><div class="wrap doc">
+    <div class="ph"><div><h1>服務條款</h1><p class="lede">使用杉玉錄（sakego.com.tw，由毛哥說經營）網站與杉玉錄 API，即表示您同意以下條款。</p></div></div>
+    <h2>一、服務內容</h2>
+    <p>杉玉錄提供日本酒銘柄、酒造、人氣排名、風味、得獎紀錄、毛哥說評分、配餐建議與台灣店家等資訊，僅供參考。本站不販售、不代購任何酒類。</p>
+    <h2>二、飲酒與未成年</h2>
+    <p>依法未滿 18 歲不得飲酒或購買酒類。禁止酒駕，飲酒過量，有害健康。透過本站或 API 取得的資訊，若用於對外顯示，請一併標示飲酒警語。</p>
+    <h2>三、資料來源與正確性</h2>
+    <ul><li>酒造、銘柄、人氣排名與風味資料來自 <a href="https://sakenowa.com" target="_blank" rel="noopener">Sakenowa 資料計畫</a>，依其授權條款使用。</li>
+    <li>得獎紀錄由杉玉錄整理，附原始來源；毛哥說評分與配餐建議為個人品飲意見。</li>
+    <li>店家資訊由店家提供或杉玉錄整理，實際庫存、價格與營業資訊請以店家為準。</li>
+    <li>本站盡力維持資料正確，但不保證完整、即時或無誤，也不對使用資訊造成的結果負責。</li></ul>
+    <h2>四、杉玉錄 API</h2>
+    <ul><li>API 需使用本站核發的金鑰，請妥善保管，不得公開或轉讓；如有外洩請立即通知我們停用。</li>
+    <li>請遵守頻率限制（每把金鑰每分鐘 120 次），不得以 API 大量下載或重建整個資料庫。</li>
+    <li>對外顯示 API 資料時，請附上回應中的 <code>url</code> 連結，並標示「資料來源：杉玉錄、Sakenowa」。</li>
+    <li>我們可能調整、暫停 API，或停用違反本條款的金鑰。</li></ul>
+    <h2>五、智慧財產權</h2>
+    <p>本站的文字、評分、版面與標誌屬毛哥說或原權利人所有。引用請註明出處並附連結；未經同意不得大量複製或作為商業用途。</p>
+    <h2>六、廣告與外部連結</h2>
+    <p>本站含廣告與外部網站連結，相關商品或服務由廣告主或該網站負責。</p>
+    <h2>七、隱私權</h2>
+    <p>個人資料的處理方式請見<a href="${U('privacy')}">隱私權政策</a>。</p>
+    <h2>八、條款修訂與聯絡</h2>
+    <p>本條款如有修訂，將公布於本頁。問題請聯絡：${mail}。最後更新：2026 年 12 月 24 日。</p>
   </div></section>`;
 }
 function pageAdvertise() {
@@ -1159,7 +1189,7 @@ function parsePath() {
   return [k, v != null && /^\d+$/.test(v) ? +v : NaN];
 }
 function go(href, replace) { history[replace ? 'replaceState' : 'pushState'](null, '', href); route(); }
-const ROUTES = ['', 'areas', 'area', 'brewery', 'brand', 'sake', 'ranking', 'awards', 'search', 'privacy', 'advertise', 'shops', 'lookup', 'join'];
+const ROUTES = ['', 'areas', 'area', 'brewery', 'brand', 'sake', 'ranking', 'awards', 'search', 'privacy', 'terms', 'advertise', 'shops', 'lookup', 'join'];
 function route() {
   if (!D.brands.length) { app.innerHTML = pageLoader(); bindLoader(); return; }
   let [k, v] = parsePath();
@@ -1183,6 +1213,7 @@ function route() {
   else if (k === 'awards') { app.innerHTML = banner() + pageAwards(); nav = 'awards'; bindAwards(); }
   else if (k === 'search') { const q = new URLSearchParams(location.search).get('q') || ''; const inp = document.getElementById('q'); if (inp && inp.value !== q) inp.value = q; app.innerHTML = withRail(pageSearch(q)); }
   else if (k === 'shops') { app.innerHTML = pageShops(); nav = 'shops'; }
+  else if (k === 'terms') app.innerHTML = pageTerms();
   else if (k === 'lookup') { app.innerHTML = pageLookup(); bindPicker(); }
   else if (k === 'join') { app.innerHTML = pageJoin(); nav = 'shops'; bindJoin(); }
   else if (k === 'privacy') app.innerHTML = pagePrivacy();
@@ -1221,7 +1252,7 @@ document.getElementById('q').addEventListener('input', e => { clearTimeout(qt); 
 
 if (window.__SSR__) {
   // 建置時（scripts/build-site.mjs）由 jsdom 呼叫，預先產生每一頁的 HTML
-  window.__SSR__({ load, index, route, pageMeta, brandIndexable, socialHtml, U, BASE, D, IDX, site: () => SITE, abs: absUrl });
+  window.__SSR__({ load, index, route, pageMeta, brandIndexable, REGIONS, socialHtml, U, BASE, D, IDX, site: () => SITE, abs: absUrl });
 } else {
   // 舊網址（#brand-123、#areas）自動導向新網址
   const old = location.hash.match(/^#(area|brewery|brand)-(\d+)$/) || location.hash.match(/^#(areas|ranking|awards)$/);

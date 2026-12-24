@@ -3,3 +3,4 @@ node_modules/
 sake-db.zip
 _site/
 _site_cpanel/
+.api-test-key.txt

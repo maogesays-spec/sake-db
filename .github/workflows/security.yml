@@ -30,7 +30,7 @@ jobs:
       - name: 程式碼弱點掃描（semgrep）
         run: |
           semgrep scan --metrics=off --error \
-            --config p/javascript --config p/xss --config p/secrets --config p/github-actions \
+            --config p/javascript --config p/xss --config p/secrets --config p/github-actions --config p/php \
             --exclude node_modules --exclude 'data/*.json' --exclude package-lock.json --exclude admin/vendor
 
       - name: 外洩密碼與金鑰掃描（detect-secrets，含 git 歷史）

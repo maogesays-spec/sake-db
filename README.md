@@ -206,3 +206,12 @@ node scripts/check-warnings.cjs http://localhost:4173/
 - `/lookup/`：輸入酒名（中文、日文）或酒造名搜尋，點選多支後「複製編號」，貼到後台任何「編號」欄位。後台欄位說明都附上這個網址。
 - `/join/`：店家自助登錄表單。店家填資料、用同樣的搜尋勾選有賣的酒，按「用 Email 寄出」或「複製內容」貼到 LINE；內容與後台「台灣店家」欄位一一對應，照貼即可。網站沒有後端，表單不會自動存檔，需由管理者確認後在後台新增。
 - 兩頁都不讓搜尋引擎收錄。
+
+## 杉玉錄 API（LINE 官方帳號、Meta Muse）
+
+- 完整說明與範例回傳：[docs/API.md](docs/API.md)；OpenAPI 規格：`https://www.sakego.com.tw/api/openapi.json`
+- 程式：`api-src/index.php`（PHP 7.4 以上，唯讀、不連資料庫）；資料由 `scripts/build-api.mjs` 在部署時產生（`build-site.mjs --api`，只有遠振正式網站）
+- 端點：`/api/brands/search`、`/api/brands/{id}`、`/api/ranking`、`/api/pairing`、`/api/breweries/search`、`/api/awards`、`/api/regions/{region}/brands`
+- 金鑰：`data/api-keys.json` 只存 SHA-256 雜湊；配餐規則表在 `scripts/build-api.mjs` 的 `FOODS`
+- 排名歷史：`scripts/rank-history-archive.mjs` 每次部署把本月排名加入 `data/rankings-history.json`（從正式網站取回後累積）
+- 服務條款：`/terms/`（Muse 連接器申請需要）
