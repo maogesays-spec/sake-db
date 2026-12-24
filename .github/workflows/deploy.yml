@@ -30,8 +30,14 @@ jobs:
           node-version: 22
       - name: 安裝套件（繁體轉換用 OpenCC）
         run: npm ci
+      - name: 取回正式網站目前的排名（用來保存上個月排名）
+        run: |
+          curl -sf --max-time 30 -A 'Mozilla/5.0' -o live-rankings.json https://www.sakego.com.tw/data/rankings.json || true
+          curl -sf --max-time 30 -A 'Mozilla/5.0' -o live-rankings-prev.json https://www.sakego.com.tw/data/rankings-prev.json || true
       - name: 下載 Sakenowa 資料並轉成繁體
         run: node scripts/fetch-data.mjs
+      - name: 保存上個月排名（名次升降）
+        run: node scripts/rank-history.mjs live-rankings.json live-rankings-prev.json
       - name: 產生網站（每頁預先輸出 HTML、sitemap、robots.txt、llms.txt）
         run: |
           # 遠振：正式網站，網站在網域根目錄

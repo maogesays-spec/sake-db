@@ -467,3 +467,14 @@ a.sp-link:hover{border-color:var(--ink)}
 @media(max-width:600px){.adv-slot{grid-template-columns:minmax(0,1fr);gap:4px}}
 .foot-links a{margin-left:14px}
 .foot .copy .foot-links a{color:inherit;text-decoration:underline;text-underline-offset:3px}
+
+/* ===== 名次升降 ===== */
+.mv{display:inline-block;margin-left:8px;font:700 11px/1.6 var(--sans,system-ui);padding:0 6px;border-radius:999px;vertical-align:2px;letter-spacing:.02em;white-space:nowrap}
+.mv-up{color:#b3261e;background:rgba(179,38,30,.09)}
+.mv-dn{color:#2f5d8a;background:rgba(47,93,138,.1)}
+.mv-eq{color:var(--mute)}
+.mv-new{color:#8a6a1f;background:rgba(200,168,107,.22)}
+.facts .mv{font-size:12px}
+body.luxe .mv-up{color:#ff8a80;background:rgba(255,138,128,.12)}
+body.luxe .mv-dn{color:#90b8e0;background:rgba(144,184,224,.12)}
+.rk-note{margin-left:8px;font-size:12px;color:var(--mute)}
