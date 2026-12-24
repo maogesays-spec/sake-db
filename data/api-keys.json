@@ -6,6 +6,12 @@
       "sha256": "6aa747e17590af32cb4d1735f20e75d4860ec19759816af1ee9cd623417ad114",
       "enabled": true,
       "created": "2026-12-24"
+    },
+    {
+      "name": "Meta Muse 連接器",
+      "sha256": "a78d6225739fd8af9b740be877c6c798ce668a695955b480ba89d8ce1716b418",
+      "enabled": true,
+      "created": "2026-12-24"
     }
   ]
 }
