@@ -129,7 +129,16 @@ async function load() {
     D.shops = arr(j.shops).map(s => s && typeof s === 'object' ? {
       name: str(s.name), type: SHOP_TYPES.includes(str(s.type)) ? str(s.type) : '酒舖', city: TW_CITIES.includes(str(s.city)) ? str(s.city) : (str(s.type) === '網路商店' ? '' : '其他'),
       address: str(s.address), url: okHref(str(s.url)) ? str(s.url) : '', phone: str(s.phone).replace(/[^\d+\-() #轉]/g, ''), note: str(s.note), brandIds: ids(s.brandIds),
+      // 版位：等級、排序（數字小排前面）、到期日（過期自動回到免費）、照片、一句介紹
+      tier: SHOP_TIERS.includes(str(s.tier)) ? str(s.tier) : '免費', order: Number.isFinite(num(s.order)) ? num(s.order) : 999,
+      until: /^\d{4}-\d{2}-\d{2}$/.test(str(s.until)) ? str(s.until) : '', image: imgPath(s.image), intro: str(s.intro), ...geo(s.geo),
     } : null).filter(s => s && s.name);
+  } catch (e) { }
+  // 選填：店家版位方案與價格（後台「台灣店家」→「店家版位方案」）
+  try {
+    const j = await getJSON(BASE + 'data/shop-plans.json');
+    D.shopPlans = { show: j.show === true, note: str(j.note), boostKm: num(j.boostKm) >= 0 && num(j.boostKm) <= 50 ? num(j.boostKm) : 5, plans: arr(j.plans).filter(p => p && typeof p === 'object' && str(p.name)).map(p => ({
+      tier: SHOP_TIERS.includes(str(p.tier)) ? str(p.tier) : '推薦', name: str(p.name), price: str(p.price), period: str(p.period), features: str(p.features) })) };
   } catch (e) { }
   return ok;
 }
@@ -158,6 +167,7 @@ function index() {
   // 店家：銘柄 → 有賣的店家
   IDX.shopsByBrand = new Map();
   for (const s of D.shops || []) for (const id of s.brandIds) { if (!IDX.shopsByBrand.has(id)) IDX.shopsByBrand.set(id, []); IDX.shopsByBrand.get(id).push(s); }
+  for (const l of IDX.shopsByBrand.values()) l.sort(shopSort);
   // 上個月：全國名次、縣內名次（月份不同才比較）
   const P = D.prev && D.prev.yearMonth !== R.yearMonth ? D.prev : null;
   IDX.prevOverall = P ? new Map(P.overall.map(r => [r.brandId, r.rank])) : null;
@@ -475,7 +485,8 @@ function pagePrivacy() {
     <ul><li><b>店家登錄表單不會把資料存到網站</b>：本站沒有資料庫，表單內容只在您的瀏覽器中整理，再由您自己用 Email 或 LINE 寄給杉玉錄。店家登錄頁也不載入 Google Analytics。</li>
     <li><b>聯絡人資料不公開</b>：聯絡人姓名、電話或 Email 只用於確認登錄內容，不會刊登，也不會提供給第三方；確認完成後，您可以要求刪除往來訊息。</li>
     <li><b>公開刊登的是營業資訊</b>：店名、類型、縣市、地址、店家電話、網址與販售的酒款，於刊登期間公開於本站。請勿以個人住家地址或個人手機登錄。</li>
-    <li><b>更正與下架</b>：店家可以隨時要求更正或下架，我們收到後會盡快處理。</li></ul>
+    <li><b>更正與下架</b>：店家可以隨時要求更正或下架，我們收到後會盡快處理。</li>
+    <li><b>「找離我最近的店」定位</b>：只有您按下按鈕並在瀏覽器同意後才會取得位置。位置只在您的裝置上計算與店家的距離，不會傳送到本站主機、不會記錄到 Google Analytics，也不會儲存在瀏覽器中，關閉或重新整理頁面就會清除。</li></ul>
     <h2>二、網站流量統計（Google Analytics）</h2>
     ${ga ? `<p>本站使用 Google Analytics 4 了解網站使用情形，例如：瀏覽了哪些頁面、停留時間、使用的裝置與瀏覽器、約略所在地區（國家或城市層級）、從哪個網站或搜尋連過來。</p>
     <ul><li>這些資料以統計方式呈現，本站無法從中辨識特定個人。</li>
@@ -525,6 +536,12 @@ function pageTerms() {
     <p>本條款如有修訂，將公布於本頁。問題請聯絡：${mail}。最後更新：2026 年 12 月 24 日。</p>
   </div></section>`;
 }
+function shopPlansHtml(title = '店家版位方案') {
+  const P = D.shopPlans; if (!P?.show || !P.plans.length) return '';
+  return `<section class="plans"><h2>${esc(title)}</h2>${P.note ? `<p class="muted">${esc(P.note)}</p>` : ''}<div class="plan-grid">${P.plans.map(p => `<div class="plan t-${p.tier === '精選' ? 'feat' : p.tier === '推薦' ? 'rec' : 'free'}">
+    <b class="plan-n">${esc(p.name)}</b><p class="plan-p">${esc(p.price || '洽詢')}${p.period ? `<small>／${esc(p.period)}</small>` : ''}</p>${p.features ? `<ul>${p.features.split(/\n+/).filter(x => x.trim()).map(x => `<li>${esc(x.trim())}</li>`).join('')}</ul>` : ''}</div>`).join('')}</div>
+    <p class="muted" style="font-size:13px">付費版位會標示「贊助」，並附飲酒警語；到期後自動回到免費刊登。</p></section>`;
+}
 function pageAdvertise() {
   const slot = (t, size, where, note) => `<li class="adv-slot"><div class="adv-size">${size}</div><div><b>${t}</b><p>${where}</p>${note ? `<p class="adv-note">${note}</p>` : ''}</div></li>`;
   return `<section class="band"><div class="wrap doc">
@@ -547,6 +564,7 @@ function pageAdvertise() {
     <li><b>酒類廣告</b>須符合菸酒管理法第 37 條：圖片中須清楚標示「禁止酒駕」及「飲酒過量，有害健康」警語，警語至少佔版面 10%、文字至少佔警語區塊一半，且不得以未成年人為對象、不得鼓勵飲酒或宣稱療效。</li>
     <li>點擊連結須為 https 網址。圖片請提供 JPG、PNG 或 WebP。</li>
     <li>價格依版位、期間與指定範圍報價，歡迎來信洽詢。</li></ul>
+    ${shopPlansHtml()}
     <div class="adv-cta">${contactLinks('杉玉錄 廣告刊登洽詢')}</div>
   </div></section>`;
 }
@@ -896,9 +914,37 @@ function pageSake(id) {
 }
 // ---------- 台灣店家 ----------
 const SHOP_TYPES = ['酒舖', '網路商店', '餐廳・居酒屋', '進口商・代理商'];
+// 店家座標：後台貼 Google 地圖的「緯度, 經度」（限台灣範圍）
+const geo = v => { const m = str(v).match(/^\s*(-?\d{1,2}(?:\.\d+)?)\s*[,，]\s*(-?\d{2,3}(?:\.\d+)?)\s*$/); if (!m) return {};
+  const lat = +m[1], lng = +m[2]; return lat > 21 && lat < 27 && lng > 118 && lng < 123 ? { lat, lng } : {}; };
+const kmBetween = (a, b) => { const r = Math.PI / 180, x = Math.sin((b.lat - a.lat) * r / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin((b.lng - a.lng) * r / 2) ** 2; return 12742 * Math.asin(Math.sqrt(x)); };
+// 訪客位置：只存在這次瀏覽的記憶體中，不寫入瀏覽器、不傳到主機或統計
+let HERE = null;
+// 依距離排：附近範圍內的付費店家優先，其餘依遠近；沒有座標的排最後
+const nearSort = list => { const K = D.shopPlans?.boostKm ?? 5;
+  return list.map(s => ({ s, d: s.lat != null ? kmBetween(HERE, s) : Infinity })).sort((x, y) => {
+    const bx = shopTier(x.s) !== '免費' && x.d <= K, by = shopTier(y.s) !== '免費' && y.d <= K;
+    return by - bx || (bx && by ? SHOP_TIERS.indexOf(shopTier(x.s)) - SHOP_TIERS.indexOf(shopTier(y.s)) : 0) || x.d - y.d || shopSort(x.s, y.s); }); };
+const kmText = d => d === Infinity ? '' : d < 1 ? `${Math.round(d * 1000 / 10) * 10} 公尺` : `${d < 10 ? d.toFixed(1) : Math.round(d)} 公里`;
+const nearBtn = scope => (D.shops || []).some(s => s.lat != null) ? `<button type="button" class="near-btn" data-near="${scope}">📍 找離我最近的店</button><span class="near-msg" role="status"></span>` : '';
+function drawNear(scope) {
+  const box = document.querySelector(`[data-near-list="${scope}"]`); if (!box || !HERE) return;
+  const id = scope.startsWith('brand:') ? +scope.slice(6) : null;
+  const src = id != null ? (IDX.shopsByBrand.get(id) || []) : (D.shops || []).filter(s => s.lat != null);
+  const rows = nearSort(src).slice(0, id != null ? 50 : 12);
+  box.innerHTML = rows.map(({ s, d }) => shopCard(s, { brands: id == null, noImg: id == null, dist: d })).join('');
+  box.hidden = false;
+  const t = document.querySelector(`[data-near-title="${scope}"]`); if (t) t.hidden = false;
+}
+// 店家版位：精選＞推薦＞免費；同等級依後台「排序」數字（小的在前）
+const SHOP_TIERS = ['精選', '推薦', '免費'];
+const today = () => new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10); // 台灣日期
+const shopTier = s => s.tier !== '免費' && s.until && s.until < today() ? '免費' : s.tier;
+const shopSort = (x, y) => SHOP_TIERS.indexOf(shopTier(x)) - SHOP_TIERS.indexOf(shopTier(y)) || x.order - y.order
+  || (x.type === '網路商店') - (y.type === '網路商店') || TW_CITIES.indexOf(x.city) - TW_CITIES.indexOf(y.city) || x.name.localeCompare(y.name, 'zh-Hant');
 const TW_CITIES = ['臺北市', '新北市', '基隆市', '桃園市', '新竹市', '新竹縣', '苗栗縣', '臺中市', '彰化縣', '南投縣', '雲林縣', '嘉義市', '嘉義縣', '臺南市', '高雄市', '屏東縣', '宜蘭縣', '花蓮縣', '臺東縣', '澎湖縣', '金門縣', '連江縣', '其他'];
 const mapUrl = s => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([s.name, s.address || s.city].filter(Boolean).join(' '))}`;
-function shopCard(s, { brands } = {}) {
+function shopCard(s, { brands, noImg, dist } = {}) {
   const tel = s.phone.replace(/[^\d+]/g, '');
   const acts = [
     s.address || s.city && s.type !== '網路商店' ? `<a href="${esc(mapUrl(s))}" target="_blank" rel="noopener noreferrer">地圖導航</a>` : '',
@@ -906,27 +952,32 @@ function shopCard(s, { brands } = {}) {
     tel ? `<a href="tel:${esc(tel)}">撥打電話</a>` : '',
   ].filter(Boolean).join('');
   const bl = brands ? s.brandIds.map(i => IDX.brand.get(i)).filter(Boolean) : [];
-  return `<li class="shop"><div class="shop-h"><b>${esc(s.name)}</b><span class="shop-t">${esc(s.type)}${s.city && s.city !== '其他' ? '・' + esc(s.city) : ''}</span></div>
-    ${s.address ? `<p class="shop-a">${esc(s.address)}</p>` : ''}${s.note ? `<p class="shop-n">${esc(s.note)}</p>` : ''}
+  const t = shopTier(s), paid = t !== '免費', feat = t === '精選';
+  return `<li class="shop${paid ? ' paid t-' + (feat ? 'feat' : 'rec') : ''}">${feat && !noImg && okImg(s.image) ? `<img class="shop-img" src="${esc(asset(s.image))}" alt="${esc(s.name)}" loading="lazy">` : ''}
+    <div class="shop-h"><b>${esc(s.name)}</b>${paid ? `<span class="shop-badge">${feat ? '精選' : '推薦'}・贊助</span>` : ''}<span class="shop-t">${esc(s.type)}${s.city && s.city !== '其他' ? '・' + esc(s.city) : ''}</span>${dist != null && dist !== Infinity ? `<span class="shop-d">距離 ${kmText(dist)}</span>` : ''}</div>
+    ${paid && s.intro ? `<p class="shop-i">${esc(s.intro)}</p>` : ''}${s.address ? `<p class="shop-a">${esc(s.address)}</p>` : ''}${s.note ? `<p class="shop-n">${esc(s.note)}</p>` : ''}
     ${bl.length ? `<p class="shop-b">有賣：${bl.slice(0, 12).map(brandLink).join('、')}${bl.length > 12 ? ` 等 ${bl.length} 支` : ''}</p>` : ''}
-    ${acts ? `<div class="shop-act">${acts}</div>` : ''}</li>`;
+    ${acts ? `<div class="shop-act">${acts}</div>` : ''}${paid ? '<p class="shop-w">禁止酒駕　飲酒過量，有害健康</p>' : ''}</li>`;
 }
 // 銘柄頁「在台灣哪裡買」
 function whereToBuy(id, b) {
-  const list = (IDX.shopsByBrand.get(id) || []).slice().sort((x, y) => (x.type === '網路商店') - (y.type === '網路商店') || TW_CITIES.indexOf(x.city) - TW_CITIES.indexOf(y.city));
-  return `<section class="buy" aria-labelledby="buy-h"><h3 id="buy-h">在台灣哪裡買</h3>
-    ${list.length ? `<ul class="shops">${list.map(s => shopCard(s)).join('')}</ul>
+  const list = (IDX.shopsByBrand.get(id) || []).slice().sort(shopSort);
+  const nb = list.some(s => s.lat != null) ? nearBtn('brand:' + id) : '';
+  return `<section class="buy" aria-labelledby="buy-h"><h3 id="buy-h">在台灣哪裡買</h3>${nb ? `<div class="near">${nb}</div>` : ''}
+    ${list.length ? `<ul class="shops" data-near-list="brand:${id}">${list.map(s => shopCard(s)).join('')}</ul>
       <p class="buy-f">店家資訊由杉玉錄整理，實際庫存與價格請以店家為準。</p>`
     : `<p class="buy-e">目前還沒有收錄販售這支酒的台灣店家。<a href="${gq(`${b.name} ${Z(b) !== b.name ? Z(b) + ' ' : ''}台灣 購買`)}" target="_blank" rel="noopener">用 Google 搜尋台灣販售資訊 ↗</a></p>`}
     <p class="buy-f">${D.shops?.length ? `<a href="${U('shops')}">看全部台灣店家</a>・` : ''}您的店有賣這支酒？<a href="${U('join')}">免費登錄</a></p></section>`;
 }
 function pageShops() {
-  const S = D.shops || [];
+  const S = (D.shops || []).slice().sort(shopSort), feat = S.filter(s => shopTier(s) === '精選');
   const groups = [...TW_CITIES.filter(c => c !== '其他').map(c => [c, S.filter(s => s.city === c && s.type !== '網路商店')]), ['網路商店', S.filter(s => s.type === '網路商店')], ['其他地區', S.filter(s => s.city === '其他' && s.type !== '網路商店')]].filter(g => g[1].length);
   return `<section class="band"><div class="wrap">
     <div class="ph"><div><h1>台灣哪裡買日本酒</h1><p class="lede">杉玉錄整理的台灣日本酒店家${S.length ? `，共 ${S.length} 家` : ''}：酒舖、網路商店、餐廳與進口商。每支銘柄頁面也會列出買得到的店家。</p></div><a class="btn-join" href="${U('join')}">店家免費登錄 →</a></div>
+    ${nearBtn('all') ? `<div class="near">${nearBtn('all')}</div><h2 class="city-h" data-near-title="all" hidden>離你最近的店家</h2><ul class="shops wide" data-near-list="all" hidden></ul>` : ''}
+    ${feat.length ? `<h2 class="city-h">精選店家</h2><ul class="shops wide feat-list">${feat.map(s => shopCard(s, { brands: true })).join('')}</ul>` : ''}
     ${groups.length ? `<nav class="city-nav" aria-label="依縣市">${groups.map(([c, l]) => `<a href="#c-${encodeURIComponent(c)}">${esc(c)}<span>${l.length}</span></a>`).join('')}</nav>
-      ${groups.map(([c, l]) => `<h2 class="city-h" id="c-${encodeURIComponent(c)}">${esc(c)}</h2><ul class="shops wide">${l.map(s => shopCard(s, { brands: true })).join('')}</ul>`).join('')}`
+      ${groups.map(([c, l]) => `<h2 class="city-h" id="c-${encodeURIComponent(c)}">${esc(c)}</h2><ul class="shops wide">${l.map(s => shopCard(s, { brands: true, noImg: true })).join('')}</ul>`).join('')}`
     : '<div class="empty"><h3>店家資料整理中</h3><p>即將上線。</p></div>'}
     <p class="buy-f" style="margin-top:28px">店家資訊僅供參考，實際庫存與價格請以店家為準。店家想刊登，請使用<a href="${U('join')}">店家登錄</a>（免費）；店家可隨時要求更正或下架，請${okMail((ADS.contact || {}).email) ? `來信 <a href="mailto:${esc(ADS.contact.email)}?subject=${encodeURIComponent('杉玉錄 店家資料更正／下架')}">${esc(ADS.contact.email)}</a>` : `<a href="${U('advertise')}">聯絡我們</a>`}。依法未滿 18 歲不得購買酒類。</p>
   </div></section>`;
@@ -1145,6 +1196,7 @@ function pageJoin() {
       <label class="join-ck"><input type="checkbox" name="owner"> 我是這家店的負責人，或已取得店家同意代為登錄 *</label>
       <label class="join-ck"><input type="checkbox" name="agree"> 我已閱讀上方個人資料蒐集告知，並同意依此處理 *</label>
       <p class="muted" style="font-size:13px">網站僅提供店家資訊，不代售酒類；依法未滿 18 歲不得購買酒類。</p>
+      ${shopPlansHtml('想讓店家排在前面？')}
       <p class="join-err" id="join-err" role="alert"></p>
       <div class="adv-cta" id="join-send"></div>
     </form>
@@ -1273,6 +1325,19 @@ if (window.__SSR__) {
   // 舊網址（#brand-123、#areas）自動導向新網址
   const old = location.hash.match(/^#(area|brewery|brand)-(\d+)$/) || location.hash.match(/^#(areas|ranking|awards)$/);
   if (old) history.replaceState(null, '', U(old[1], old[2]));
+  // 「找離我最近的店」：瀏覽器詢問同意後才取得位置；位置只在本機計算距離
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-near]'); if (!b) return;
+    const scope = b.dataset.near, msg = b.nextElementSibling;
+    if (HERE) { drawNear(scope); return; }
+    if (!navigator.geolocation) { if (msg) msg.textContent = '這個瀏覽器不支援定位。'; return; }
+    b.disabled = true; if (msg) msg.textContent = '定位中…';
+    navigator.geolocation.getCurrentPosition(p => {
+      HERE = { lat: p.coords.latitude, lng: p.coords.longitude }; b.disabled = false;
+      if (msg) msg.textContent = '已依距離排列（位置只在你的裝置上計算）'; drawNear(scope);
+    }, err => { b.disabled = false; if (msg) msg.textContent = err.code === 1 ? '未取得定位權限，維持依縣市排列。' : '定位失敗，請稍後再試。'; },
+    { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 });
+  });
   // 站內連結不重新載入整頁
   document.addEventListener('click', e => {
     const a = e.target.closest('a[href]');

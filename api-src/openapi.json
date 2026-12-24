@@ -438,6 +438,94 @@
      }
     }
    }
+  },
+  "/shops/nearby": {
+   "get": {
+    "operationId": "nearbyShops",
+    "summary": "附近的台灣日本酒店家",
+    "description": "依座標找最近的台灣日本酒店家（例：LINE 使用者傳送的位置訊息）。可用 brand 只找有賣某個銘柄的店。附近範圍內的贊助店家（sponsored: true）會排在前面，請在顯示時標示「贊助」。",
+    "parameters": [
+     {
+      "name": "lat",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "type": "number"
+      },
+      "description": "緯度，例 25.0330"
+     },
+     {
+      "name": "lng",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "type": "number"
+      },
+      "description": "經度，例 121.5654"
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 20,
+       "default": 3
+      }
+     },
+     {
+      "name": "brand",
+      "in": "query",
+      "schema": {
+       "type": "integer"
+      },
+      "description": "只列有賣這個銘柄的店（銘柄編號）"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "店家",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "results": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "name": {
+              "type": "string"
+             },
+             "distance_km": {
+              "type": "number"
+             },
+             "sponsored": {
+              "type": "boolean"
+             },
+             "map_url": {
+              "type": "string"
+             },
+             "url": {
+              "type": "string"
+             }
+            }
+           }
+          }
+         }
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "429": {
+      "$ref": "#/components/responses/RateLimited"
+     }
+    }
+   }
   }
  },
  "components": {

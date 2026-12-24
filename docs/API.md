@@ -658,6 +658,45 @@ curl -H "X-API-Key: $SAKEGO_KEY" "https://www.sakego.com.tw/api/regions/山形/b
 }
 ```
 
+## 8. 附近店家　`GET /shops/nearby`
+
+依座標找最近的台灣日本酒店家，適合 LINE 使用者傳送「位置訊息」時回覆。附近範圍內（預設 5 公里，後台可調）的贊助店家排在前面，**顯示時請依 `sponsored: true` 標示「贊助」**。座標只用來計算距離，不記錄、不快取。
+
+| 參數 | 必填 | 說明 |
+|---|---|---|
+| `lat`、`lng` | 是 | 緯度、經度（十進位） |
+| `limit` | 否 | 1～20，預設 3 |
+| `brand` | 否 | 只列有賣這個銘柄的店（銘柄編號） |
+
+```bash
+curl -H "X-API-Key: $SAKEGO_KEY" "https://www.sakego.com.tw/api/shops/nearby?lat=24.15&lng=120.66&limit=3"
+```
+
+範例回傳：
+
+```json
+{
+  "sort": "附近 5 公里內的贊助店家優先，其餘依距離",
+  "results": [
+    {
+      "name": "日清森",
+      "type": "進口商・代理商",
+      "city": "臺中市",
+      "address": "台中市西區模範街50號",
+      "phone": "",
+      "distance_km": 1.0,
+      "tier": "免費",
+      "sponsored": false,
+      "brands": [{ "id": 3338, "name_zh": "七冠馬", "url": "https://www.sakego.com.tw/brand/3338/" }],
+      "map_url": "https://www.google.com/maps/search/?api=1&query=24.1438%2C120.6672",
+      "url": "https://www.sake.com.tw"
+    }
+  ]
+}
+```
+
+只有在後台填了「座標」的店家才會出現在這支 API。
+
 ---
 
 ## LINE webhook 串接範例（Node.js）
@@ -669,6 +708,8 @@ const res = await fetch('https://www.sakego.com.tw/api/brands/search?q=' + encod
   headers: { 'X-API-Key': process.env.SAKEGO_API_KEY },
 });
 const { results } = await res.json();
+// 使用者傳位置訊息時：event.message.type === 'location'
+//   fetch('https://www.sakego.com.tw/api/shops/nearby?lat=' + event.message.latitude + '&lng=' + event.message.longitude, { headers: { 'X-API-Key': process.env.SAKEGO_API_KEY } })
 const reply = results.length
   ? results.map(b => `${b.name_zh}（${b.prefecture?.name_zh ?? ''}・${b.brewery?.name_zh ?? ''}）\n${b.url}`).join('\n\n')
   : '找不到這支酒，換個名字試試？';

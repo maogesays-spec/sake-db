@@ -112,6 +112,9 @@ export default async function buildApi({ ROOT, OUT, D, IDX, SITE, VERSION, REGIO
   const foodsFor = chart => { const v = AX.map(k => chart[k]); return FOODS.map(f => [f.name, dist(v, vec(f.target))]).sort((a, b) => a[1] - b[1]).slice(0, 3).map(x => x[0]); };
 
   const shopsBy = IDX.shopsByBrand || new Map();
+  // 付費版位（過了到期日視為免費）；清單已依版位排序
+  const todayTw = new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);
+  const tierOf = s => s.tier && s.tier !== '免費' && !(s.until && s.until < todayTw) ? s.tier : '免費';
   for (const b of D.brands) {
     const o = IDX.overall.get(b.id), ar = IDX.areaRank.get(b.id), ch = D.charts.get(b.id), ex = D.extra.get(b.id);
     brands[b.id] = {
@@ -123,9 +126,13 @@ export default async function buildApi({ ROOT, OUT, D, IDX, SITE, VERSION, REGIO
       foods: ch ? foodsFor(ch) : [],
       awards: (IDX.awardsByBrand.get(b.id) || []).map(a => ({ year: a.year || null, competition: a.competition, award: a.award, product: a.product || '', category: a.category || '' })),
       sakes: (IDX.sakesByBrand?.get(b.id) || []).map(s => ({ id: s.id, name: s.name, grade: s.grade, score: s.score, polish: s.polish, price: s.price, date: s.date })),
-      shops: (shopsBy.get(b.id) || []).map(s => ({ name: s.name, type: s.type, city: s.city, url: s.url })),
+      shops: (shopsBy.get(b.id) || []).map(s => { const t = tierOf(s); return { name: s.name, type: s.type, city: s.city, url: s.url, tier: t, sponsored: t !== '免費' }; }),
     };
   }
+  // 附近店家（有座標的店家；LINE 位置訊息、Muse 用）
+  const shopsGeo = (D.shops || []).filter(x => x.lat != null).map(x => ({ name: x.name, type: x.type, city: x.city, address: x.address, url: x.url, phone: x.phone,
+    lat: x.lat, lng: x.lng, tier: tierOf(x), brands: x.brandIds.filter(id => brands[id]) }));
+  const boostKm = D.shopPlans?.boostKm ?? 5;
   // 第二版：酒造搜尋、得獎、地區
   const brewSearch = D.breweries.map(w => [w.id, fold(w.name) + '|' + fold(w.zh)]);
   const brewBrands = {};
@@ -156,7 +163,7 @@ export default async function buildApi({ ROOT, OUT, D, IDX, SITE, VERSION, REGIO
   } catch { }
 
   const data = { v: VERSION + '-' + createHash('sha256').update(JSON.stringify([brands, months, pairing])).digest('hex').slice(0, 8),
-    site, fold: map, areas, breweries, brands, search, months, latest, pairing, generic: GENERIC, brewSearch, brewBrands, awards, regions };
+    site, fold: map, areas, breweries, brands, search, months, latest, pairing, generic: GENERIC, brewSearch, brewBrands, awards, regions, shopsGeo, boostKm };
   const dir = join(OUT, 'api');
   await mkdir(join(dir, '_data'), { recursive: true });
   await mkdir(join(dir, '_cache'), { recursive: true });

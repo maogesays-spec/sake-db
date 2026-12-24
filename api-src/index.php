@@ -70,19 +70,21 @@ function intq(string $k, int $def, int $min, int $max): int {
 // ---- 快取：同樣的查詢 1 小時內直接回傳 ----
 $D = require __DIR__ . '/_data/data.php';
 $cacheKey = cachePath('c-' . hash('sha256', $D['v'] . '|' . $path . '|' . json_encode($_GET)) . '.json');
+// 附近店家的查詢含使用者座標：不讀寫快取
+$noCache = $path === 'shops/nearby';
 // nosemgrep: php.lang.security.injection.tainted-filename.tainted-filename -- 檔名為雜湊值，見 cachePath()
-if (is_file($cacheKey) && filemtime($cacheKey) > time() - CACHE_TTL) {
+if (!$noCache && is_file($cacheKey) && filemtime($cacheKey) > time() - CACHE_TTL) {
   header('Cache-Control: private, max-age=' . CACHE_TTL);
   header('X-Cache: HIT');
   readfile($cacheKey); // nosemgrep: php.lang.security.injection.tainted-filename.tainted-filename -- 檔名為雜湊值，見 cachePath()
   exit;
 }
 function ok(array $body): void {
-  global $cacheKey;
+  global $cacheKey, $noCache;
   $json = json_encode($body, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION);
-  @file_put_contents($cacheKey, $json, LOCK_EX); // nosemgrep: php.lang.security.injection.tainted-filename.tainted-filename -- 檔名為雜湊值，見 cachePath()
-  header('Cache-Control: private, max-age=' . CACHE_TTL);
-  header('X-Cache: MISS');
+  if (!$noCache) @file_put_contents($cacheKey, $json, LOCK_EX); // nosemgrep: php.lang.security.injection.tainted-filename.tainted-filename -- 檔名為雜湊值，見 cachePath()
+  header('Cache-Control: ' . ($noCache ? 'no-store' : 'private, max-age=' . CACHE_TTL));
+  header('X-Cache: ' . ($noCache ? 'BYPASS' : 'MISS'));
   echo $json;
   exit;
 }
@@ -144,7 +146,7 @@ $seg = $path === '' ? [] : explode('/', $path);
 if (!$seg) {
   ok(['name' => '杉玉錄 API', 'version' => 'v1', 'docs' => $D['site'] . 'api/openapi.json',
     'endpoints' => ['/api/brands/search?q=&limit=5', '/api/brands/{id}', '/api/ranking?month=YYYY-MM&limit=20', '/api/pairing?food=',
-      '/api/breweries/search?q=&limit=10', '/api/awards?year=YYYY', '/api/regions/{地區或縣}/brands?limit=20'],
+      '/api/breweries/search?q=&limit=10', '/api/awards?year=YYYY', '/api/regions/{地區或縣}/brands?limit=20', '/api/shops/nearby?lat=&lng=&limit=3&brand='],
     'data_source' => 'Sakenowa（https://sakenowa.com）、杉玉錄整理的得獎紀錄與毛哥說評分']);
 }
 
@@ -338,6 +340,40 @@ if (count($seg) === 3 && $seg[0] === 'regions' && $seg[2] === 'brands') {
   $res = [];
   foreach (array_slice($ids, 0, $limit) as $id) $res[] = brief((int)$id) + ['area_rank' => $D['brands'][$id]['area_rank']];
   ok(['region' => $label, 'sort' => '全國排名優先，其次縣內排名', 'results' => $res]);
+}
+
+// GET /api/shops/nearby?lat=&lng=&limit=3&brand={銘柄 id}
+// 例：LINE 使用者傳送位置訊息 → 回覆最近的店家。座標只用來計算距離，不記錄、不快取到檔案以外的地方
+if ($seg === ['shops', 'nearby']) {
+  $lat = q('lat', 12); $lng = q('lng', 12);
+  $limit = intq('limit', 3, 1, 20);
+  $brand = intq('brand', 0, 0, 999999999);
+  if (!preg_match('/^-?\d{1,2}(\.\d{1,8})?$/', $lat) || !preg_match('/^-?\d{1,3}(\.\d{1,8})?$/', $lng)) ok(['results' => [], 'message' => '請提供 lat、lng（十進位座標）']);
+  $la = (float)$lat; $ln = (float)$lng;
+  if ($la < -90 || $la > 90 || $ln < -180 || $ln > 180) ok(['results' => []]);
+  $K = (float)$D['boostKm'];
+  $rows = [];
+  foreach ($D['shopsGeo'] as $s) {
+    if ($brand && !in_array($brand, $s['brands'], true)) continue;
+    $r = M_PI / 180;
+    $x = sin(($s['lat'] - $la) * $r / 2) ** 2 + cos($la * $r) * cos($s['lat'] * $r) * sin(($s['lng'] - $ln) * $r / 2) ** 2;
+    $d = 12742 * asin(sqrt($x));
+    $paid = $s['tier'] !== '免費';
+    $boost = $paid && $d <= $K;
+    $rows[] = [$boost ? 0 : 1, $boost ? array_search($s['tier'], ['精選', '推薦'], true) : 0, $d, $s];
+  }
+  usort($rows, function ($a, $b) { return [$a[0], $a[1], $a[2]] <=> [$b[0], $b[1], $b[2]]; });
+  $res = [];
+  foreach (array_slice($rows, 0, $limit) as $row) {
+    $s = $row[3];
+    $bs = [];
+    foreach (array_slice($s['brands'], 0, 10) as $bid) $bs[] = ['id' => $bid, 'name_zh' => $D['brands'][$bid]['zh'], 'url' => url('brand', $bid)];
+    $res[] = ['name' => $s['name'], 'type' => $s['type'], 'city' => $s['city'], 'address' => $s['address'], 'phone' => $s['phone'],
+      'distance_km' => round($row[2], 2), 'tier' => $s['tier'], 'sponsored' => $s['tier'] !== '免費', 'brands' => $bs,
+      'map_url' => 'https://www.google.com/maps/search/?api=1&query=' . rawurlencode($s['lat'] . ',' . $s['lng']),
+      'url' => $s['url'] !== '' ? $s['url'] : $D['site'] . 'shops/'];
+  }
+  ok(['sort' => '附近 ' . $K . ' 公里內的贊助店家優先，其餘依距離', 'results' => $res]);
 }
 
 out(404, ['error' => ['code' => 'not_found', 'message' => '沒有這個 API，請見 ' . $D['site'] . 'api/openapi.json'], 'results' => []]);
