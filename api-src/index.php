@@ -41,9 +41,14 @@ if (!$ok) err(401, 'invalid_api_key', '請在 Header 帶入有效的 X-API-Key')
 
 // ---- 頻率限制（盡力而為：主機不能寫檔時直接略過）----
 $cacheDir = __DIR__ . '/_cache';
-$rl = $cacheDir . '/rl-' . substr($hash, 0, 16) . '-' . intdiv(time(), 60);
-$n = (int)@file_get_contents($rl) + 1;
-@file_put_contents($rl, (string)$n, LOCK_EX);
+// 快取與計數檔的檔名只由 SHA-256 雜湊（16 進位）組成，固定放在 _cache/，不可能指到其他路徑
+function cachePath(string $name): string {
+  if (!preg_match('/^(rl|c)-[0-9a-f]{16,64}(-\d{1,12})?(\.json)?$/', $name)) err(500, 'server_error', '快取檔名錯誤');
+  return __DIR__ . '/_cache/' . basename($name);
+}
+$rl = cachePath('rl-' . substr($hash, 0, 16) . '-' . intdiv(time(), 60));
+$n = (int)@file_get_contents($rl) + 1; // nosemgrep: php.lang.security.injection.tainted-filename.tainted-filename -- 檔名為雜湊值，見 cachePath()
+@file_put_contents($rl, (string)$n, LOCK_EX); // nosemgrep: php.lang.security.injection.tainted-filename.tainted-filename -- 檔名為雜湊值，見 cachePath()
 if ($n > RATE_LIMIT) { header('Retry-After: 60'); err(429, 'rate_limited', '請求太頻繁，請一分鐘後再試'); }
 if (mt_rand(1, 200) === 1) { foreach ((array)glob($cacheDir . '/*') as $f) { if (is_file($f) && filemtime($f) < time() - 2 * CACHE_TTL) @unlink($f); } }
 
@@ -64,17 +69,18 @@ function intq(string $k, int $def, int $min, int $max): int {
 
 // ---- 快取：同樣的查詢 1 小時內直接回傳 ----
 $D = require __DIR__ . '/_data/data.php';
-$cacheKey = $cacheDir . '/c-' . hash('sha256', $D['v'] . '|' . $path . '|' . json_encode($_GET)) . '.json';
+$cacheKey = cachePath('c-' . hash('sha256', $D['v'] . '|' . $path . '|' . json_encode($_GET)) . '.json');
+// nosemgrep: php.lang.security.injection.tainted-filename.tainted-filename -- 檔名為雜湊值，見 cachePath()
 if (is_file($cacheKey) && filemtime($cacheKey) > time() - CACHE_TTL) {
   header('Cache-Control: private, max-age=' . CACHE_TTL);
   header('X-Cache: HIT');
-  readfile($cacheKey);
+  readfile($cacheKey); // nosemgrep: php.lang.security.injection.tainted-filename.tainted-filename -- 檔名為雜湊值，見 cachePath()
   exit;
 }
 function ok(array $body): void {
   global $cacheKey;
   $json = json_encode($body, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION);
-  @file_put_contents($cacheKey, $json, LOCK_EX);
+  @file_put_contents($cacheKey, $json, LOCK_EX); // nosemgrep: php.lang.security.injection.tainted-filename.tainted-filename -- 檔名為雜湊值，見 cachePath()
   header('Cache-Control: private, max-age=' . CACHE_TTL);
   header('X-Cache: MISS');
   echo $json;
