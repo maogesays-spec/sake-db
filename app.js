@@ -387,6 +387,10 @@ function pageMeta(k, v) {
     if (s.score != null) m.ld.push({ '@context': 'https://schema.org', '@type': 'Product', name: sakeName(s), category: s.grade ? `日本酒・${s.grade}` : '日本酒',
       brand: { '@type': 'Brand', name: Z(b) }, ...(s.image && absUrl(U()) ? { image: /^https:/.test(s.image) ? s.image : absUrl(U()) + s.image } : {}),
       review: { '@type': 'Review', reviewRating: { '@type': 'Rating', ratingValue: s.score, bestRating: 100, worstRating: 0 }, author: { '@type': 'Organization', name: '毛哥說' }, ...(s.notes ? { reviewBody: cut(s.notes, 300) } : {}), ...(s.date ? { datePublished: s.date } : {}) } });
+  } else if (k === 'lookup' || k === 'join') {
+    m.title = `${k === 'lookup' ? '銘柄編號查詢' : '店家登錄'}｜${SITE_NAME}`;
+    m.desc = k === 'lookup' ? '查詢日本酒銘柄在杉玉錄的編號。' : '台灣日本酒店家免費登錄：填寫店家資料並選出店內販售的銘柄。';
+    m.robots = 'noindex,follow';
   } else if (k === 'shops') {
     const n = D.shops?.length || 0;
     m.title = `台灣哪裡買日本酒：酒舖、網路商店與餐廳${n ? `（${n} 家）` : ''}｜${SITE_NAME}`;
@@ -875,17 +879,17 @@ function whereToBuy(id, b) {
     ${list.length ? `<ul class="shops">${list.map(s => shopCard(s)).join('')}</ul>
       <p class="buy-f">店家資訊由杉玉錄整理，實際庫存與價格請以店家為準。</p>`
     : `<p class="buy-e">目前還沒有收錄販售這支酒的台灣店家。<a href="${gq(`${b.name} ${Z(b) !== b.name ? Z(b) + ' ' : ''}台灣 購買`)}" target="_blank" rel="noopener">用 Google 搜尋台灣販售資訊 ↗</a></p>`}
-    <p class="buy-f">${D.shops?.length ? `<a href="${U('shops')}">看全部台灣店家</a>・` : ''}店家想刊登？<a href="${U('advertise')}">聯絡我們</a></p></section>`;
+    <p class="buy-f">${D.shops?.length ? `<a href="${U('shops')}">看全部台灣店家</a>・` : ''}您的店有賣這支酒？<a href="${U('join')}">免費登錄</a></p></section>`;
 }
 function pageShops() {
   const S = D.shops || [];
   const groups = [...TW_CITIES.filter(c => c !== '其他').map(c => [c, S.filter(s => s.city === c && s.type !== '網路商店')]), ['網路商店', S.filter(s => s.type === '網路商店')], ['其他地區', S.filter(s => s.city === '其他' && s.type !== '網路商店')]].filter(g => g[1].length);
   return `<section class="band"><div class="wrap">
-    <div class="ph"><div><h1>台灣哪裡買日本酒</h1><p class="lede">杉玉錄整理的台灣日本酒店家${S.length ? `，共 ${S.length} 家` : ''}：酒舖、網路商店、餐廳與進口商。每支銘柄頁面也會列出買得到的店家。</p></div></div>
+    <div class="ph"><div><h1>台灣哪裡買日本酒</h1><p class="lede">杉玉錄整理的台灣日本酒店家${S.length ? `，共 ${S.length} 家` : ''}：酒舖、網路商店、餐廳與進口商。每支銘柄頁面也會列出買得到的店家。</p></div><a class="btn-join" href="${U('join')}">店家免費登錄 →</a></div>
     ${groups.length ? `<nav class="city-nav" aria-label="依縣市">${groups.map(([c, l]) => `<a href="#c-${encodeURIComponent(c)}">${esc(c)}<span>${l.length}</span></a>`).join('')}</nav>
       ${groups.map(([c, l]) => `<h2 class="city-h" id="c-${encodeURIComponent(c)}">${esc(c)}</h2><ul class="shops wide">${l.map(s => shopCard(s, { brands: true })).join('')}</ul>`).join('')}`
     : '<div class="empty"><h3>店家資料整理中</h3><p>即將上線。</p></div>'}
-    <p class="buy-f" style="margin-top:28px">店家資訊僅供參考，實際庫存與價格請以店家為準。店家想刊登或更正資料，請<a href="${U('advertise')}">聯絡我們</a>。依法未滿 18 歲不得購買酒類。</p>
+    <p class="buy-f" style="margin-top:28px">店家資訊僅供參考，實際庫存與價格請以店家為準。店家想刊登，請使用<a href="${U('join')}">店家登錄</a>（免費）；更正資料請<a href="${U('advertise')}">聯絡我們</a>。依法未滿 18 歲不得購買酒類。</p>
   </div></section>`;
 }
 function extLinks(b, bw) {
@@ -1017,6 +1021,98 @@ function pageSearch(q) {
     ${ws.length ? `<h2 style="margin:32px 0 8px">酒造</h2><ul class="ledger">${ws.map(b => `<li><a class="bw" href="${U('brewery', b.id)}">${esc(Z(b))}</a><span class="muted">${areaName(b.areaId)}・${(IDX.brandByBrew.get(b.id) || []).length} 銘柄</span></li>`).join('')}</ul>` : ''}
     ${!bs.length && !ws.length ? '<p class="muted">找不到符合的銘柄或酒造。日文名稱請試試漢字或平假名。</p>' : ''}</div></section>`;
 }
+// ---------- 銘柄編號查詢、店家自助登錄 ----------
+// 搜尋全部銘柄（含未收錄頁面的），回傳 [{ b, bw }]
+function findBrands(q, max = 30) {
+  const s = q.trim().toLowerCase(); if (!s) return [];
+  const hit = o => o && (o.name.toLowerCase().includes(s) || Z(o).toLowerCase().includes(s));
+  return D.brands.filter(b => hit(b) || hit(IDX.brewery.get(b.breweryId))).sort((x, y) => (hit(y) - hit(x)) || brandSort(x, y)).slice(0, max).map(b => ({ b, bw: IDX.brewery.get(b.breweryId) }));
+}
+const pickerHtml = (title, note) => `<div class="picker" id="picker"><label class="pk-l" for="pk-q">${title}</label><p class="pk-n">${note}</p>
+  <input id="pk-q" type="search" placeholder="輸入酒名或酒造，例：十四代、獺祭、新政" autocomplete="off">
+  <ul class="pk-res" id="pk-res"></ul>
+  <div class="pk-sel"><b>已選 <span id="pk-n">0</span> 支</b><div id="pk-chips" class="pk-chips"></div>
+  <div class="pk-out"><code id="pk-ids">—</code><button type="button" id="pk-copy" class="pk-btn">複製編號</button><button type="button" id="pk-clear" class="pk-btn ghost">清除</button></div></div></div>`;
+async function copyText(t, btn) {
+  try { await navigator.clipboard.writeText(t); } catch { const x = document.createElement('textarea'); x.value = t; document.body.append(x); x.select(); try { document.execCommand('copy'); } catch { } x.remove(); }
+  if (btn) { const o = btn.textContent; btn.textContent = '已複製 ✓'; setTimeout(() => btn.textContent = o, 1500); }
+}
+function bindPicker(onChange) {
+  const q = document.getElementById('pk-q'); if (!q) return;
+  const res = document.getElementById('pk-res'), sel = new Map();
+  const draw = () => {
+    const ids = [...sel.keys()];
+    document.getElementById('pk-n').textContent = ids.length;
+    document.getElementById('pk-ids').textContent = ids.length ? ids.join(',') : '—';
+    document.getElementById('pk-chips').innerHTML = ids.map(id => `<button type="button" class="pk-chip" data-id="${id}">${esc(Z(sel.get(id)))} <small>#${id}</small> ✕</button>`).join('');
+    res.querySelectorAll('[data-id]').forEach(li => li.classList.toggle('on', sel.has(+li.dataset.id)));
+    onChange && onChange(ids, sel);
+  };
+  let t;
+  q.oninput = () => { clearTimeout(t); t = setTimeout(() => {
+    const r = findBrands(q.value);
+    res.innerHTML = r.length ? r.map(({ b, bw }) => `<li data-id="${b.id}"><button type="button" class="pk-add"><b>${esc(Z(b))}</b>${b.name !== Z(b) ? `<span class="pk-ja">${esc(b.name)}</span>` : ''}<span class="pk-sub">${bw ? esc(Z(bw)) + '・' + areaName(bw.areaId) : ''}</span><span class="pk-id">#${b.id}</span></button></li>`).join('')
+      : q.value.trim() ? '<li class="muted" style="padding:10px">找不到。日文名稱請試試漢字或平假名。</li>' : '';
+    draw();
+  }, 150); };
+  res.onclick = e => { const li = e.target.closest('[data-id]'); if (!li) return; const id = +li.dataset.id; sel.has(id) ? sel.delete(id) : sel.set(id, IDX.brand.get(id)); draw(); };
+  document.getElementById('pk-chips').onclick = e => { const c = e.target.closest('[data-id]'); if (c) { sel.delete(+c.dataset.id); draw(); } };
+  document.getElementById('pk-copy').onclick = e => sel.size && copyText([...sel.keys()].join(','), e.target);
+  document.getElementById('pk-clear').onclick = () => { sel.clear(); draw(); };
+  draw();
+}
+function pageLookup() {
+  return `<section class="band"><div class="wrap doc">
+    <div class="ph"><div><h1>銘柄編號查詢</h1><p class="lede">後台填「銘柄編號」用：搜尋酒名，點選要的銘柄（可多選），按「複製編號」，再貼到後台欄位。</p></div></div>
+    ${pickerHtml('搜尋銘柄', '點一下加入，再點一次取消。編號會依點選順序排列。')}
+    <p class="muted" style="font-size:13px;margin-top:18px">店家想自己提供有賣的酒？請他們使用 <a href="${U('join')}">店家登錄</a>。</p>
+  </div></section>`;
+}
+function pageJoin() {
+  const opt = (l, d) => l.map(x => `<option${x === d ? ' selected' : ''}>${x}</option>`).join('');
+  return `<section class="band"><div class="wrap doc">
+    <div class="ph"><div><h1>店家登錄</h1><p class="lede">您的店有賣日本酒嗎？填寫以下資料並選出店內販售的銘柄，送出後經杉玉錄確認，就會出現在「台灣哪裡買」與各銘柄頁面。免費刊登。</p></div></div>
+    <form class="join" id="join" novalidate>
+      <label>店名 *<input name="name" required maxlength="60"></label>
+      <div class="join-2"><label>類型<select name="type">${opt(SHOP_TYPES, '酒舖')}</select></label><label>縣市<select name="city">${opt(TW_CITIES, '臺北市')}</select></label></div>
+      <label>地址<input name="address" maxlength="120"></label>
+      <div class="join-2"><label>網站／粉絲頁／購物網址<input name="url" type="url" placeholder="https://" maxlength="300"></label><label>店家電話<input name="phone" maxlength="30"></label></div>
+      <label>備註（營業時間、可試飲、有冷藏櫃…）<input name="note" maxlength="120"></label>
+      ${pickerHtml('店內有賣的日本酒', '搜尋酒名並點選，可多選。找不到的酒請寫在下方「其他」。')}
+      <label>其他有賣的酒（找不到的請寫這裡）<textarea name="others" rows="2" maxlength="500"></textarea></label>
+      <div class="join-2"><label>聯絡人 *<input name="contact" required maxlength="30"></label><label>聯絡電話或 Email *<input name="reach" required maxlength="80"></label></div>
+      <p class="muted" style="font-size:13px">聯絡人資料只用於確認店家資訊，不會公開。網站僅提供店家資訊，不代售酒類；依法未滿 18 歲不得購買酒類。</p>
+      <p class="join-err" id="join-err" role="alert"></p>
+      <div class="adv-cta" id="join-send"></div>
+    </form>
+  </div></section>`;
+}
+function bindJoin() {
+  const f = document.getElementById('join'); if (!f) return;
+  f.onsubmit = e => e.preventDefault(); // 網頁的內容安全政策不允許行內事件，改在這裡攔下送出
+  let ids = [], sel = new Map();
+  const text = () => {
+    const v = k => (f.elements[k]?.value || '').trim();
+    return ['【杉玉錄 店家登錄】', `店名：${v('name')}`, `類型：${v('type')}`, `縣市：${v('city')}`, `地址：${v('address')}`, `網址：${v('url')}`, `電話：${v('phone')}`, `備註：${v('note')}`,
+      `有賣的銘柄編號：${ids.join(',')}`, `（${ids.map(i => Z(sel.get(i))).join('、')}）`, `其他有賣的酒：${v('others')}`, '', `聯絡人：${v('contact')}`, `聯絡方式：${v('reach')}`].join('\n');
+  };
+  const check = () => {
+    const miss = ['name', 'contact', 'reach'].filter(k => !(f.elements[k].value || '').trim());
+    const url = (f.elements.url.value || '').trim();
+    const err = miss.length ? '請填寫有 * 的欄位。' : url && !/^https:\/\//.test(url) ? '網址請填 https:// 開頭。' : !ids.length && !(f.elements.others.value || '').trim() ? '請至少選一支有賣的酒。' : '';
+    document.getElementById('join-err').textContent = err; return !err;
+  };
+  const c = ADS.contact || {}, L = SITE.line || {};
+  document.getElementById('join-send').innerHTML = [
+    okMail(c.email) ? '<button type="button" class="btn-gold" id="join-mail">用 Email 寄出</button>' : '',
+    '<button type="button" class="btn-ghost" id="join-copy">複製內容</button>',
+    L.addFriendUrl ? `<a class="btn-line" href="${esc(L.addFriendUrl)}" target="_blank" rel="noopener">開啟 LINE 貼上傳送</a>` : '',
+  ].join('');
+  const mail = document.getElementById('join-mail');
+  if (mail) mail.onclick = () => { if (check()) location.href = `mailto:${c.email}?subject=${encodeURIComponent('杉玉錄 店家登錄：' + f.elements.name.value.trim())}&body=${encodeURIComponent(text())}`; };
+  document.getElementById('join-copy').onclick = e => { if (check()) copyText(text(), e.target); };
+  bindPicker((i, s) => { ids = i; sel = s; });
+}
 const notFound = () => `<section class="band"><div class="wrap"><h1>找不到這一頁</h1><p><a href="${U()}">回到首頁</a></p></div></section>`;
 
 function pageLoader() {
@@ -1045,7 +1141,7 @@ function parsePath() {
   return [k, v != null && /^\d+$/.test(v) ? +v : NaN];
 }
 function go(href, replace) { history[replace ? 'replaceState' : 'pushState'](null, '', href); route(); }
-const ROUTES = ['', 'areas', 'area', 'brewery', 'brand', 'sake', 'ranking', 'awards', 'search', 'privacy', 'advertise', 'shops'];
+const ROUTES = ['', 'areas', 'area', 'brewery', 'brand', 'sake', 'ranking', 'awards', 'search', 'privacy', 'advertise', 'shops', 'lookup', 'join'];
 function route() {
   if (!D.brands.length) { app.innerHTML = pageLoader(); bindLoader(); return; }
   let [k, v] = parsePath();
@@ -1067,6 +1163,8 @@ function route() {
   else if (k === 'awards') { app.innerHTML = banner() + pageAwards(); nav = 'awards'; bindAwards(); }
   else if (k === 'search') { const q = new URLSearchParams(location.search).get('q') || ''; const inp = document.getElementById('q'); if (inp && inp.value !== q) inp.value = q; app.innerHTML = withRail(pageSearch(q)); }
   else if (k === 'shops') { app.innerHTML = pageShops(); nav = 'shops'; }
+  else if (k === 'lookup') { app.innerHTML = pageLookup(); bindPicker(); }
+  else if (k === 'join') { app.innerHTML = pageJoin(); nav = 'shops'; bindJoin(); }
   else if (k === 'privacy') app.innerHTML = pagePrivacy();
   else if (k === 'advertise') app.innerHTML = pageAdvertise();
   else if (k === '404') app.innerHTML = notFound();

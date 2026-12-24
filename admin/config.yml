@@ -87,7 +87,7 @@ collections:
               - { name: cta, label: 按鈕文字（沒有圖片時顯示）, widget: string, required: false }
               - { name: areaIds, label: "指定縣（選填）：縣編號，逗號分隔，例 15,28。編號看網址 /area/15/", widget: string, required: false, pattern: ['^[0-9,，、 ]*$', '只能填數字與逗號'] }
               - { name: breweryIds, label: "指定酒造（選填）：酒造編號，逗號分隔。編號看網址 /brewery/123/", widget: string, required: false, pattern: ['^[0-9,，、 ]*$', '只能填數字與逗號'] }
-              - { name: brandIds, label: "指定銘柄（選填）：銘柄編號，逗號分隔。編號看網址 /brand/765/；三項都空白＝全站", widget: string, required: false, pattern: ['^[0-9,，、 ]*$', '只能填數字與逗號'] }
+              - { name: brandIds, label: "指定銘柄（選填）：銘柄編號，逗號分隔。查編號：sakego.com.tw/lookup/；三項都空白＝全站", widget: string, required: false, pattern: ['^[0-9,，、 ]*$', '只能填數字與逗號'] }
           - name: railBottom
             label: 側欄下方 300×600（可放多則，每次隨機顯示一則）
             widget: list
@@ -114,7 +114,7 @@ collections:
               - { name: warn, label: 附上法定警語（酒類銷售或推廣請保持勾選；酒器、餐廳等非酒類可取消）, widget: boolean, default: true }
               - { name: areaIds, label: "指定縣（選填）：縣編號，逗號分隔。編號看網址 /area/15/", widget: string, required: false, pattern: ['^[0-9,，、 ]*$', '只能填數字與逗號'] }
               - { name: breweryIds, label: "指定酒造（選填）：酒造編號，逗號分隔。編號看網址 /brewery/123/", widget: string, required: false, pattern: ['^[0-9,，、 ]*$', '只能填數字與逗號'] }
-              - { name: brandIds, label: "指定銘柄（選填）：銘柄編號，逗號分隔。編號看網址 /brand/765/；三項都空白＝所有銘柄頁與酒造頁", widget: string, required: false, pattern: ['^[0-9,，、 ]*$', '只能填數字與逗號'] }
+              - { name: brandIds, label: "指定銘柄（選填）：銘柄編號，逗號分隔。查編號：sakego.com.tw/lookup/；三項都空白＝所有銘柄頁與酒造頁", widget: string, required: false, pattern: ['^[0-9,，、 ]*$', '只能填數字與逗號'] }
 
   - name: sakes
     label: 酒款評分
@@ -132,7 +132,7 @@ collections:
             summary: '#{{id}} {{name}}｜{{score}} 分'
             fields:
               - { name: id, label: "酒款編號：自己編的流水號 1、2、3…，不可重複，存檔後不要再改（會變成網址 /sake/1/）", widget: number, value_type: int, min: 1 }
-              - { name: brandId, label: "所屬品牌編號：品牌頁網址 /brand/ 後面的數字，例 十四代＝/brand/144/ 填 144", widget: number, value_type: int }
+              - { name: brandId, label: "所屬品牌編號：到 sakego.com.tw/lookup/ 搜尋酒名即可查到，例 十四代＝144", widget: number, value_type: int }
               - { name: name, label: 酒款名（例：龍泉、本丸、雙虹）, widget: string }
               - { name: grade, label: 特定名稱, widget: select, options: ['純米大吟釀', '大吟釀', '純米吟釀', '吟釀', '特別純米', '純米', '特別本釀造', '本釀造', '普通酒', '其他'], required: false }
               - { name: score, label: 毛哥評分（0–100）, widget: number, value_type: int, min: 0, max: 100, required: false }
@@ -165,7 +165,7 @@ collections:
               - { name: url, label: 網站／粉絲頁／購物網址（https://）, widget: string, required: false, pattern: ['^$|^https://', '請填 https:// 開頭的網址'] }
               - { name: phone, label: 電話（選填）, widget: string, required: false }
               - { name: note, label: 備註（選填，例：營業時間、可試飲、有冷藏櫃）, widget: string, required: false }
-              - { name: brandIds, label: "有賣的銘柄編號：逗號分隔，例 109,144,4261。編號看銘柄頁網址 /brand/109/", widget: string, required: false, pattern: ['^[0-9,，、 ]*$', '只能填數字與逗號'] }
+              - { name: brandIds, label: "有賣的銘柄編號：逗號分隔，例 109,144,4261。查編號：sakego.com.tw/lookup/", widget: string, required: false, pattern: ['^[0-9,，、 ]*$', '只能填數字與逗號'] }
 
   - name: awards
     label: 得獎紀錄
@@ -189,7 +189,7 @@ collections:
               - { name: brewery, label: 酒造（日文原名）, widget: string, required: false }
               - { name: brewery_zh, label: 酒造（繁體）, widget: string, required: false }
               - { name: prefecture, label: 都道府縣（日文，例：山形県）, widget: string, required: false }
-              - { name: brandId, label: "Sakenowa 銘柄編號（選填，銘柄頁網址 /brand/ 後面的數字，例 /brand/4261/ 填 4261；不是自己編的）", widget: number, value_type: int, required: false }
+              - { name: brandId, label: "Sakenowa 銘柄編號（選填，到 sakego.com.tw/lookup/ 搜尋酒名即可查到；不是自己編的）", widget: number, value_type: int, required: false }
               - { name: product, label: 商品名, widget: string, required: false }
               - { name: category, label: 類別, widget: string, required: false }
               - { name: source, label: 來源網址（https://）, widget: string, pattern: ['^https://', '請填 https:// 開頭的網址'] }
@@ -209,7 +209,7 @@ collections:
             widget: list
             summary: '#{{brandId}} {{description}}'
             fields:
-              - { name: brandId, label: "Sakenowa 銘柄編號（銘柄頁網址 /brand/ 後面的數字，例 /brand/4261/ 填 4261；不是自己編的）", widget: number, value_type: int }
+              - { name: brandId, label: "Sakenowa 銘柄編號（到 sakego.com.tw/lookup/ 搜尋酒名即可查到；不是自己編的）", widget: number, value_type: int }
               - { name: image, label: 酒標圖片（請使用有權使用的圖片）, widget: image, required: false }
               - { name: imageCredit, label: 圖片來源／授權, widget: string, required: false }
               - { name: description, label: 人工介紹, widget: text, required: false }
