@@ -110,6 +110,18 @@ jobs:
           sparse-checkout-cone-mode: false
       - name: 記下上傳前線上的頁面指紋（IndexNow 只通知有更新的頁面）
         run: curl -sf --max-time 30 -A 'Mozilla/5.0' -o old-indexnow-pages.json https://www.sakego.com.tw/indexnow-pages.json || echo '{}' > old-indexnow-pages.json
+      - name: 寫入 LINE webhook 金鑰（只寫在上傳主機的檔案裡；不進 repo、不進建置檔）
+        env:
+          LINE_CHANNEL_SECRET: ${{ secrets.LINE_CHANNEL_SECRET }}
+          LINE_CHANNEL_ACCESS_TOKEN: ${{ secrets.LINE_CHANNEL_ACCESS_TOKEN }}
+        run: |
+          if [ -z "$LINE_CHANNEL_SECRET" ] || [ -z "$LINE_CHANNEL_ACCESS_TOKEN" ]; then echo "尚未設定 LINE 金鑰，略過"; exit 0; fi
+          node -e '
+            const s = process.env.LINE_CHANNEL_SECRET.trim(), t = process.env.LINE_CHANNEL_ACCESS_TOKEN.trim();
+            if (!/^[0-9a-f]{32}$/i.test(s)) { console.error("LINE_CHANNEL_SECRET 格式不對（應為 32 碼英數）"); process.exit(1); }
+            if (!/^[A-Za-z0-9+\/=._-]{40,600}$/.test(t)) { console.error("LINE_CHANNEL_ACCESS_TOKEN 格式不對"); process.exit(1); }
+            require("fs").writeFileSync("_site_cpanel/api/_data/line-secrets.php", `<?php\nreturn [\x27secret\x27 => \x27${s}\x27, \x27token\x27 => \x27${t}\x27];\n`, { mode: 0o600 });
+            console.log("已寫入 LINE 金鑰");'
       - name: 透過 FTP 上傳到遠振
         uses: SamKirkland/FTP-Deploy-Action@8e83cea8672e3fbcbb9fdafff34debf6ae4c5f65 # v4.3.5（第三方，會拿到 FTP 密碼，務必鎖定 SHA）
         with:

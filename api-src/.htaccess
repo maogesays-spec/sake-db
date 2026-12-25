@@ -12,6 +12,9 @@ DirectoryIndex index.php
   RewriteRule ^ https://www.sakego.com.tw%{REQUEST_URI} [L,R=301]
   RewriteRule ^openapi\.json$ - [L]
   RewriteRule ^(_data|_cache)(/|$) - [F,L]
+  # LINE 官方帳號 webhook（POST，驗證 LINE 簽章；不需要 API 金鑰）
+  RewriteRule ^line/webhook/?$ line.php [L]
+  RewriteRule ^line\.php$ - [L]
   RewriteRule ^ index.php [L,QSA]
 </IfModule>
 <IfModule mod_headers.c>

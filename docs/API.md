@@ -699,6 +699,10 @@ curl -H "X-API-Key: $SAKEGO_KEY" "https://www.sakego.com.tw/api/shops/nearby?lat
 
 ---
 
+## 毛哥說 LINE 官方帳號
+
+杉玉錄主機已內建 LINE webhook（`https://www.sakego.com.tw/api/line/webhook`），直接在主機內部查資料，不需要另外架伺服器或 API 金鑰。設定方式見 [docs/LINE.md](LINE.md)。以下範例給其他想自行串接的程式參考。
+
 ## LINE webhook 串接範例（Node.js）
 
 金鑰放在伺服器的環境變數，**不要寫在前端或 LINE LIFF 網頁裡**。

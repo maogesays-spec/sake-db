@@ -516,13 +516,14 @@ function pagePrivacy() {
     <h2>四、其他第三方服務</h2>
     <ul><li><b>字型</b>：本站使用 Google Fonts 顯示字型，您的瀏覽器會向 Google 伺服器下載字型檔。</li>
     <li><b>廣告與外部連結</b>：本站廣告與贊助內容為圖片或文字連結，不使用廣告追蹤程式。點擊後會前往廣告主、LINE、Facebook、YouTube、TikTok 等網站，這些網站依各自的隱私權政策處理您的資料。</li>
+    <li><b>毛哥說 LINE 官方帳號自動回覆</b>：您傳給毛哥說 LINE 官方帳號的文字或位置訊息，由 LINE 轉送到本站主機，只用來查詢並回覆清酒資訊與附近店家。本站主機不記錄、不儲存訊息內容、位置或 LINE 使用者識別碼；位置只用來計算與店家的距離。LINE 平台本身依 <a href="https://line.me/zh-hant/terms/policy/" target="_blank" rel="noopener">LINE 隱私權政策</a>處理您的資料。</li>
     <li><b>酒類資料</b>：酒造、銘柄、排名與風味資料來自 <a href="https://sakenowa.com" target="_blank" rel="noopener">Sakenowa 資料計畫</a>，於本站建置時取得，瀏覽時不會將您的資料傳給 Sakenowa。</li></ul>
     <h2>五、酒類資訊與未成年</h2>
     <p>本站為日本酒資訊網站。未滿 18 歲請勿飲酒。禁止酒駕，飲酒過量，有害健康。</p>
     <h2>六、您的權利與聯絡方式</h2>
     <p>依個人資料保護法，您可以就本站處理的個人資料請求查詢、閱覽、更正或刪除。對本政策有任何疑問，請聯絡：${okMail(c.email) ? `<a href="mailto:${esc(c.email)}?subject=${encodeURIComponent('杉玉錄 隱私權詢問')}">${esc(c.email)}</a>` : '本站社群帳號'}。</p>
     <h2>七、政策修訂</h2>
-    <p>本政策如有修訂，將公布於本頁。最後更新：2026 年 12 月 24 日。</p>
+    <p>本政策如有修訂，將公布於本頁。最後更新：2026 年 12 月 25 日。</p>
   </div></section>`;
 }
 function pageTerms() {

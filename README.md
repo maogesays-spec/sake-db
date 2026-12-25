@@ -209,6 +209,7 @@ node scripts/check-warnings.cjs http://localhost:4173/
 
 ## 杉玉錄 API（LINE 官方帳號、Meta Muse）
 
+- 毛哥說 LINE 官方帳號自動回覆（排名、配餐、銘柄、新手、送禮、哪裡買、傳位置找附近店家）：`api/line.php`，設定見 [docs/LINE.md](docs/LINE.md)
 - 完整說明與範例回傳：[docs/API.md](docs/API.md)；OpenAPI 規格：`https://www.sakego.com.tw/api/openapi.json`
 - 程式：`api-src/index.php`（PHP 7.4 以上，唯讀、不連資料庫）；資料由 `scripts/build-api.mjs` 在部署時產生（`build-site.mjs --api`，只有遠振正式網站）
 - 端點：`/api/brands/search`、`/api/brands/{id}`、`/api/ranking`、`/api/pairing`、`/api/breweries/search`、`/api/awards`、`/api/regions/{region}/brands`

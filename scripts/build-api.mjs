@@ -14,8 +14,8 @@ const tw2cn = OpenCC.Converter({ from: 'tw', to: 'cn' });
 // ---- 配餐規則表（f1 華麗、f2 芳醇、f3 厚重、f4 沉穩、f5 辛口、f6 輕快，0～1）----
 // target：理想的風味圖，用來從人氣銘柄中挑出範例；沒寫的軸視為 0.4
 export const FOODS = [
-  { name: '薑母鴨', aliases: ['薑母鴨', '麻油雞', '燒酒雞', '羊肉爐', '藥燉排骨', '當歸鴨', '進補'], body: '濃醇・熟成型（生酛、山廢純米，或熟成酒）', acidity: '中高', temp: '溫飲（40～50°C）', target: { f2: .75, f3: .7, f4: .6, f5: .45, f1: .2, f6: .2 },
-    principle: '麻油與薑的溫熱辛香，配有厚度、帶酸的純米酒溫熱來喝，最能接住油脂與香氣。' },
+  { name: '薑母鴨', aliases: ['薑母鴨', '麻油雞', '燒酒雞', '羊肉爐', '藥燉排骨', '當歸鴨', '進補'], body: '兩派：想解膩選酸度高、冰飲的純米；想暖身選濃醇型（生酛、山廢純米或熟成酒）溫到 40～50°C', acidity: '中高', temp: '解膩派冰飲（5～10°C）；暖身派溫飲（40～50°C）', target: { f2: .75, f3: .7, f4: .6, f5: .45, f1: .2, f6: .2 },
+    principle: '薑母鴨兩派：想解膩選酸度高、冰飲的純米；想暖身選濃醇型溫到 40–50°C。' },
   { name: '麻辣鍋', aliases: ['麻辣鍋', '麻辣', '川菜', '辣', '酸菜魚', '水煮魚', '重慶'], body: '清爽辛口型（本釀造、辛口純米）', acidity: '中', temp: '冰飲（5～10°C）', target: { f5: .8, f6: .7, f1: .2, f2: .3, f3: .25 },
     principle: '辣會放大酒精感，選香氣低調、冰涼爽口的辛口酒解膩，避開香氣濃郁的大吟釀。' },
   { name: '燒肉', aliases: ['燒肉', '烤肉', '牛排', '和牛', '牛肉', '豬排', 'bbq', '燒烤'], body: '芳醇旨口型（純米、生酛）', acidity: '高', temp: '常溫或微溫（15～40°C）', target: { f2: .8, f3: .7, f5: .5, f1: .25, f6: .3 },
@@ -127,7 +127,7 @@ export default async function buildApi({ ROOT, OUT, D, IDX, SITE, VERSION, REGIO
       foods: ch ? foodsFor(ch) : [],
       awards: (IDX.awardsByBrand.get(b.id) || []).map(a => ({ year: a.year || null, competition: a.competition, award: a.award, product: a.product || '', category: a.category || '' })),
       sakes: (IDX.sakesByBrand?.get(b.id) || []).map(s => ({ id: s.id, name: s.name, grade: s.grade, score: s.score, polish: s.polish, price: s.price, date: s.date })),
-      shops: (shopsBy.get(b.id) || []).map(s => { const t = tierOf(s); return { name: s.name, type: s.type, city: s.city, url: s.url, tier: t, sponsored: t !== '免費' }; }),
+      shops: (shopsBy.get(b.id) || []).map(s => { const t = tierOf(s); return { name: s.name, type: s.type, city: s.city, address: s.address || '', phone: s.phone || '', url: s.url, tier: t, sponsored: t !== '免費' }; }),
     };
   }
   // 附近店家（有座標的店家；LINE 位置訊息、Muse 用）
@@ -164,14 +164,15 @@ export default async function buildApi({ ROOT, OUT, D, IDX, SITE, VERSION, REGIO
   } catch { }
 
   const data = { v: VERSION + '-' + createHash('sha256').update(JSON.stringify([brands, months, pairing])).digest('hex').slice(0, 8),
-    site, fold: map, areas, breweries, brands, search, months, latest, pairing, generic: GENERIC, brewSearch, brewBrands, awards, regions, shopsGeo, boostKm };
+    site, fold: map, areas, breweries, brands, search, months, latest, pairing, generic: GENERIC, brewSearch, brewBrands, awards, regions, shopsGeo, boostKm,
+    guides: Object.fromEntries((D.guides || []).map(g => [g.slug, g.title])) };
   const dir = join(OUT, 'api');
   await mkdir(join(dir, '_data'), { recursive: true });
   await mkdir(join(dir, '_cache'), { recursive: true });
   await writeFile(join(dir, '_data', 'data.php'), `<?php\n// 建置時產生，請勿手動修改\nreturn ${php(data)};\n`);
   await writeFile(join(dir, '_data', 'keys.php'), `<?php\n// API 金鑰的 SHA-256 雜湊（來源：data/api-keys.json）\nreturn ${php(keys)};\n`);
   await writeFile(join(dir, '_cache', '.keep'), '');
-  for (const f of ['index.php', '.htaccess', 'openapi.json']) await cp(join(ROOT, 'api-src', f), join(dir, f));
+  for (const f of ['index.php', 'lib.php', 'line.php', '.htaccess', 'openapi.json']) await cp(join(ROOT, 'api-src', f), join(dir, f));
   await writeFile(join(dir, '_data', '.htaccess'), 'Require all denied\n<IfModule !mod_authz_core.c>\n  Deny from all\n</IfModule>\n');
   await writeFile(join(dir, '_cache', '.htaccess'), 'Require all denied\n<IfModule !mod_authz_core.c>\n  Deny from all\n</IfModule>\n');
   return { brands: D.brands.length, months: Object.keys(months).length, keys: Object.keys(keys).length };
