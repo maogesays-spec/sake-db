@@ -81,6 +81,7 @@ export default async function buildGuides({ ROOT, OUT, BASE, NOW = new Date(), l
     }
     webp.set(rel, out); return out;
   };
+  const exists = async rel => { try { return (await stat(join(ROOT, rel))).isFile(); } catch { return false; } };
   const imgSize = async rel => { try { const m = await sharp(join(ROOT, rel)).metadata(); return m.width && m.height ? [m.width, m.height] : null; } catch { return null; } };
 
   marked.setOptions({ gfm: true, breaks: false });
@@ -133,6 +134,7 @@ export default async function buildGuides({ ROOT, OUT, BASE, NOW = new Date(), l
       if (!str(img.getAttribute('alt'))) { checks.push(`有圖片沒有替代文字（alt）：${s.split('/').pop()}`); img.setAttribute('alt', title); }
       img.setAttribute('loading', 'lazy'); img.setAttribute('decoding', 'async');
       const rel = localImg(s);
+      if (rel && !(await exists(rel))) { const par = img.parentElement; img.remove(); if (par && par.tagName === 'P' && !par.textContent.trim() && !par.children.length) par.remove(); checks.push(`圖片還沒上傳，先不顯示：${rel.split('/').pop()}（後台上傳同檔名圖片後會自動出現）`); continue; }
       if (rel) {
         img.setAttribute('src', BASE + rel);
         const sz = await imgSize(rel); if (sz) { img.setAttribute('width', sz[0]); img.setAttribute('height', sz[1]); }
@@ -170,7 +172,8 @@ export default async function buildGuides({ ROOT, OUT, BASE, NOW = new Date(), l
     const cs = str(d.cover);
     if (cs) {
       const crel = localImg(cs);
-      if (crel && !crel.includes('..')) {
+      if (crel && !crel.includes('..') && !(await exists(crel))) checks.push(`封面圖還沒上傳：${crel.split('/').pop()}（上傳同檔名圖片後會自動出現）`);
+      else if (crel && !crel.includes('..')) {
         cover = crel; coverWebp = await toWebp(crel); coverSize = await imgSize(crel);
         try { await mkdir(join(OUT, 'data', 'og'), { recursive: true }); await sharp(join(ROOT, crel)).rotate().resize(1200, 630, { fit: 'cover', position: 'attention' }).jpeg({ quality: 82, mozjpeg: true }).toFile(join(OUT, 'data', 'og', id + '.jpg')); og = `data/og/${id}.jpg`; }
         catch (e) { checks.push(`封面圖處理失敗：${e.message}`); }
