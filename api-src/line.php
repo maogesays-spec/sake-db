@@ -10,6 +10,7 @@
 declare(strict_types=1);
 require __DIR__ . '/lib.php';
 
+const NEAR_KM = 30; // 傳位置時，只列這個距離內的店家
 const WARN = '禁止酒駕　飲酒過量，有害健康　未滿十八歲禁止飲酒';
 
 // ---- 1. 驗證 LINE 簽章 ----
@@ -156,8 +157,15 @@ function reply(string $text, bool $inGroup): ?string {
 function nearReply(float $lat, float $lng): string {
   global $SITE;
   $r = api('shops/nearby', ['lat' => sprintf('%.6f', $lat), 'lng' => sprintf('%.6f', $lng), 'limit' => '3']);
-  $rows = $r['results'] ?? [];
-  if (!$rows) return "📍 你附近還沒有杉玉錄收錄的日本酒店家。\n\n全部台灣店家👉 {$SITE}shops/";
+  // 只列 NEAR_KM 公里內的店家：太遠的不算「附近」（贊助店家也一樣）
+  $rows = array_values(array_filter($r['results'] ?? [], fn($s) => (float)$s['distance_km'] <= NEAR_KM));
+  if (!$rows) {
+    $cities = [];
+    foreach ($GLOBALS['D']['shopsGeo'] as $s) if (!empty($s['city'])) $cities[$s['city']] = ($cities[$s['city']] ?? 0) + 1;
+    arsort($cities);
+    $cov = $cities ? '目前收錄的店家集中在' . implode('、', array_slice(array_keys($cities), 0, 3)) . '，其他縣市陸續增加中。' : '';
+    return "📍 你附近 " . NEAR_KM . " 公里內還沒有杉玉錄收錄的日本酒店家。{$cov}\n\n可以先到清酒專賣店或百貨公司酒區看看，出發前先打電話確認庫存。\n\n全部台灣店家👉 {$SITE}shops/\n知道好店？歡迎推薦店家登錄👉 {$SITE}join/";
+  }
   $lines = [];
   foreach ($rows as $i => $s) {
     $d = (float)$s['distance_km'];
