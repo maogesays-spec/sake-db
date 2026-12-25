@@ -253,3 +253,53 @@ collections:
               - { name: imageCredit, label: 圖片來源／授權, widget: string, required: false }
               - { name: description, label: 人工介紹, widget: text, required: false }
               - { name: source, label: 介紹來源網址（https://）, widget: string, required: false, pattern: ['^$|^https://', '請填 https:// 開頭的網址'] }
+              - { name: twPrice, label: "台灣參考價格帶（選填，例 NT$1,500–2,500；僅供參考，不放購買連結）", widget: string, required: false }
+              - { name: twAvail, label: 台灣入手難度（選填）, widget: select, options: ['常見', '專賣店', '需預訂', '台灣少見'], required: false }
+
+  # ---------- 專欄／指南：每篇文章一個檔案（data/guides/編號.md），網站在 /guide/文章網址/ ----------
+  - name: guides
+    label: 專欄／指南
+    label_singular: 文章
+    description: "存檔後約 3 分鐘網站更新。按右上角「在網站上查看」開啟預覽頁（含發布前檢查）；狀態改為「發布」才會正式上線。注意：GitHub repo 是公開的，草稿內容在 repo 上看得到。"
+    folder: data/guides
+    create: true
+    delete: true
+    extension: md
+    format: frontmatter
+    slug: '{{uuid_short}}'
+    identifier_field: title
+    summary: '{{title}}（{{status}}）'
+    preview_path: 'guide/preview/{{slug}}/'
+    sortable_fields: [date, title]
+    view_filters:
+      - { label: 草稿, field: status, pattern: draft }
+      - { label: 已發布, field: status, pattern: published }
+    fields:
+      - { name: title, label: 標題（H1）, widget: string }
+      - { name: url, label: "網址（英文小寫、數字與連字號，例 best-sake-2026；發布後修改，舊網址會自動 301 轉到新網址）", widget: string, pattern: ['^[a-z0-9]+(-[a-z0-9]+)*$', '只能用英文小寫、數字與連字號，例 best-sake-2026'] }
+      - { name: category, label: 分類, widget: select, options: [{ label: 指南, value: guide }, { label: 毛哥觀點, value: opinion }, { label: 集數延伸, value: episode }], default: guide }
+      - { name: status, label: 狀態, widget: select, options: [{ label: 草稿（只有預覽頁看得到）, value: draft }, { label: 發布, value: published }], default: draft }
+      - { name: publish_at, label: "排程發布時間（選填，台灣時間）：狀態為「發布」且時間到了才上線；網站每天 00:07 與每次存檔時檢查", widget: datetime, required: false }
+      - { name: date, label: 發布日期（自動帶入建立時間，可修改）, widget: datetime, default: '{{now}}', required: false }
+      - { name: updated, label: 最後更新日（選填；留空自動用這篇文章最後一次存檔的日期）, widget: datetime, required: false }
+      - { name: summary, label: "摘要 80–120 字：文章開頭的「重點摘要」框、列表、搜尋結果描述共用；AI 搜尋最常引用這段，請直接寫結論", widget: text }
+      - { name: cover, label: 封面圖（建議 1200×630；自動產生 WebP 與分享圖尺寸）, widget: image, required: false }
+      - { name: cover_alt, label: 封面圖說明（替代文字，例「十四代龍泉酒瓶特寫」）, widget: string, required: false }
+      - name: body
+        label: "內文（Markdown）。## 大標會自動做成目錄；表格用 Markdown 表格；[[十四代]] 或 [[144]] 自動連到銘柄頁；單獨一行 [[榜單]] 自動產生榜單表（依下方「關聯銘柄」順序）；圖片務必填說明文字"
+        widget: markdown
+      - name: faq
+        label: 常見問題（建議 3–6 題；會輸出 FAQPage 結構化資料）
+        label_singular: 一題
+        widget: list
+        required: false
+        summary: '{{fields.q}}'
+        fields:
+          - { name: q, label: 問題, widget: string }
+          - { name: a, label: 答案（可用 Markdown）, widget: text }
+      - { name: brands, label: "關聯銘柄編號（逗號分隔，依榜單順序；查編號 sakego.com.tw/lookup/）：文末顯示銘柄卡片，銘柄頁也會出現這篇文章", widget: string, required: false, pattern: ['^[0-9,，、 ]*$', '只能填數字與逗號'] }
+      - { name: ranking, label: 榜單型文章（依關聯銘柄輸出 ItemList 排名結構化資料）, widget: boolean, default: false, required: false }
+      - { name: related, label: 延伸閱讀（選填；沒選會自動補同分類的文章）, widget: relation, collection: guides, value_field: '{{slug}}', search_fields: [title], display_fields: [title], multiple: true, required: false }
+      - { name: seo_title, label: SEO 標題（選填；留空自動用「標題｜杉玉錄」）, widget: string, required: false }
+      - { name: seo_description, label: SEO 描述（選填；留空用摘要）, widget: text, required: false }
+      - { name: author, label: 作者, widget: string, default: 毛哥, required: false }

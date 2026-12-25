@@ -234,3 +234,10 @@ node scripts/check-warnings.cjs http://localhost:4173/
 - 店家與每一則廣告（輪播、側欄、橫幅、贊助卡片）都有「上架」開關與「開始日期」「結束日期」（台灣日期，含當天）。
 - 關閉、還沒開始或已經結束的項目，網站與 API 都不顯示。
 - 部署排程每天台灣時間 00:07 自動更新一次，讓到期的項目準時從預先產生的頁面與 API 中移除；訪客瀏覽器也會依當天日期即時判斷。
+
+## 專欄／指南（/guide/）
+
+- 後台「專欄／指南」：每篇文章一個檔案 `data/guides/編號.md`（Markdown＋欄位），撰稿與發布說明見 `docs/GUIDE.md`。
+- `scripts/build-guides.mjs`：Markdown → 過濾後的 HTML（DOMPurify 白名單）、目錄錨點、`[[銘柄]]`／`[[榜單]]` 短碼、WebP、1200×630 分享圖、預覽頁與發布前檢查、舊網址 301 轉址（部署時取回正式網站的 `data/guides.json`、`data/guide-redirects.json` 比對）。
+- 頁面：列表、分類、文章（Article／FAQPage／BreadcrumbList／ItemList 結構化資料）、預覽（noindex，robots 禁止）。sitemap 以最後更新日為 lastmod；llms.txt 列出全部文章。
+- 銘柄新增「台灣參考價格帶」「台灣入手難度」（不放購買連結）；銘柄頁顯示相關專欄；首頁顯示最新 3 篇；排名頁連到 `best-sake-2026`（發布後）。

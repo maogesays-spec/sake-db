@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 import { createHash } from 'node:crypto';
 import { JSDOM, VirtualConsole } from 'jsdom';
+import buildGuides from './build-guides.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 ? process.argv[i + 1] : d; };
@@ -29,6 +30,10 @@ const t0 = Date.now();
 await rm(OUT, { recursive: true, force: true });
 await mkdir(OUT, { recursive: true });
 for (const f of ['app.js', 'styles.css', 'assets', 'data', 'admin']) await cp(join(ROOT, f), join(OUT, f), { recursive: true });
+
+// 1b. 專欄／指南：後台的 Markdown → 已過濾的 HTML、WebP、分享圖、舊網址轉址（見 build-guides.mjs）
+const G = await buildGuides({ ROOT, OUT, BASE, live: !NOINDEX });
+for (const w of G.warn) console.warn('⚠ 專欄：' + w);
 
 // 2. 範本
 // 版本號依檔案內容計算：內容沒變，網址就不變，頁面 HTML 也不變（遠振只需上傳真正有改的檔案）
@@ -54,6 +59,8 @@ window.fetch = async url => {
 // 執行的是本 repo 自己的 app.js（不是外部輸入），放進 jsdom 的 VM context
 const api = await new Promise(resolve => { window.__SSR__ = resolve; new vm.Script(APP, { filename: 'app.js' }).runInContext(dom.getInternalVMContext()); });
 if (!(await api.load())) throw new Error('讀不到 data/ 的 Sakenowa 資料，請先執行 node scripts/fetch-data.mjs');
+// 專欄預覽（草稿、排程中也有）：建置時全部預先產生
+for (const g of G.items) { const c = api.cleanGuide(JSON.parse(await readFile(join(OUT, 'data', 'guide-preview', g.id + '.json'), 'utf8'))); if (c) api.D.previews.set(c.id, c); }
 api.index();
 const SITE = api.site(), { D, IDX, U } = api;
 if (!SITE.siteUrl) console.warn('⚠ data/site.json 沒有設定 siteUrl（正式網址）：不產生 canonical、og:url、sitemap');
@@ -64,10 +71,14 @@ for (const a of D.areas) if ((IDX.brewByArea.get(a.id) || []).length) pages.push
 for (const b of D.breweries) if ((IDX.brandByBrew.get(b.id) || []).length) pages.push(['brewery', b.id]);
 for (const b of D.brands) if (api.brandIndexable(b.id)) pages.push(['brand', b.id]);
 for (const id of IDX.sake.keys()) pages.push(['sake', id]);
+pages.push(['guide', '']);
+for (const c of Object.keys(api.GCATS)) pages.push(['guide', 'category/' + c]);
+for (const g of D.guides) pages.push(['guide', g.slug]);
+for (const id of D.previews.keys()) pages.push(['guide', 'preview/' + id]);
 
 const sns = api.socialHtml();
 function render(k, v, pathOverride) {
-  const path = pathOverride || U(k || null, Number.isFinite(v) ? v : null);
+  const path = pathOverride || api.pathOf(k || null, v);
   window.history.replaceState(null, '', path);
   api.route();
   // 正式網址：要收錄的頁面指向自己；GitHub Pages 副本指向遠振的正式網址（跨網域 canonical）；不收錄的頁面不宣告
@@ -81,11 +92,13 @@ function render(k, v, pathOverride) {
     NOINDEX ? '<meta name="site-noindex" content="1">' : '',
     abs ? `<link rel="canonical" href="${esc(abs)}">` : '',
     `<meta property="og:site_name" content="杉玉錄">`, `<meta property="og:locale" content="zh_TW">`,
-    `<meta property="og:type" content="${k === 'brand' ? 'article' : 'website'}">`,
+    `<meta property="og:type" content="${m.ogType}">`,
+    ...m.extra.filter(([, c]) => c).map(([p, c]) => `<meta property="${esc(p)}" content="${esc(c)}">`),
     `<meta property="og:title" content="${esc(m.title)}">`, `<meta property="og:description" content="${esc(m.desc)}">`,
     abs ? `<meta property="og:url" content="${esc(abs)}">` : '',
     img ? `<meta property="og:image" content="${esc(img)}">` : '',
-    `<meta name="twitter:card" content="summary_large_image">`,
+    `<meta name="twitter:card" content="summary_large_image">`, `<meta name="twitter:title" content="${esc(m.title)}">`, `<meta name="twitter:description" content="${esc(m.desc)}">`,
+    img ? `<meta name="twitter:image" content="${esc(img)}">` : '',
     // Google Analytics：只放在正式網站（遠振），GitHub 備份網站不追蹤
     SITE.gaId && !NOINDEX ? `<script src="${BASE}assets/ga.js?v=${HASH.ga}" data-ga="${esc(SITE.gaId)}"${SITE.siteUrl ? ` data-host="${esc(new URL(SITE.siteUrl).hostname.replace(/^www\./, ''))}"` : ''}></script>` : '',
     ...m.ld.map(o => ld(JSON.parse(JSON.stringify(o)))),
@@ -97,13 +110,14 @@ function render(k, v, pathOverride) {
     .replace('{{BODYCLASS}}', k === '' ? 'luxe' : '');
 }
 
-const indexed = [], hashes = {};
+const indexed = [], hashes = {}, lastmod = {};
 for (const [k, v] of pages) {
-  const html = render(k, v), rel = U(k || null, Number.isFinite(v) ? v : null).slice(BASE.length);
+  const html = render(k, v), rel = api.pathOf(k || null, v).slice(BASE.length);
   await mkdir(join(OUT, rel), { recursive: true });
   await writeFile(join(OUT, rel, 'index.html'), html);
   if (api.pageMeta(k, v).robots.startsWith('index')) {
     indexed.push(rel);
+    if (api.pageMeta(k, v).lastmod) lastmod[rel] = api.pageMeta(k, v).lastmod;
     // 內容指紋（去掉每次部署都會變的版本號），用來判斷哪些頁面真的有更新、要通知 IndexNow
     hashes[rel] = createHash('sha256').update(html).digest('hex').slice(0, 16);
   }
@@ -116,11 +130,11 @@ await writeFile(join(OUT, '404.html'), render('404', NaN, U('404')));
 // 5. sitemap.xml、robots.txt、llms.txt（只有正式網站產生）
 if (SITE.siteUrl && !NOINDEX) {
   const today = new Date().toISOString().slice(0, 10);
-  await writeFile(join(OUT, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${indexed.map(r => `<url><loc>${esc(SITE.siteUrl + r)}</loc><lastmod>${today}</lastmod></url>`).join('\n')}\n</urlset>\n`);
+  await writeFile(join(OUT, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${indexed.map(r => `<url><loc>${esc(SITE.siteUrl + r)}</loc><lastmod>${lastmod[r] || today}</lastmod></url>`).join('\n')}\n</urlset>\n`);
   await writeFile(join(OUT, 'robots.txt'), [
-    '# 杉玉錄', 'User-agent: *', 'Allow: /', `Disallow: ${BASE}admin/`, `Disallow: ${BASE}search/`, `Disallow: ${BASE}api/`, '',
+    '# 杉玉錄', 'User-agent: *', 'Allow: /', `Disallow: ${BASE}admin/`, `Disallow: ${BASE}search/`, `Disallow: ${BASE}api/`, `Disallow: ${BASE}guide/preview/`, '',
     '# AI 搜尋與助理（GEO）：允許讀取公開內容',
-    ...['OAI-SearchBot', 'ChatGPT-User', 'PerplexityBot', 'Perplexity-User', 'ClaudeBot', 'Claude-SearchBot', 'Claude-User', 'Google-Extended', 'Applebot-Extended', 'Bingbot', 'Meta-ExternalFetcher', 'Meta-WebIndexer'].flatMap(b => [`User-agent: ${b}`, 'Allow: /', `Disallow: ${BASE}admin/`, '']),
+    ...['OAI-SearchBot', 'ChatGPT-User', 'PerplexityBot', 'Perplexity-User', 'ClaudeBot', 'Claude-SearchBot', 'Claude-User', 'Google-Extended', 'Applebot-Extended', 'Bingbot', 'Meta-ExternalFetcher', 'Meta-WebIndexer', 'GPTBot', 'CCBot', 'Googlebot'].flatMap(b => [`User-agent: ${b}`, 'Allow: /', `Disallow: ${BASE}admin/`, `Disallow: ${BASE}search/`, `Disallow: ${BASE}api/`, `Disallow: ${BASE}guide/preview/`, '']),
     `Sitemap: ${SITE.siteUrl}sitemap.xml`, '',
   ].join('\n'));
   // IndexNow：金鑰檔＋各頁內容指紋（部署後由 scripts/indexnow.mjs 比對上一版，只通知有更新的頁面）
@@ -130,8 +144,9 @@ if (SITE.siteUrl && !NOINDEX) {
   await writeFile(join(OUT, 'llms.txt'), [
     '# 杉玉錄｜日本酒銘柄總覽', '',
     `> 毛哥說的日本酒資料庫。依日本 47 都道府縣整理 ${D.breweries.length} 間酒造、${D.brands.length} 個銘柄，附人氣排名（Sakenowa 使用者打卡數據）、六軸風味圖與 IWC、Kura Master、全國新酒鑑評會得獎紀錄。內容為繁體中文。`, '',
-    '## 主要頁面', `- [產地地圖](${SITE.siteUrl}areas/)：各都道府縣的酒造與銘柄數`, `- [人氣排名](${SITE.siteUrl}ranking/)：全國前 100 名與各縣排名`, `- [得獎紀錄](${SITE.siteUrl}awards/)：附原始來源連結`, '',
-    '## 網址結構', `- 縣：${SITE.siteUrl}area/{編號}/`, `- 酒造：${SITE.siteUrl}brewery/{編號}/`, `- 銘柄：${SITE.siteUrl}brand/{編號}/`, '',
+    '## 主要頁面', `- [產地地圖](${SITE.siteUrl}areas/)：各都道府縣的酒造與銘柄數`, `- [人氣排名](${SITE.siteUrl}ranking/)：全國前 100 名與各縣排名`, `- [得獎紀錄](${SITE.siteUrl}awards/)：附原始來源連結`, `- [毛哥說專欄](${SITE.siteUrl}guide/)：選酒、送禮、配餐與台灣購買指南`, '',
+    ...(D.guides.length ? ['## 專欄文章（最新在前）', ...D.guides.map(g => `- [${g.title}](${SITE.siteUrl}guide/${g.slug}/)：${g.summary}（最後更新 ${g.updated}）`), ''] : []),
+    '## 網址結構', `- 專欄文章：${SITE.siteUrl}guide/{文章網址}/`, `- 縣：${SITE.siteUrl}area/{編號}/`, `- 酒造：${SITE.siteUrl}brewery/{編號}/`, `- 銘柄：${SITE.siteUrl}brand/{編號}/`, '',
     '## 本月人氣前十', ...top.map(b => `- [${b.zh || b.name}](${SITE.siteUrl}brand/${b.id}/)`), '',
     '## 資料來源', '- 酒造、銘柄、排名、風味：Sakenowa 資料計畫（https://sakenowa.com）', '- 得獎紀錄：各賽事官方公告與酒造公告，見各筆紀錄的來源連結', '',
   ].join('\n'));

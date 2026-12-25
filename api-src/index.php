@@ -215,6 +215,9 @@ if (count($seg) === 2 && $seg[0] === 'brands') {
   ok(['results' => [$r + [
     'area_rank' => $b['area_rank'],
     'description' => $b['desc'],
+    'tw_price_band' => $b['twPrice'] !== '' ? $b['twPrice'] : null,
+    'tw_availability' => $b['twAvail'] !== '' ? $b['twAvail'] : null,
+    'related_guides' => $b['guides'],
     'flavor_tags' => $b['tags'],
     'flavor_chart' => $chart,
     'awards' => $b['awards'],

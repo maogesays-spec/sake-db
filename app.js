@@ -6,6 +6,8 @@ const app = document.getElementById('app');
 // 網站根路徑：遠振是 /，GitHub Pages 是 /sake-db/（建置時寫進 <meta name="base-path">）
 const BASE = (() => { const v = document.querySelector('meta[name="base-path"]')?.content || '/'; return /^\/[\w\-/]*$/.test(v) ? v.replace(/\/?$/, '/') : '/'; })();
 const U = (k, id) => BASE + (k ? `${k}/` + (id != null ? `${id}/` : '') : '');
+// 每頁的網址（專欄的參數是文字：文章網址、category/分類、preview/編號）
+const pathOf = (k, v) => k === 'guide' ? U('guide') + (v ? v + '/' : '') : U(k || null, Number.isFinite(v) ? v : null);
 const asset = p => /^data\//.test(p || '') ? BASE + p : p;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = n => Number(n).toLocaleString('zh-Hant');
@@ -39,7 +41,7 @@ const ja = o => o?.zh && o.zh !== o.name ? `<p class="lede" lang="ja" style="fon
 const FLAVORS = ['華麗', '芳醇', '厚重', '沉穩', '辛口', '輕快'];
 
 // ---------- 資料 ----------
-const D = { areas: [], breweries: [], brands: [], rankings: null, charts: new Map(), tags: new Map(), brandTags: new Map(), awards: [], extra: new Map(), shops: [], sakes: [] };
+const D = { areas: [], breweries: [], brands: [], rankings: null, charts: new Map(), tags: new Map(), brandTags: new Map(), awards: [], extra: new Map(), shops: [], sakes: [], guides: [], guideRedirects: {}, previews: new Map() };
 const IDX = {};
 
 // 外部資料一律視為不可信：數字欄位強制轉成數字、文字欄位轉成字串，避免被塞入 HTML
@@ -108,8 +110,14 @@ async function load() {
   // 選填：人工整理的銘柄圖片與介紹 [{ brandId, image, imageCredit, description, source }]
   try {
     const j = await getJSON(BASE + 'data/brands-extra.json');
-    for (const x of arr(j.items ?? j)) if (x && Number.isInteger(num(x.brandId))) D.extra.set(num(x.brandId), { image: imgPath(x.image), imageCredit: str(x.imageCredit), description: str(x.description), source: str(x.source) });
+    for (const x of arr(j.items ?? j)) if (x && Number.isInteger(num(x.brandId))) D.extra.set(num(x.brandId), { image: imgPath(x.image), imageCredit: str(x.imageCredit), description: str(x.description), source: str(x.source),
+      twPrice: str(x.twPrice).trim().slice(0, 40), twAvail: TW_AVAIL.includes(str(x.twAvail)) ? str(x.twAvail) : '' });
   } catch (e) { }
+  // 專欄／指南（scripts/build-guides.mjs 產生；HTML 已在建置時過濾）
+  try { const j = await getJSON(BASE + 'data/guides.json'); D.guides = arr(j.guides).map(cleanGuide).filter(Boolean);
+    D.guideRedirects = Object.fromEntries(Object.entries(j.redirects && typeof j.redirects === 'object' ? j.redirects : {}).filter(([o, n]) => GSLUG.test(o) && GSLUG.test(str(n)))); } catch (e) { }
+  { const m = location.pathname.slice(BASE.length).match(/^guide\/preview\/([\w-]{1,64})\/?$/);
+    if (m && !window.__SSR__) try { const g = cleanGuide(await getJSON(BASE + 'data/guide-preview/' + m[1] + '.json')); if (g) D.previews.set(g.id, g); } catch (e) { } }
   // 選填：毛哥說評過的酒款（後台「酒款評分」）
   try {
     const j = await getJSON(BASE + 'data/sakes.json'), seen = new Set();
@@ -168,6 +176,10 @@ function index() {
   IDX.sakesByBrand = new Map();
   for (const s of IDX.sake.values()) { if (!IDX.sakesByBrand.has(s.brandId)) IDX.sakesByBrand.set(s.brandId, []); IDX.sakesByBrand.get(s.brandId).push(s); }
   for (const l of IDX.sakesByBrand.values()) l.sort((x, y) => (y.score ?? -1) - (x.score ?? -1));
+  // 專欄：網址 → 文章、銘柄 → 相關專欄（新的在前）
+  IDX.guide = new Map(D.guides.map(g => [g.slug, g])); IDX.guideById = new Map(D.guides.map(g => [g.id, g]));
+  IDX.guidesByBrand = new Map();
+  for (const g of D.guides) for (const id of g.brands) push(IDX.guidesByBrand, id, g);
   // 店家：銘柄 → 有賣的店家
   IDX.shopsByBrand = new Map();
   for (const s of D.shops || []) for (const id of s.brandIds) { if (!IDX.shopsByBrand.has(id)) IDX.shopsByBrand.set(id, []); IDX.shopsByBrand.get(id).push(s); }
@@ -339,7 +351,7 @@ function org() {
     logo: absUrl(U()) + 'assets/logo.png', sameAs: [...SITE.social.map(x => x.url), SITE.line.addFriendUrl].filter(Boolean) };
 }
 function pageMeta(k, v) {
-  const home = [SITE_NAME, U()], m = { title: '', desc: '', robots: 'index,follow', path: U(k || null, Number.isFinite(v) ? v : null), image: '', ld: [] };
+  const home = [SITE_NAME, U()], m = { title: '', desc: '', robots: 'index,follow', path: pathOf(k, v), image: '', ld: [], ogType: k === 'brand' ? 'article' : 'website', extra: [], lastmod: '' };
   const ym = ymText() === '—' ? '' : ymText();
   if (!k) {
     m.title = `${SITE_NAME}｜日本酒銘柄總覽：全日本酒造、銘柄、人氣排名與得獎紀錄`;
@@ -423,6 +435,7 @@ function pageMeta(k, v) {
     m.title = `廣告合作｜在日本酒資料庫刊登廣告｜${SITE_NAME}`;
     m.desc = `杉玉錄廣告版位：首頁輪播、側欄、橫幅與銘柄頁贊助卡片，可依縣、酒造、銘柄指定投放。收錄 ${fmt(D.brands.length)} 個銘柄。`;
     m.ld.push(crumbs([home, ['廣告合作', m.path]]));
+  } else if (k === 'guide' && guideMeta(m, v, home)) {
   } else { m.title = k === 'search' ? `搜尋｜${SITE_NAME}` : `找不到這一頁｜${SITE_NAME}`; m.robots = 'noindex,follow'; }
   return m;
 }
@@ -681,6 +694,8 @@ function pageHome() {
   <div class="strip"><div class="strip-in"><span><b>${fmt(D.breweries.length)}</b> 間酒造</span><span><b>${fmt(D.brands.length)}</b> 個銘柄</span><span><b>${fmt(D.awards.length)}</b> 筆得獎紀錄</span><span>排名更新：${ymText()}</span></div></div>
   ${withRail(`<section class="band"><div class="wrap"><div class="panel-h"><h2>本月人氣前十</h2><a href="${U('ranking')}">完整排名</a></div>
       <p class="muted" style="margin:0 0 16px;font-size:13px">${ymText()} · Sakenowa 打卡數據</p><div class="cards top10">${top.map(brandCard).join('')}</div></div></section>
+    ${D.guides.length ? `<section class="band"><div class="wrap"><div class="panel-h"><h2>毛哥說專欄</h2><a href="${U('guide')}">全部專欄</a></div>
+      <div class="g-cards">${D.guides.slice(0, 3).map(guideCard).join('')}</div></div></section>` : ''}
     <section class="band"><div class="wrap"><div class="panel-h"><h2>得獎焦點</h2><a href="${U('awards')}">全部得獎紀錄</a></div>
       <p class="muted" style="margin:0 0 4px;font-size:13px">IWC 冠軍清酒與 Kura Master 主席獎</p><ol class="rank">${aws.map(awItem).join('')}</ol></div></section>
     <section class="band"><div class="wrap"><div class="panel-h"><h2>依地方瀏覽</h2><a href="${U('areas')}">打開產地地圖</a></div>
@@ -1017,6 +1032,7 @@ function pageBrand(id) {
       <h3 style="margin-top:24px">得獎紀錄</h3>${aws.length ? `<ul class="rank">${aws.map(a => `<li><span class="n" style="font-size:15px">${esc(a.year)}</span><span><span class="nm">${esc(a.competition)}</span><span class="sub">${esc(a.award)}${a.product ? '・' + esc(a.product) : ''}${a.category ? '・' + esc(a.category) : ''}${a.note ? '<br>※ ' + esc(a.note) : ''}</span></span><span class="sc">${/^https?:\/\//.test(a.source || '') ? `<a href="${esc(a.source)}" rel="noopener">來源</a>` : ''}</span></li>`).join('')}</ul>` : '<p class="muted">尚無紀錄。</p>'}</div></div>
     </div></div>
   </div></section>
+  ${twInfo(id)}${(IDX.guidesByBrand.get(id) || []).length ? `<section class="band"><div class="wrap"><h2 style="margin-bottom:16px">相關專欄</h2><div class="g-cards">${IDX.guidesByBrand.get(id).slice(0, 3).map(guideCard).join('')}</div></div></section>` : ''}
   ${(IDX.sakesByBrand.get(id) || []).length ? `<section class="band"><div class="wrap"><h2 style="margin-bottom:16px">毛哥說評過的 ${esc(Z(b))} 酒款</h2><div class="sks">${IDX.sakesByBrand.get(id).map(sakeCard).join('')}</div></div></section>` : ''}
   ${sib.length ? `<section class="band" style="background:var(--paper)"><div class="wrap"><h2 style="margin-bottom:16px">同酒造的其他銘柄</h2><div class="cards">${sib.map(brandCard).join('').replaceAll('class="card"', 'class="card" style="background:var(--bg)"')}</div></div></section>` : ''}`;
 }
@@ -1026,6 +1042,7 @@ function pageRanking() {
   const ym = ymText() === '—' ? '' : ymText();
   return `<section class="band"><div class="wrap">
     <div class="ph"><div><h1>人氣排名</h1><p class="lede">依 Sakenowa 使用者打卡與評價統計${ym ? `（${ym}）` : ''}，每月更新。全國排名為前 100 名、各縣排名為縣內前 50 名，兩者分開計算。${IDX.prevYm ? `▲▼ 為與上月（${IDX.prevYm.slice(0, 4)} 年 ${+IDX.prevYm.slice(4)} 月）相比的名次變化。` : ''}</p></div></div>
+    ${IDX.guide.has('best-sake-2026') ? `<p class="g-promo"><a href="${U('guide', 'best-sake-2026')}">📖 ${esc(IDX.guide.get('best-sake-2026').title)} →</a></p>` : ''}
     <div class="tabs" id="rtabs"><button aria-pressed="true" data-k="all">全國 100</button>${IDX.prevOverall ? '<button aria-pressed="false" data-k="move">本月升降</button>' : ''}<button aria-pressed="false" data-k="pref">縣別實力</button><button aria-pressed="false" data-k="rep">人氣代表酒款</button>${SITE.showMaogeScore ? '<button aria-pressed="false" data-k="sake">酒款評分</button>' : ''}<button aria-pressed="false" data-k="awardp">得獎酒款</button>${REGIONS.map(([rn]) => `<button aria-pressed="false" data-k="r:${rn}">${rn}</button>`).join('')}</div>
     <div class="tools"><label for="rsel">單一縣</label><select id="rsel"><option value="">—</option>${opts}</select></div>
     <div class="cols w"><div id="rlist"></div><div id="rbrew"></div></div>
@@ -1252,18 +1269,158 @@ function bindLoader() {
   drop.ondrop = e => { e.preventDefault(); drop.classList.remove('on'); take(e.dataTransfer.files); };
 }
 
+// ---------- 專欄／指南 ----------
+const GCATS = { guide: '指南', opinion: '毛哥觀點', episode: '集數延伸' };
+const GSLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const TW_AVAIL = ['常見', '專賣店', '需預訂', '台灣少見'];
+const GWARN = '禁止酒駕　飲酒過量，有害健康　未滿十八歲禁止飲酒';
+const LINE_ADD = () => SITE.line.addFriendUrl || 'https://lin.ee/Y8D3yzx';
+// 建置程式產生的文章資料（HTML 已在建置時過濾）：這裡再檢查一次欄位格式
+function cleanGuide(g) {
+  if (!g || typeof g !== 'object' || !/^[\w-]{1,64}$/.test(str(g.id))) return null;
+  const local = p => /^data\/(?!.*\.\.)[^"'<>:\\\n]+$/.test(str(p)) ? str(p) : /^https:\/\/[^\s"'<>]+$/.test(str(p)) ? str(p) : '';
+  return { id: str(g.id), slug: str(g.slug), title: str(g.title), category: GCATS[g.category] ? g.category : 'guide', summary: str(g.summary),
+    date: ymd(g.date), updated: ymd(g.updated) || ymd(g.date), author: str(g.author) || '毛哥',
+    cover: local(g.cover), coverAlt: str(g.coverAlt), coverWebp: local(g.coverWebp), og: local(g.og), coverSize: Array.isArray(g.coverSize) ? g.coverSize.map(Number) : null,
+    html: str(g.html), toc: arr(g.toc).filter(t => t && str(t.id)).map(t => ({ id: str(t.id), text: str(t.text) })),
+    faq: arr(g.faq).filter(f => f && str(f.q)).map(f => ({ q: str(f.q), aHtml: str(f.aHtml) })),
+    brands: arr(g.brands).map(num).filter(Number.isInteger), related: arr(g.related).map(str), ranking: g.ranking === true,
+    seoTitle: str(g.seoTitle), seoDesc: str(g.seoDesc),
+    status: ['published', 'scheduled', 'draft'].includes(g.status) ? g.status : 'published', publishAt: str(g.publishAt), checks: arr(g.checks).map(str), live: g.live === true };
+}
+const ga = (ev, p) => { if (!window.__SSR__ && typeof window.gtag === 'function') window.gtag('event', ev, p); };
+const gText = h => str(h).replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/\s+/g, ' ').trim();
+const gDate = s => s ? s.replace(/-/g, '.') : '';
+// 網址 → 頁面類型
+function guideResolve(v) {
+  const s = str(v);
+  if (!s) return { type: 'list' };
+  let m = s.match(/^category\/([a-z]+)$/); if (m) return GCATS[m[1]] ? { type: 'cat', cat: m[1] } : {};
+  m = s.match(/^preview\/([\w-]{1,64})$/); if (m) { const g = D.previews.get(m[1]); return g ? { type: 'preview', g } : { type: 'preview-missing', id: m[1] }; }
+  if (IDX.guide?.has(s)) return { type: 'article', g: IDX.guide.get(s) };
+  if (D.guideRedirects[s] && IDX.guide?.has(D.guideRedirects[s])) return { redirect: U('guide', D.guideRedirects[s]) };
+  return {};
+}
+const gImg = (g, cls, eager) => {
+  if (!g.cover || !okImg(g.cover)) return '';
+  const sz = g.coverSize && g.coverSize[0] ? ` width="${g.coverSize[0]}" height="${g.coverSize[1]}"` : '';
+  const img = `<img src="${esc(asset(g.cover))}" alt="${esc(g.coverAlt || g.title)}"${sz} ${eager ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async">`;
+  return `<picture class="${cls}">${g.coverWebp ? `<source type="image/webp" srcset="${esc(asset(g.coverWebp))}">` : ''}${img}</picture>`;
+};
+function guideCard(g) {
+  return `<a class="g-card" href="${U('guide', g.slug)}">${gImg(g, 'g-card-img')}<span class="g-card-t"><span class="g-cat">${GCATS[g.category]}</span><b>${esc(g.title)}</b>
+    <span class="g-card-s">${esc(cut(g.summary, 70))}</span><span class="g-card-d">最後更新 ${gDate(g.updated)}</span></span></a>`;
+}
+// 榜單表：[[榜單]] 依「關聯銘柄」的順序
+function guideTable(g) {
+  const rows = g.brands.map(id => IDX.brand.get(id)).filter(Boolean);
+  if (!rows.length) return '';
+  return `<div class="g-tbl" role="region" aria-label="榜單（可左右捲動）" tabindex="0"><table class="g-list"><thead><tr><th>#</th><th>銘柄</th><th>酒造・產地</th><th>台灣參考價格帶</th><th>台灣入手難度</th><th>全國人氣</th></tr></thead><tbody>
+    ${rows.map((b, i) => { const bw = IDX.brewery.get(b.breweryId), x = D.extra.get(b.id), o = IDX.overall.get(b.id);
+      return `<tr><td>${i + 1}</td><td><a href="${U('brand', b.id)}" data-gb="${b.id}">${esc(Z(b))}</a></td><td>${bw ? `${esc(Z(bw))}・${areaName(bw.areaId)}` : '—'}</td><td>${esc(x?.twPrice || '—')}</td><td>${esc(x?.twAvail || '—')}</td><td>${o ? `第 ${o.rank} 名` : '—'}</td></tr>`; }).join('')}
+  </tbody></table></div><p class="g-note">價格帶與入手難度僅供參考，實際以店家為準；台灣法規不允許網路販售酒類，本站不提供購買連結。</p>`;
+}
+function gBrandCard(b) {
+  const bw = IDX.brewery.get(b.breweryId), x = D.extra.get(b.id), o = IDX.overall.get(b.id);
+  return `<a class="g-bc" href="${U('brand', b.id)}" data-gb="${b.id}"><b>${esc(Z(b))}</b><span>${bw ? `${esc(Z(bw))}・${areaName(bw.areaId)}` : ''}</span>
+    <span class="g-bc-m">${[o ? `全國人氣第 ${o.rank} 名` : '', x?.twPrice ? `台灣約 ${esc(x.twPrice)}` : '', x?.twAvail ? esc(x.twAvail) : ''].filter(Boolean).join('・')}</span></a>`;
+}
+function guideArticle(g, preview) {
+  const cat = GCATS[g.category], rel = g.related.map(id => IDX.guideById.get(id)).filter(x => x && x.id !== g.id);
+  if (rel.length < 3) for (const x of D.guides) if (rel.length < 3 && x.id !== g.id && !rel.includes(x) && x.category === g.category) rel.push(x);
+  const brands = g.brands.map(id => IDX.brand.get(id)).filter(Boolean);
+  const body = g.html.replace(/<div data-g-list="1"><\/div>/g, () => guideTable(g));
+  const st = { published: '已發布', scheduled: `已排程（${esc(g.publishAt.slice(0, 16).replace('T', ' '))}）`, draft: '草稿' }[g.status];
+  return `<article class="guide" data-slug="${esc(g.slug)}">${preview ? `<div class="g-pv"><b>預覽・${st}</b>　這個網址只給你檢查用，搜尋引擎不會收錄。${g.live ? `正式網址：<a href="${U('guide', g.slug)}">${U('guide', g.slug)}</a>` : ''}
+      ${g.checks.length ? `<p><b>發布前檢查</b></p><ul>${g.checks.map(c => `<li>${esc(c)}</li>`).join('')}</ul>` : '<p>✓ 發布前檢查全部通過</p>'}</div>` : ''}
+    <nav class="crumbs" aria-label="麵包屑"><a href="${U()}">首頁</a> / <a href="${U('guide')}">專欄</a> / <a href="${U('guide', 'category/' + g.category)}">${cat}</a></nav>
+    <h1>${esc(g.title)}</h1>
+    <p class="g-meta"><span>作者　${esc(g.author)}</span><span>發布　<time datetime="${g.date}">${gDate(g.date)}</time></span><span>最後更新　<time datetime="${g.updated}">${gDate(g.updated)}</time></span></p>
+    ${gImg(g, 'g-cover', true)}
+    <div class="g-sum" role="note"><b>重點摘要</b><p>${esc(g.summary)}</p></div>
+    ${g.toc.length >= 2 ? `<nav class="g-toc" aria-label="目錄"><b>目錄</b><ol>${g.toc.map(t => `<li><a href="#${esc(t.id)}">${esc(t.text)}</a></li>`).join('')}${g.faq.length ? '<li><a href="#faq">常見問題</a></li>' : ''}</ol></nav>` : ''}
+    <div class="g-body">${body}</div>
+    ${g.faq.length ? `<section class="g-faq" aria-labelledby="faq"><h2 id="faq">常見問題</h2>${g.faq.map((f, i) => `<details${i === 0 ? ' open' : ''}><summary><h3>${esc(f.q)}</h3></summary><div class="g-a">${f.aHtml}</div></details>`).join('')}</section>` : ''}
+    ${brands.length ? `<section class="g-brands"><h2>本文提到的銘柄</h2><div class="g-bcs">${brands.map(gBrandCard).join('')}</div></section>` : ''}
+    <aside class="g-line"><div><b>加入毛哥說 LINE</b><span>新文章、新酒介紹與活動消息，第一時間通知你。</span></div>
+      <a class="line-btn" href="${esc(LINE_ADD())}" target="_blank" rel="noopener" data-gline="1">${LINE_ICON}<span>加入好友</span></a></aside>
+    ${rel.length ? `<section class="g-more"><h2>延伸閱讀</h2><div class="g-cards">${rel.slice(0, 3).map(guideCard).join('')}</div></section>` : ''}
+    <p class="g-warn" role="note">${GWARN.split('　').map(t => `<span>${t}</span>`).join('')}</p>
+  </article>`;
+}
+function guideIndex(cat) {
+  const list = cat ? D.guides.filter(g => g.category === cat) : D.guides;
+  const sec = c => { const l = D.guides.filter(g => g.category === c); return l.length ? `<section class="g-sec"><div class="panel-h"><h2>${GCATS[c]}</h2>${cat ? '' : `<a href="${U('guide', 'category/' + c)}">看全部</a>`}</div><div class="g-cards">${l.map(guideCard).join('')}</div></section>` : ''; };
+  return `<section class="band"><div class="wrap">
+    ${cat ? `<nav class="crumbs" aria-label="麵包屑"><a href="${U()}">首頁</a> / <a href="${U('guide')}">專欄</a></nav>` : ''}
+    <div class="ph"><div><h1>${cat ? GCATS[cat] : '毛哥說專欄'}</h1><p class="lede">${cat ? GUIDE_CAT_DESC[cat] : '日本酒怎麼選、怎麼配、在台灣去哪裡找：毛哥用杉玉錄的資料，把選酒這件事講清楚。'}</p></div></div>
+    <nav class="g-tabs" aria-label="專欄分類"><a href="${U('guide')}"${cat ? '' : ' aria-current="page"'}>全部</a>${Object.entries(GCATS).map(([c, n]) => `<a href="${U('guide', 'category/' + c)}"${cat === c ? ' aria-current="page"' : ''}>${n}</a>`).join('')}</nav>
+    ${!list.length ? '<p class="muted" style="margin:32px 0">第一篇專欄即將推出，先<a href="' + esc(LINE_ADD()) + '" target="_blank" rel="noopener">加入毛哥說 LINE</a>，上線時通知你。</p>'
+      : cat ? `<div class="g-cards">${list.map(guideCard).join('')}</div>` : Object.keys(GCATS).map(sec).join('')}
+  </div></section>`;
+}
+const GUIDE_CAT_DESC = { guide: '選酒、送禮、保存與配餐的完整指南，附榜單與常見問題。', opinion: '毛哥對日本酒的觀察與看法。', episode: '毛哥說影片的延伸整理：片中提到的酒款、酒造與資料出處。' };
+function guidePage(r) {
+  if (r.type === 'list') return guideIndex('');
+  if (r.type === 'cat') return guideIndex(r.cat);
+  if (r.type === 'article') return `<section class="band"><div class="wrap">${guideArticle(r.g)}</div></section>`;
+  if (r.type === 'preview') return `<section class="band"><div class="wrap">${guideArticle(r.g, true)}</div></section>`;
+  if (r.type === 'preview-missing') return `<section class="band"><div class="wrap"><h1>預覽還沒準備好</h1><p class="lede">後台存檔後約 3 分鐘網站才會更新，請稍後重新整理。</p></div></section>`;
+  return notFound();
+}
+function guideMeta(m, v, home) {
+  const r = guideResolve(v), sfx = `｜${SITE_NAME}`;
+  if (r.type === 'list' || r.type === 'cat') {
+    const list = r.cat ? D.guides.filter(g => g.category === r.cat) : D.guides;
+    m.title = r.cat ? `${GCATS[r.cat]}｜毛哥說專欄${sfx}` : `毛哥說專欄：日本酒選酒、送禮、配餐指南${sfx}`;
+    m.desc = r.cat ? GUIDE_CAT_DESC[r.cat] : '毛哥說的日本酒專欄：新手選酒、送禮推薦、台灣哪裡買、配餐與保存，搭配杉玉錄的排名與銘柄資料。';
+    m.lastmod = list.reduce((x, g) => g.updated > x ? g.updated : x, '');
+    if (!list.length) m.robots = 'noindex,follow'; // 還沒有文章的分類：先不收錄（避免空白頁）
+    m.ld.push(crumbs([home, ['專欄', U('guide')], r.cat && [GCATS[r.cat], m.path]]),
+      { '@context': 'https://schema.org', '@type': 'CollectionPage', name: m.title.replace(sfx, ''), description: m.desc, url: absUrl(m.path), inLanguage: 'zh-TW',
+        mainEntity: { '@type': 'ItemList', itemListElement: list.map((g, i) => ({ '@type': 'ListItem', position: i + 1, name: g.title, url: absUrl(U('guide', g.slug)) })) } });
+    return true;
+  }
+  if (r.type === 'preview' || r.type === 'preview-missing') { m.title = `預覽：${r.g?.title || '專欄'}${sfx}`; m.desc = r.g?.summary || ''; m.robots = 'noindex,nofollow'; return true; }
+  if (r.type !== 'article') return false;
+  const g = r.g, url = absUrl(m.path), site = absUrl(U()), img = g.og ? (/^https:/.test(g.og) ? g.og : site + g.og) : site + 'assets/og.jpg';
+  m.title = g.seoTitle || `${g.title}${sfx}`; m.desc = cut(g.seoDesc || g.summary, 160); m.image = g.og; m.ogType = 'article'; m.lastmod = g.updated;
+  m.extra = [['article:published_time', g.date], ['article:modified_time', g.updated], ['article:section', GCATS[g.category]], ['article:author', g.author]];
+  const brands = g.brands.map(id => IDX.brand.get(id)).filter(Boolean);
+  m.ld.push({ '@context': 'https://schema.org', '@type': 'Article', headline: cut(g.title, 110), description: g.summary, image: [img], datePublished: g.date, dateModified: g.updated, inLanguage: 'zh-TW',
+      author: { '@type': 'Person', name: g.author, url: site, ...(SITE.social.length ? { sameAs: SITE.social.map(x => x.url) } : {}) },
+      publisher: { '@type': 'Organization', name: SITE_NAME, url: site, logo: { '@type': 'ImageObject', url: site + 'assets/logo.png' } },
+      mainEntityOfPage: { '@type': 'WebPage', '@id': url }, url, articleSection: GCATS[g.category],
+      speakable: { '@type': 'SpeakableSpecification', cssSelector: ['h1', '.g-sum'] },
+      ...(brands.length ? { mentions: brands.map(b => ({ '@type': 'Brand', name: Z(b), url: absUrl(U('brand', b.id)) })) } : {}) },
+    crumbs([home, ['專欄', U('guide')], [GCATS[g.category], U('guide', 'category/' + g.category)], [g.title, m.path]]));
+  if (g.faq.length) m.ld.push({ '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: g.faq.map(f => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: gText(f.aHtml) } })) });
+  if (g.ranking && brands.length) m.ld.push({ '@context': 'https://schema.org', '@type': 'ItemList', name: g.title, itemListOrder: 'https://schema.org/ItemListOrderAscending', numberOfItems: brands.length,
+    itemListElement: brands.map((b, i) => ({ '@type': 'ListItem', position: i + 1, name: Z(b), url: absUrl(U('brand', b.id)) })) });
+  return true;
+}
+// 銘柄頁：台灣參考價格帶與入手難度（不提供購買連結）
+function twInfo(id) {
+  const x = D.extra.get(id); if (!x?.twPrice && !x?.twAvail) return '';
+  return `<section class="band tw-ref"><div class="wrap"><h2>在台灣的參考資訊</h2><dl class="tw-dl">${x.twPrice ? `<div><dt>參考價格帶</dt><dd>${esc(x.twPrice)}</dd></div>` : ''}${x.twAvail ? `<div><dt>入手難度</dt><dd>${esc(x.twAvail)}</dd></div>` : ''}</dl>
+    <p class="g-note">僅供參考，實際以店家為準。台灣法規不允許網路販售酒類，本站不提供購買連結。</p></div></section>`;
+}
+
 // ---------- 路由 ----------
 function parsePath() {
   let p = decodeURIComponent(location.pathname);
   p = p.startsWith(BASE) ? p.slice(BASE.length) : '';
-  const [k = '', v] = p.split('/').filter(Boolean);
+  const segs = p.split('/').filter(Boolean), [k = '', v] = segs;
+  if (k === 'guide') return [k, segs.slice(1).join('/')];
   return [k, v != null && /^\d+$/.test(v) ? +v : NaN];
 }
 function go(href, replace) { history[replace ? 'replaceState' : 'pushState'](null, '', href); route(); }
-const ROUTES = ['', 'areas', 'area', 'brewery', 'brand', 'sake', 'ranking', 'awards', 'search', 'privacy', 'terms', 'advertise', 'shops', 'lookup', 'join'];
+const ROUTES = ['', 'areas', 'area', 'brewery', 'brand', 'sake', 'ranking', 'awards', 'search', 'privacy', 'terms', 'advertise', 'shops', 'lookup', 'join', 'guide'];
 function route() {
   if (!D.brands.length) { app.innerHTML = pageLoader(); bindLoader(); return; }
   let [k, v] = parsePath();
+  // 專欄：舊網址轉到新網址；找不到的文章顯示 404
+  if (k === 'guide') { const r = guideResolve(v); if (r.redirect) { history.replaceState(null, '', r.redirect + location.hash); return route(); } if (!r.type) k = '404'; }
   if (!ROUTES.includes(k) || (['area', 'brewery', 'brand', 'sake'].includes(k) && !Number.isFinite(v))) k = '404';
   let nav = 'home';
   // 店家登錄頁含個人資料欄位：停用 Google Analytics（離開後恢復）
@@ -1284,6 +1441,7 @@ function route() {
   else if (k === 'awards') { app.innerHTML = banner() + pageAwards(); nav = 'awards'; bindAwards(); }
   else if (k === 'search') { const q = new URLSearchParams(location.search).get('q') || ''; const inp = document.getElementById('q'); if (inp && inp.value !== q) inp.value = q; app.innerHTML = withRail(pageSearch(q)); }
   else if (k === 'shops') { app.innerHTML = pageShops(); nav = 'shops'; }
+  else if (k === 'guide') { const r = guideResolve(v); app.innerHTML = guidePage(r); nav = 'guide'; if (r.type === 'article') ga('guide_view', { slug: r.g.slug, category: r.g.category }); }
   else if (k === 'terms') app.innerHTML = pageTerms();
   else if (k === 'lookup') { app.innerHTML = pageLookup(); bindPicker(); }
   else if (k === 'join') { app.innerHTML = pageJoin(); nav = 'shops'; bindJoin(); }
@@ -1299,7 +1457,7 @@ function route() {
   const af = document.getElementById('af');
   if (af) { const lis = [...document.querySelectorAll('#ledger>li')], n = document.getElementById('afn');
     af.oninput = () => { const s = af.value.trim().toLowerCase(); let c = 0; lis.forEach(li => { li.hidden = !!s && !li.dataset.s.includes(s); c += !li.hidden; }); n.textContent = s ? `${c} 間` : ''; }; }
-  if (k !== 'search' && typeof window.scrollTo === 'function' && !window.__SSR__) window.scrollTo(0, 0);
+  if (k !== 'search' && typeof window.scrollTo === 'function' && !window.__SSR__) { const h = location.hash && document.getElementById(decodeURIComponent(location.hash.slice(1))); h ? h.scrollIntoView() : window.scrollTo(0, 0); }
 }
 function bindRanking() {
   const tabs = document.getElementById('rtabs'), sel = document.getElementById('rsel');
@@ -1323,7 +1481,7 @@ document.getElementById('q').addEventListener('input', e => { clearTimeout(qt); 
 
 if (window.__SSR__) {
   // 建置時（scripts/build-site.mjs）由 jsdom 呼叫，預先產生每一頁的 HTML
-  window.__SSR__({ load, index, route, pageMeta, brandIndexable, REGIONS, socialHtml, U, BASE, D, IDX, site: () => SITE, abs: absUrl });
+  window.__SSR__({ load, index, route, pageMeta, brandIndexable, REGIONS, socialHtml, U, BASE, D, IDX, site: () => SITE, abs: absUrl, pathOf, cleanGuide, GCATS });
 } else {
   // 舊網址（#brand-123、#areas）自動導向新網址
   const old = location.hash.match(/^#(area|brewery|brand)-(\d+)$/) || location.hash.match(/^#(areas|ranking|awards)$/);
@@ -1341,12 +1499,20 @@ if (window.__SSR__) {
     }, err => { b.disabled = false; if (msg) msg.textContent = err.code === 1 ? '未取得定位權限，維持依縣市排列。' : '定位失敗，請稍後再試。'; },
     { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 });
   });
+  // 專欄 GA4 事件：點銘柄、點加入 LINE
+  document.addEventListener('click', e => {
+    const art = e.target.closest('.guide[data-slug]'); if (!art) return;
+    const b = e.target.closest('a[data-gb]'), l = e.target.closest('a[data-gline]');
+    if (b) ga('guide_brand_click', { slug: art.dataset.slug, brand_id: b.dataset.gb });
+    if (l) ga('guide_line_click', { slug: art.dataset.slug });
+  }, true);
   // 站內連結不重新載入整頁
   document.addEventListener('click', e => {
     const a = e.target.closest('a[href]');
     if (!a || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || a.getAttribute('target') === '_blank' || a.hasAttribute('download')) return;
     const url = new URL(a.getAttribute('href'), location.href);
     if (url.origin !== location.origin || !url.pathname.startsWith(BASE)) return;
+    if (url.hash && url.pathname === location.pathname && url.search === location.search) return; // 頁內錨點（例：專欄目錄）交給瀏覽器
     if (/^(data|assets|admin)\//.test(url.pathname.slice(BASE.length)) || /\.\w+$/.test(url.pathname)) return;
     e.preventDefault(); go(url.pathname + url.search);
   });

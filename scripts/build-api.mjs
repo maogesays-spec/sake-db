@@ -122,6 +122,8 @@ export default async function buildApi({ ROOT, OUT, D, IDX, SITE, VERSION, REGIO
       tags: (D.brandTags.get(b.id) || []).map(t => D.tags.get(t)).filter(Boolean).slice(0, 10),
       chart: ch ? Object.fromEntries(AX.map(k => [k, r3(ch[k])])) : null,
       desc: ex?.description || '',
+      twPrice: ex?.twPrice || '', twAvail: ex?.twAvail || '',
+      guides: (IDX.guidesByBrand?.get(b.id) || []).slice(0, 3).map(g => ({ title: g.title, url: SITE.siteUrl + 'guide/' + g.slug + '/', summary: g.summary })),
       foods: ch ? foodsFor(ch) : [],
       awards: (IDX.awardsByBrand.get(b.id) || []).map(a => ({ year: a.year || null, competition: a.competition, award: a.award, product: a.product || '', category: a.category || '' })),
       sakes: (IDX.sakesByBrand?.get(b.id) || []).map(s => ({ id: s.id, name: s.name, grade: s.grade, score: s.score, polish: s.polish, price: s.price, date: s.date })),
