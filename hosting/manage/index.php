@@ -22,8 +22,8 @@ function page(string $title, string $body, bool $nav = true): void {
   $m = $_SESSION['msg'] ?? ''; unset($_SESSION['msg']);
   echo '<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' . h($title) . '｜杉玉錄後台</title><link rel="stylesheet" href="/manage/admin.css"><script src="/manage/admin.js" defer></script></head><body>'
     . '<div class="test">正式網站：儲存後，網站約 1 小時內自動更新；API 與 LINE 的店家資料立即更新</div>'
-    . ($nav ? '<nav><a href="/manage/">店家審核</a><a href="/manage/?p=data&amp;e=awards">得獎</a><a href="/manage/?p=data&amp;e=brand_extras">銘柄補充</a><a href="/manage/?p=data&amp;e=sakes">酒款評分</a><a href="/manage/?p=guide">專欄</a><a href="/manage/?p=ads">廣告</a><a href="/manage/?p=plans">店家方案</a><a href="/manage/?p=site">網站設定</a><a href="/manage/?p=backup">備份與匯出</a><a href="/manage/?p=log">操作紀錄</a><form method="post"><input type="hidden" name="csrf" value="' . h($_SESSION['csrf']) . '"><button name="do" value="logout">登出</button></form></nav>' : '')
-    . '<main><h1>' . h($title) . '</h1>' . ($m !== '' ? '<p class="msg" role="status">' . h($m) . '</p>' : '') . $body . '</main></body></html>';
+    . ($nav ? '<nav><a href="/manage/">店家審核</a><a href="/manage/?p=data&amp;e=awards">得獎</a><a href="/manage/?p=data&amp;e=brand_extras">銘柄補充</a><a href="/manage/?p=data&amp;e=sakes">酒款評分</a><a href="/manage/?p=guide">專欄</a><a href="/manage/?p=ads">廣告</a><a href="/manage/?p=plans">店家方案</a><a href="/manage/?p=site">網站設定</a><a href="/manage/?p=backup">備份與匯出</a><a href="/manage/?p=log">操作紀錄</a><a href="/manage/?p=security">登入安全</a><form method="post"><input type="hidden" name="csrf" value="' . h($_SESSION['csrf']) . '"><button name="do" value="logout">登出</button></form></nav>' : '')
+    . '<main>' . ($nav && empty($_SESSION['otp']) ? '<p class="msg bad">尚未啟用手機驗證碼。<a href="/manage/?p=security">現在設定</a></p>' : '') . '<h1>' . h($title) . '</h1>' . ($m !== '' ? '<p class="msg" role="status">' . h($m) . '</p>' : '') . $body . '</main></body></html>';
   exit;
 }
 function fail(string $msg, int $code = 500): void { http_response_code($code); page('無法使用', '<p class="msg bad">' . h($msg) . '</p>', false); }
@@ -62,26 +62,8 @@ if ($users === 0) {
 
 // ---- 登入 ----
 if ($isPost && post('do') === 'logout') { $_SESSION = []; session_destroy(); header('Location: /manage/', true, 303); exit; }
-$me = (string)($_SESSION['user'] ?? '');
-if ($me !== '' && time() - (int)($_SESSION['seen'] ?? 0) > 7200) $me = '';
-if ($me === '') {
-  $e = '';
-  if ($isPost && post('do') === 'login') {
-    $u = post('u', 50);
-    $db->exec('DELETE FROM login_attempts WHERE at < NOW() - INTERVAL 1 DAY');
-    $q = $db->prepare('SELECT COUNT(*) FROM login_attempts WHERE username = ? AND at > NOW() - INTERVAL 15 MINUTE'); $q->execute([$u]);
-    if ((int)$q->fetchColumn() >= 10) $e = '嘗試太多次，請 15 分鐘後再試。';
-    else {
-      $q = $db->prepare('SELECT username, password_hash FROM admin_users WHERE username = ? AND active = 1'); $q->execute([$u]); $r = $q->fetch();
-      if ($r && password_verify((string)($_POST['pw'] ?? ''), $r['password_hash'])) {
-        session_regenerate_id(true); $_SESSION['user'] = $r['username']; $_SESSION['seen'] = time(); $_SESSION['csrf'] = bin2hex(random_bytes(24)); go('');
-      }
-      $db->prepare('INSERT INTO login_attempts (username) VALUES (?)')->execute([$u]); usleep(500000); $e = '帳號或密碼不正確。';
-    }
-  }
-  page('登入', ($e ? '<p class="msg bad">' . h($e) . '</p>' : '') . '<form method="post" class="card">' . $csrf . '<label>帳號<input name="u" required autocomplete="username"></label><label>密碼<input name="pw" type="password" required autocomplete="current-password"></label><button name="do" value="login" class="ok">登入</button></form>', false);
-}
-$_SESSION['seen'] = time();
+require __DIR__ . '/login.php';
+$me = login_gate($db, $csrf, $isPost);
 
 function audit(PDO $db, string $me, string $action, int $id, $before, $after): void {
   $j = JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES;
@@ -108,6 +90,7 @@ $LABEL = ['approved' => '通過', 'pending' => '待審核', 'rejected' => '退�
 // ---- 其他資料、備份 ----
 $p = is_string($_GET['p'] ?? null) ? $_GET['p'] : '';
 if ($p === 'data' || $p === 'guide' || $p === 'site' || $p === 'ads' || $p === 'plans') { require __DIR__ . '/data.php'; if ($p === 'site') site_page($db, $me, $csrf, $isPost); if ($p === 'ads') ads_page($db, $me, $csrf, $isPost); if ($p === 'plans') plans_page($db, $me, $csrf, $isPost); if ($p === 'data') data_page($db, $me, $csrf, $isPost); guide_page($db, $me, $csrf, $isPost); }
+if ($p === 'security') security_page($db, $me, $csrf, $isPost);
 if ($p === 'backup') {
   if ($isPost) {
     require_once dirname(__DIR__) . '/inc/export.php'; @ini_set('memory_limit', '256M');
@@ -117,7 +100,7 @@ if ($p === 'backup') {
     header('Content-Disposition: attachment; filename="' . ($site ? 'sakego-site-data-' : 'sakego-db-backup-') . gmdate('Ymd-His', time() + 8 * 3600) . ($site ? '.json"' : '.sql"'));
     header('Content-Length: ' . strlen($out)); echo $out; exit;
   }
-  page('備份與匯出', '<form method="post" class="card">' . $csrf . '<h2>資料庫備份</h2><p>包含所有資料、審核結果和操作紀錄，不含管理員帳號。檔案內有未公開店家的資料，請不要外傳。</p><button name="do" value="dl_backup" class="ok">下載資料庫備份</button><p>還原方式：在 phpMyAdmin 選這個資料庫 → 匯入備份檔。匯入後，現有資料會被備份內容取代。</p></form>'
+  page('備份與匯出', '<form method="post" class="card">' . $csrf . '<h2>資料庫備份</h2><p>包含所有資料、審核結果和操作紀錄，不含管理員帳號和驗證碼。檔案內有未公開店家的資料，請不要外傳。</p><button name="do" value="dl_backup" class="ok">下載資料庫備份</button><p>還原方式：在 phpMyAdmin 選這個資料庫 → 匯入備份檔。匯入後，現有資料會被備份內容取代。</p></form>'
     . '<form method="post" class="card">' . $csrf . '<h2>網站資料</h2><p>用來重建網站頁面，只包含已通過審核的店家和可公開的電話；專欄草稿也會包含在內。</p><button name="do" value="dl_site" class="ok">下載網站資料</button></form>');
 }
 

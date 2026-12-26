@@ -7,4 +7,5 @@ _site_cpanel/
 data/db-rev.txt
 sakego-config.php
 *.sql
+!tests/schema.sql
 sakego-site-data-*.json

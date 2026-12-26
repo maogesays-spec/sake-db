@@ -1,0 +1,30 @@
+# 後台程式測試：用真的 PHP 和 MySQL 跑過登入、驗證碼、各頁儲存。只在測試機上執行，不碰正式網站
+name: 後台測試
+
+on:
+  pull_request:
+    paths: ['hosting/**', 'tests/**', '.github/workflows/php-test.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: PHP 語法檢查
+        run: |
+          php -v
+          find hosting api-src tests -name '*.php' -print0 | xargs -0 -n1 php -l
+      - name: 啟動 MySQL 並建立空的資料表
+        run: |
+          sudo systemctl start mysql.service
+          mysql -uroot -proot -e "CREATE DATABASE sakego_ci CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
+          mysql -uroot -proot sakego_ci < tests/schema.sql
+      - name: 登入、驗證碼、各頁儲存
+        run: node tests/admin.mjs
