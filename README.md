@@ -174,9 +174,9 @@ node scripts/check-warnings.cjs http://localhost:4173/
 - 部署到遠振後，`scripts/indexnow.mjs` 比對上一版指紋，只把內容有變的頁面送到 `api.indexnow.org`（Bing、Yandex、Naver、Seznam 共用）。
 - 送出失敗只會在 Actions 顯示警告，不影響部署。
 
-## 隱私權政策、廣告合作、部署速度
+## 隱私權說明、廣告合作、部署速度
 
-- `/privacy/`：隱私權政策（Google Analytics、Cookie、停用方式、聯絡方式）。內容寫在 `app.js` 的 `pagePrivacy()`，修改後請更新「最後更新」日期。
+- `/privacy/`：隱私權說明（表單資料、Google Analytics、Cookie、停用方式、聯絡方式）。內容寫在 `app.js` 的 `pagePrivacy()`，修改後請更新「最後更新」日期。
 - `/advertise/`：廣告合作頁，列出各版位尺寸、指定投放與酒類廣告警語規定；洽詢 email 來自後台「廣告版位 → 刊登洽詢」，LINE 來自網站設定。空的廣告位都連到這頁。
 - 頁尾有這兩頁的連結。
 - **版本號依檔案內容計算**（`styles.css`、`app.js`、`assets/ga.js` 的雜湊）：內容沒變的頁面每次建置都一模一樣，遠振只會上傳真正有改的檔案。部署版本看 `/version.txt`。
@@ -204,7 +204,7 @@ node scripts/check-warnings.cjs http://localhost:4173/
 ## 銘柄編號查詢、店家登錄
 
 - `/lookup/`：輸入酒名（中文、日文）或酒造名搜尋，點選多支後「複製編號」，貼到後台任何「編號」欄位。後台欄位說明都附上這個網址。
-- `/join/`：店家自助登錄表單。店家填資料、用同樣的搜尋勾選有賣的酒，按「用 Email 寄出」或「複製內容」貼到 LINE；內容與後台「台灣店家」欄位一一對應，照貼即可。網站沒有後端，表單不會自動存檔，需由管理者確認後在後台新增。
+- `/join/`：免費刊登說明與申請表。送出後進後台「聯絡訊息」（種類：店家刊登），由管理者看過後按「建立店家」，先是待審核、不公開。表單沒有開放或送不出去時，才顯示 Email、複製、LINE。
 - 兩頁都不讓搜尋引擎收錄。
 
 ## 杉玉錄 API（LINE 官方帳號、Meta Muse）
