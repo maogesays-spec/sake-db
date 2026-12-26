@@ -1,9 +1,10 @@
 {
   "siteUrl": "https://www.sakego.com.tw/",
+  "showMaogeScore": false,
   "gaId": "G-XV2TTEFPCB",
   "social": {
     "facebook": "https://facebook.com/maogesays",
-    "instagram": "",
+    "instagram": "https://www.instagram.com/isaac04121015",
     "youtube": "https://www.youtube.com/@maogesays/shorts",
     "tiktok": "https://tiktok.com/@maogesays",
     "threads": ""
