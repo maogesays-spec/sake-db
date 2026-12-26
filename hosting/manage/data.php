@@ -224,12 +224,20 @@ function guide_page(PDO $db, string $me, string $csrf, bool $isPost): void {
 
 // ---- 網站設定：社群、LINE、GA。存成一筆 JSON，格式和 data/site.json 相同 ----
 const SOCIALS = ['facebook' => 'Facebook 粉絲專頁', 'instagram' => 'Instagram', 'youtube' => 'YouTube', 'tiktok' => 'TikTok', 'threads' => 'Threads'];
-function site_page(PDO $db, string $me, string $csrf, bool $isPost): void {
+// 還沒存過時，帶入網站現在的內容
+function setting_raw(PDO $db, string $k): string {
   require_once dirname(__DIR__) . '/inc/export.php'; $db->exec(SETTINGS_SQL);
-  // 還沒存過時，帶入網站現在的設定
-  $raw = $db->query("SELECT v FROM settings WHERE k = 'site'")->fetchColumn();
-  if (!is_string($raw)) $raw = (string)@file_get_contents(dirname(__DIR__) . '/data/site.json');
-  $cur = json_decode($raw, true);
+  $q = $db->prepare('SELECT v FROM settings WHERE k = ?'); $q->execute([$k]); $v = $q->fetchColumn();
+  return is_string($v) ? $v : (string)@file_get_contents(dirname(__DIR__) . '/data/' . $k . '.json');
+}
+function setting_save(PDO $db, string $me, string $k, string $action, $before, array $after): void {
+  $j = json_encode($after, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+  $db->beginTransaction();
+  $db->prepare('INSERT INTO settings (k, v) VALUES (?, ?) ON DUPLICATE KEY UPDATE v = ?')->execute([$k, $j, $j]);
+  audit_any($db, $me, $action, 'settings:' . $k, $before, $after); $db->commit();
+}
+function site_page(PDO $db, string $me, string $csrf, bool $isPost): void {
+  $cur = json_decode(setting_raw($db, 'site'), true);
   if (!is_array($cur) || !preg_match('#^https://[a-z0-9.-]+/$#', (string)($cur['siteUrl'] ?? ''))) fail('讀不到目前的網站設定，為了安全先不開放修改。', 503);
   $v = ['gaId' => (string)($cur['gaId'] ?? ''), 'showMaogeScore' => ($cur['showMaogeScore'] ?? false) === true, 'addFriendUrl' => (string)($cur['line']['addFriendUrl'] ?? ''), 'lineId' => (string)($cur['line']['id'] ?? ''), 'qr' => ltrim((string)($cur['line']['qrImage'] ?? ''), '/')];
   foreach (SOCIALS as $k => $l) $v[$k] = (string)($cur['social'][$k] ?? '');
@@ -248,10 +256,7 @@ function site_page(PDO $db, string $me, string $csrf, bool $isPost): void {
       $n = $cur; $n['gaId'] = $v['gaId']; $n['showMaogeScore'] = $v['showMaogeScore']; $n['social'] = [];
       foreach (SOCIALS as $k => $l) $n['social'][$k] = $v[$k];
       $n['line'] = ['addFriendUrl' => $v['addFriendUrl'], 'id' => $v['lineId'], 'qrImage' => $v['qr']];
-      $j = json_encode($n, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
-      $db->beginTransaction();
-      $db->prepare("INSERT INTO settings (k, v) VALUES ('site', ?) ON DUPLICATE KEY UPDATE v = ?")->execute([$j, $j]);
-      audit_any($db, $me, '修改網站設定', 'settings:site', $cur, $n); $db->commit();
+      setting_save($db, $me, 'site', '修改網站設定', $cur, $n);
     } catch (DomainException $e) { $err = '沒有儲存：' . $e->getMessage() . '。'; }
     catch (Throwable $e) { if ($db->inTransaction()) $db->rollBack(); $err = '沒有儲存：資料庫發生錯誤。'; }
     if ($err === '') go('p=site', '已儲存。網站約 1 小時內自動更新。');
@@ -263,4 +268,98 @@ function site_page(PDO $db, string $me, string $csrf, bool $isPost): void {
     . '<h2>其他</h2>' . $in('gaId', 'Google Analytics ID', 'G-') . '<label class="c"><input type="checkbox" name="showMaogeScore"' . ($v['showMaogeScore'] ? ' checked' : '') . '> 顯示毛哥評分（關閉時，網站與 API 都不顯示分數，已填的分數會保留）</label>'
     . '<p>正式網址：' . h($cur['siteUrl']) . '（固定，不能在這裡修改）</p><button name="do" value="site_save" class="ok">儲存</button></form>';
   page('網站設定', $b);
+}
+
+// ---- 廣告：5 個版位＋刊登洽詢，格式和 data/ads.json 相同 ----
+// 版位：[名稱, 說明, 可指定投放, 贊助卡片]
+const AD_SLOTS = [
+  'carousel' => ['首頁輪播', '建議 1600×600，重要文字放中間；依順序全部輪播', false, false],
+  'railTop' => ['側欄上方', '300×250；多則時每次隨機顯示一則', true, false],
+  'railBottom' => ['側欄下方', '300×600；多則時每次隨機顯示一則', true, false],
+  'banner' => ['橫幅', '970×90，排名頁與得獎頁上方；多則時每次隨機顯示一則', false, false],
+  'sponsors' => ['贊助卡片', '顯示在銘柄頁與酒造頁；圖片建議 600×600；多則時每次隨機顯示一則', true, true],
+];
+const AD_IDS = ['areaIds' => '指定縣編號（選填，看網址 /area/15/）', 'breweryIds' => '指定酒造編號（選填，看網址 /brewery/123/）', 'brandIds' => '指定銘柄編號（選填，到 /lookup/ 查）'];
+function ad_state(array $a): string {
+  $d = gmdate('Y-m-d', time() + 8 * 3600);
+  if (($a['enabled'] ?? true) === false) return '已下架';
+  if (($a['from'] ?? '') !== '' && $a['from'] > $d) return '還沒開始';
+  return ($a['until'] ?? '') !== '' && $a['until'] < $d ? '已到期' : '上架中';
+}
+function ad_read(bool $target, bool $sponsor): array {
+  $o = ['enabled' => isset($_POST['enabled'])];
+  foreach (['from' => '開始日期', 'until' => '結束日期'] as $k => $l) {
+    $o[$k] = post($k, 10); if ($o[$k] === '') continue;
+    if (!preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $o[$k], $m) || !checkdate((int)$m[2], (int)$m[3], (int)$m[1])) throw new DomainException("「{$l}」不正確");
+  }
+  if ($o['from'] !== '' && $o['until'] !== '' && $o['from'] > $o['until']) throw new DomainException('結束日期不能早於開始日期');
+  foreach (['advertiser' => 200, 'title' => 200, 'text' => 1000, 'cta' => 50, 'href' => 1000] as $k => $m) $o[$k] = post($k, $m);
+  if ($o['advertiser'] === '') throw new DomainException('「廣告主名稱」不能空白');
+  if ($o['href'] !== '' && !preg_match('#^https://[^\s"\'<>]+$#', $o['href'])) throw new DomainException('「點擊連結」請填 https:// 開頭的完整網址');
+  if ($sponsor && ($o['title'] === '' || $o['href'] === '')) throw new DomainException('贊助卡片的「標題」和「點擊連結」都要填');
+  if ($target) foreach (AD_IDS as $k => $l) {
+    $v = post($k, 1000); if (!preg_match('/^[0-9,，、\s]*$/u', $v)) throw new DomainException('指定的編號只能填數字與逗號');
+    $o[$k] = implode(',', array_filter(preg_split('/[,，、\s]+/u', $v) ?: [], 'strlen'));
+  }
+  if ($sponsor) $o['warn'] = isset($_POST['warn']);
+  if (($up = upload_image('image_file')) !== null) $_POST['image'] = $up;
+  $o['image'] = ltrim(post('image', 500), '/'); if (!img_ok($o['image'])) throw new DomainException('「圖片」請填 https:// 網址或 data/uploads/檔名');
+  if (!$sponsor && $o['image'] === '' && $o['title'] === '') throw new DomainException('圖片和標題至少要有一項');
+  return $o;
+}
+function ads_page(PDO $db, string $me, string $csrf, bool $isPost): void {
+  $raw = setting_raw($db, 'ads'); $cur = json_decode($raw, true); $ver = hash('sha256', $raw);
+  if (!is_array($cur) || !is_array($cur['contact'] ?? null)) fail('讀不到目前的廣告資料，為了安全先不開放修改。', 503);
+  foreach (array_keys(AD_SLOTS) as $k) if (!is_array($cur[$k] ?? null)) $cur[$k] = [];
+  $slot = 'carousel'; foreach (array_keys(AD_SLOTS) as $k) if ($k === ($_GET['s'] ?? null)) $slot = $k;
+  [$name, $hint, $target, $sponsor] = AD_SLOTS[$slot]; $list = array_values($cur[$slot]); $base = 'p=ads&s=' . $slot;
+  $open = isset($_GET['i']); $new = $open && $_GET['i'] === 'new'; $i = $open && !$new ? (int)$_GET['i'] : -1;
+  if ($open && !$new && !isset($list[$i])) go($base, '找不到這則廣告。');
+  $csrf .= '<input type="hidden" name="ver" value="' . $ver . '">'; $err = ''; $n = $cur;
+  if ($isPost) {
+    $do = post('do');
+    try {
+      if (!hash_equals($ver, post('ver', 64))) throw new DomainException('廣告資料剛才已被修改，請重新整理頁面再試');
+      if ($do === 'ad_save' && $open) {
+        $a = ad_read($target, $sponsor); if (!$new) array_splice($list, $i, 1);
+        $pos = min(max(1, (int)post('pos', 5)), count($list) + 1); array_splice($list, $pos - 1, 0, [$a]);
+        $n[$slot] = $list; setting_save($db, $me, 'ads', ($new ? '新增' : '修改') . '廣告：' . $name, $cur, $n);
+      } elseif ($do === 'ad_delete' && $i >= 0 && isset($_POST['sure'])) {
+        array_splice($list, $i, 1); $n[$slot] = $list; setting_save($db, $me, 'ads', '刪除廣告：' . $name, $cur, $n);
+      } elseif ($do === 'ad_contact') {
+        $c = ['email' => post('email', 200), 'phone' => post('phone', 50), 'url' => post('url', 500)];
+        if ($c['email'] !== '' && !filter_var($c['email'], FILTER_VALIDATE_EMAIL)) throw new DomainException('Email 格式不正確');
+        if ($c['url'] !== '' && !preg_match('#^https://[^\s"\'<>]+$#', $c['url'])) throw new DomainException('「洽詢網址」請填 https:// 開頭的完整網址');
+        $n['contact'] = $c; setting_save($db, $me, 'ads', '修改刊登洽詢', $cur, $n);
+      } else throw new DomainException('沒有這個動作');
+    } catch (DomainException $e) { $err = '沒有儲存：' . $e->getMessage() . '。'; }
+    catch (Throwable $e) { if ($db->inTransaction()) $db->rollBack(); $err = '沒有儲存：資料庫發生錯誤。'; }
+    if ($err === '') go($base, '已儲存。網站約 1 小時內自動更新。');
+  }
+  $msg = $err !== '' ? '<p class="msg bad">' . h($err) . '</p>' : '';
+  $tabs = '<div class="tabs">'; foreach (AD_SLOTS as $k => $x) $tabs .= '<a href="?p=ads&amp;s=' . $k . '"' . ($k === $slot ? ' class="on"' : '') . '>' . $x[0] . ' ' . count($cur[$k]) . '</a>'; $tabs .= '</div>';
+  if ($open) {
+    $list = array_values($cur[$slot]); $a = $new ? ['enabled' => true, 'warn' => true] : $list[$i];
+    $v = function (string $k) use ($a, $err): string { return $err !== '' ? post($k, 1000) : (is_scalar($a[$k] ?? '') ? (string)($a[$k] ?? '') : implode(',', $a[$k])); };
+    $ck = function (string $k) use ($a, $err): string { return ($err !== '' ? isset($_POST[$k]) : ($a[$k] ?? true) !== false) ? ' checked' : ''; };
+    $in = function (string $k, string $l, string $type = 'text', string $more = '') use ($v): string { return '<label>' . h($l) . '<input type="' . $type . '" name="' . $k . '" value="' . h($v($k)) . '" ' . $more . '></label>'; };
+    $img = ltrim($v('image'), '/'); $cnt = count($list) + ($new ? 1 : 0);
+    $b = $tabs . '<p><a href="?p=ads&amp;s=' . $slot . '">← 回列表</a></p>' . $msg . '<form method="post" enctype="multipart/form-data" class="card">' . $csrf . '<p>' . h($hint) . '</p>'
+      . '<label class="c"><input type="checkbox" name="enabled"' . $ck('enabled') . '> 上架（取消勾選＝下架，例如尚未付款）</label>'
+      . $in('from', '開始日期（選填，這天之前不顯示）', 'date') . $in('until', '結束日期（選填，過了這天自動下架）', 'date') . $in('advertiser', '廣告主名稱', 'text', 'required')
+      . '<p>酒類廣告請在圖片內放入法定警語「禁止酒駕　飲酒過量，有害健康」：警語至少佔圖片 10%，文字至少佔警語區塊一半。</p>'
+      . '<label>圖片網址（上傳後自動填入，也可自己貼 https:// 網址）<input name="image" value="' . h($img) . '"></label>' . upload_html('image', $img)
+      . $in('href', '點擊連結（https://）', 'url', $sponsor ? 'required' : '') . $in('title', $sponsor ? '標題（例：在○○酒舖買得到）' : '標題（沒有圖片時顯示，也是圖片的替代文字）', 'text', $sponsor ? 'required' : '') . $in('text', '說明文字（選填）') . $in('cta', '按鈕文字（選填，例：前往購買）');
+    if ($target) foreach (AD_IDS as $k => $l) $b .= $in($k, $l . '，用逗號分開');
+    if ($target) $b .= '<p>三項都空白＝全站顯示。</p>';
+    if ($sponsor) $b .= '<label class="c"><input type="checkbox" name="warn"' . $ck('warn') . '> 附上法定警語（酒類請保持勾選；酒器、餐廳等非酒類可取消）</label>';
+    $b .= '<label>順序（1～' . $cnt . '）<input type="number" name="pos" min="1" max="' . $cnt . '" value="' . ($new ? $cnt : $i + 1) . '"></label><button name="do" value="ad_save" class="ok">儲存</button></form>';
+    if (!$new) $b .= '<form method="post" class="card diff">' . $csrf . '<label class="c"><input type="checkbox" name="sure" required> 我確定要刪除這則廣告</label><button name="do" value="ad_delete" class="no">刪除</button></form>';
+    page($name . ($new ? '：新增廣告' : '：修改廣告'), $b);
+  }
+  $b = $tabs . $msg . '<p>' . h($hint) . '</p><p><a href="?p=ads&amp;s=' . $slot . '&amp;i=new">＋ 新增廣告</a></p><table><tr><th>順序<th>廣告主<th>標題<th>期間<th>狀態</tr>';
+  foreach ($list as $k => $a) $b .= '<tr><td>' . ($k + 1) . '<td><a href="?p=ads&amp;s=' . $slot . '&amp;i=' . $k . '">' . h(($a['advertiser'] ?? '') ?: '（未填）') . '</a><td>' . h($a['title'] ?? '') . '<td>' . h((($a['from'] ?? '') ?: '不限') . ' ～ ' . (($a['until'] ?? '') ?: '不限')) . '<td>' . ad_state($a) . '</tr>';
+  if (!$list) $b .= '<tr><td colspan="5">這個版位目前沒有廣告</tr>';
+  $c = $cur['contact']; $cv = function (string $k) use ($c, $err): string { return h($err !== '' ? post($k, 500) : ($c[$k] ?? '')); };
+  page('廣告', $b . '</table><form method="post" class="card">' . $csrf . '<h2>刊登洽詢</h2><p>顯示在廣告合作、隱私權、店家等頁面。</p><label>Email<input type="email" name="email" value="' . $cv('email') . '"></label><label>電話（選填）<input name="phone" value="' . $cv('phone') . '"></label><label>洽詢網址（選填，https://）<input type="url" name="url" value="' . $cv('url') . '"></label><button name="do" value="ad_contact" class="ok">儲存洽詢方式</button></form>');
 }
