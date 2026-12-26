@@ -227,6 +227,8 @@ node scripts/check-warnings.cjs http://localhost:4173/
 - 後台「台灣店家」每家店：上架開關、開始／結束日期、版位等級（免費／推薦／精選）、排序、一句介紹、照片、座標。
 - 後台「店家版位方案與價格」：方案與價格（勾選顯示才會出現在「廣告合作」「店家登錄」頁）、附近範圍（公里）。
 - 付費版位自動標示「贊助」並附飲酒警語；API 回傳 `tier`、`sponsored`。
+- 單支銘柄的順序：後台「哪裡買排序」選銘柄，填順序（小的在前）、勾「贊助」，只影響那一支酒。排列：贊助 → 有填順序 → 原規則；都沒設定時和以前一樣。欄位在 `shop_brands` 的 `sort_order`、`sponsored`。
+- 排序規則有兩份，要一起改：`app.js` 的 `brandShopSort()` 與 `hosting/inc/source.php` 的 `shop_sort()`。
 - 「📍 找離我最近的店」：瀏覽器同意定位後在本機計算距離（不傳主機、不記錄）；附近範圍內的付費店家優先。API：`/api/shops/nearby`。
 - 主機 Permissions-Policy 改為 `geolocation=(self)`（只允許本站使用定位）。
 

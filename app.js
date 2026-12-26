@@ -152,6 +152,8 @@ async function load() {
     D.shops = arr(j.shops).filter(live).map(s => s && typeof s === 'object' ? {
       name: str(s.name), type: SHOP_TYPES.includes(str(s.type)) ? str(s.type) : '酒舖', city: TW_CITIES.includes(str(s.city)) ? str(s.city) : (str(s.type) === '網路商店' ? '' : '其他'),
       address: str(s.address), url: okHref(str(s.url)) ? str(s.url) : '', phone: str(s.phone).replace(/[^\d+\-() #轉]/g, ''), note: str(s.note), brandIds: ids(s.brandIds),
+      // 單支銘柄的版位：銘柄編號 → [順序（沒填是 null）, 是否贊助]
+      slots: Object.fromEntries(arr(s.slots).filter(x => x && Number.isInteger(x.brandId)).map(x => [x.brandId, [Number.isInteger(x.order) ? x.order : null, x.sponsored === true]])),
       // 版位：等級、排序（數字小排前面）、到期日（過期自動回到免費）、照片、一句介紹
       tier: SHOP_TIERS.includes(str(s.tier)) ? str(s.tier) : '免費', order: Number.isFinite(num(s.order)) ? num(s.order) : 999,
       until: /^\d{4}-\d{2}-\d{2}$/.test(str(s.until)) ? str(s.until) : '', image: imgPath(s.image), intro: str(s.intro), ...geo(s.geo),
@@ -195,7 +197,7 @@ function index() {
   // 店家：銘柄 → 有賣的店家
   IDX.shopsByBrand = new Map();
   for (const s of D.shops || []) for (const id of s.brandIds) { if (!IDX.shopsByBrand.has(id)) IDX.shopsByBrand.set(id, []); IDX.shopsByBrand.get(id).push(s); }
-  for (const l of IDX.shopsByBrand.values()) l.sort(shopSort);
+  for (const [id, l] of IDX.shopsByBrand) l.sort(brandShopSort(id));
   // 上個月：全國名次、縣內名次（月份不同才比較）
   const P = D.prev && D.prev.yearMonth !== R.yearMonth ? D.prev : null;
   IDX.prevOverall = P ? new Map(P.overall.map(r => [r.brandId, r.rank])) : null;
@@ -1030,18 +1032,18 @@ const kmBetween = (a, b) => { const r = Math.PI / 180, x = Math.sin((b.lat - a.l
 // 訪客位置：只存在這次瀏覽的記憶體中，不寫入瀏覽器、不傳到主機或統計
 let HERE = null;
 // 依距離排：附近範圍內的付費店家優先，其餘依遠近；沒有座標的排最後
-const nearSort = list => { const K = D.shopPlans?.boostKm ?? 5;
+const nearSort = (list, id) => { const K = D.shopPlans?.boostKm ?? 5;
   return list.map(s => ({ s, d: s.lat != null ? kmBetween(HERE, s) : Infinity })).sort((x, y) => {
-    const bx = shopTier(x.s) !== '免費' && x.d <= K, by = shopTier(y.s) !== '免費' && y.d <= K;
-    return by - bx || (bx && by ? SHOP_TIERS.indexOf(shopTier(x.s)) - SHOP_TIERS.indexOf(shopTier(y.s)) : 0) || x.d - y.d || shopSort(x.s, y.s); }); };
+    const bx = shopPaid(x.s, id) && x.d <= K, by = shopPaid(y.s, id) && y.d <= K;
+    return by - bx || (bx && by ? slotOrder(x.s, id) - slotOrder(y.s, id) || SHOP_TIERS.indexOf(shopTier(x.s)) - SHOP_TIERS.indexOf(shopTier(y.s)) : 0) || x.d - y.d || shopSort(x.s, y.s); }); };
 const kmText = d => d === Infinity ? '' : d < 1 ? `${Math.round(d * 1000 / 10) * 10} 公尺` : `${d < 10 ? d.toFixed(1) : Math.round(d)} 公里`;
 const nearBtn = scope => (D.shops || []).some(s => s.lat != null) ? `<button type="button" class="near-btn" data-near="${scope}">📍 找離我最近的店</button><span class="near-msg" role="status"></span>` : '';
 function drawNear(scope) {
   const box = document.querySelector(`[data-near-list="${scope}"]`); if (!box || !HERE) return;
   const id = scope.startsWith('brand:') ? +scope.slice(6) : null;
   const src = id != null ? (IDX.shopsByBrand.get(id) || []) : (D.shops || []).filter(s => s.lat != null);
-  const rows = nearSort(src).slice(0, id != null ? 50 : 12);
-  box.innerHTML = rows.map(({ s, d }) => shopCard(s, { brands: id == null, noImg: id == null, dist: d })).join('');
+  const rows = nearSort(src, id).slice(0, id != null ? 50 : 12);
+  box.innerHTML = rows.map(({ s, d }) => shopCard(s, { brands: id == null, noImg: id == null, dist: d, brandId: id })).join('');
   box.hidden = false;
   const t = document.querySelector(`[data-near-title="${scope}"]`); if (t) t.hidden = false;
 }
@@ -1051,8 +1053,12 @@ const shopTier = s => s.tier;
 const shopSort = (x, y) => SHOP_TIERS.indexOf(shopTier(x)) - SHOP_TIERS.indexOf(shopTier(y)) || x.order - y.order
   || (x.type === '網路商店') - (y.type === '網路商店') || TW_CITIES.indexOf(x.city) - TW_CITIES.indexOf(y.city) || x.name.localeCompare(y.name, 'zh-Hant');
 const TW_CITIES = ['臺北市', '新北市', '基隆市', '桃園市', '新竹市', '新竹縣', '苗栗縣', '臺中市', '彰化縣', '南投縣', '雲林縣', '嘉義市', '嘉義縣', '臺南市', '高雄市', '屏東縣', '宜蘭縣', '花蓮縣', '臺東縣', '澎湖縣', '金門縣', '連江縣', '其他'];
+// 單支銘柄的排序：贊助（整家店付費，或這支酒的贊助版位）→ 這支酒的人工順序 → 原規則。主機端 hosting/inc/source.php 的 shop_sort() 要一樣
+const shopPaid = (s, id) => shopTier(s) !== '免費' || !!s.slots[id]?.[1];
+const slotOrder = (s, id) => s.slots[id]?.[0] ?? 1e9;
+const brandShopSort = id => (x, y) => shopPaid(y, id) - shopPaid(x, id) || slotOrder(x, id) - slotOrder(y, id) || shopSort(x, y);
 const mapUrl = s => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([s.name, s.address || s.city].filter(Boolean).join(' '))}`;
-function shopCard(s, { brands, noImg, dist } = {}) {
+function shopCard(s, { brands, noImg, dist, brandId } = {}) {
   const tel = s.phone.replace(/[^\d+]/g, '');
   const acts = [
     s.address || s.city && s.type !== '網路商店' ? `<a href="${esc(mapUrl(s))}" target="_blank" rel="noopener noreferrer">地圖導航</a>` : '',
@@ -1060,19 +1066,19 @@ function shopCard(s, { brands, noImg, dist } = {}) {
     tel ? `<a href="tel:${esc(tel)}">撥打電話</a>` : '',
   ].filter(Boolean).join('');
   const bl = brands ? s.brandIds.map(i => IDX.brand.get(i)).filter(Boolean) : [];
-  const t = shopTier(s), paid = t !== '免費', feat = t === '精選';
+  const t = shopTier(s), paid = shopPaid(s, brandId), feat = t === '精選';
   return `<li class="shop${paid ? ' paid t-' + (feat ? 'feat' : 'rec') : ''}">${feat && !noImg && okImg(s.image) ? `<img class="shop-img" src="${esc(asset(s.image))}" alt="${esc(s.name)}" loading="lazy">` : ''}
-    <div class="shop-h"><b>${esc(s.name)}</b>${paid ? `<span class="shop-badge">${feat ? '精選' : '推薦'}・贊助</span>` : ''}<span class="shop-t">${esc(s.type)}${s.city && s.city !== '其他' ? '・' + esc(s.city) : ''}</span>${dist != null && dist !== Infinity ? `<span class="shop-d">距離 ${kmText(dist)}</span>` : ''}</div>
+    <div class="shop-h"><b>${esc(s.name)}</b>${paid ? `<span class="shop-badge">${t === '免費' ? '' : t + '・'}贊助</span>` : ''}<span class="shop-t">${esc(s.type)}${s.city && s.city !== '其他' ? '・' + esc(s.city) : ''}</span>${dist != null && dist !== Infinity ? `<span class="shop-d">距離 ${kmText(dist)}</span>` : ''}</div>
     ${paid && s.intro ? `<p class="shop-i">${esc(s.intro)}</p>` : ''}${s.address ? `<p class="shop-a">${esc(s.address)}</p>` : ''}${s.note ? `<p class="shop-n">${esc(s.note)}</p>` : ''}
     ${bl.length ? `<p class="shop-b">有賣：${bl.slice(0, 12).map(brandLink).join('、')}${bl.length > 12 ? ` 等 ${bl.length} 支` : ''}</p>` : ''}
     ${acts ? `<div class="shop-act">${acts}</div>` : ''}${paid ? '<p class="shop-w">禁止酒駕　飲酒過量，有害健康</p>' : ''}</li>`;
 }
 // 銘柄頁「在台灣哪裡買」
 function whereToBuy(id, b) {
-  const list = (IDX.shopsByBrand.get(id) || []).slice().sort(shopSort);
+  const list = (IDX.shopsByBrand.get(id) || []).slice().sort(brandShopSort(id));
   const nb = list.some(s => s.lat != null) ? nearBtn('brand:' + id) : '';
   return `<section class="buy" aria-labelledby="buy-h"><h3 id="buy-h">在台灣哪裡買</h3>${nb ? `<div class="near">${nb}</div>` : ''}
-    ${list.length ? `<ul class="shops" data-near-list="brand:${id}">${list.map(s => shopCard(s)).join('')}</ul>
+    ${list.length ? `<ul class="shops" data-near-list="brand:${id}">${list.map(s => shopCard(s, { brandId: id })).join('')}</ul>
       <p class="buy-f">店家資訊由杉玉錄整理，實際庫存與價格請以店家為準。</p>`
     : `<p class="buy-e">目前還沒有收錄販售這支酒的台灣店家。<a href="${gq(`${b.name} ${Z(b) !== b.name ? Z(b) + ' ' : ''}台灣 購買`)}" target="_blank" rel="noopener">用 Google 搜尋台灣販售資訊 ↗</a></p>`}
     <p class="buy-f">${D.shops?.length ? `<a href="${U('shops')}">看全部台灣店家</a>・` : ''}您的店有賣這支酒？<a href="${U('join')}">免費登錄</a></p></section>`;

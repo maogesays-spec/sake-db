@@ -98,6 +98,7 @@ CREATE TABLE IF NOT EXISTS shops (
 CREATE TABLE IF NOT EXISTS shop_brands (
   shop_id INT NOT NULL, brand_id INT NOT NULL, pos INT NOT NULL,
   stock_status ENUM('unknown','in_stock','out_of_stock') NOT NULL DEFAULT 'unknown', price VARCHAR(100) NOT NULL DEFAULT '', checked_at DATETIME NULL,
+  sort_order INT NULL, sponsored TINYINT(1) NOT NULL DEFAULT 0,   -- 這支酒的店家順序（小的在前）、是否贊助；舊資料庫由後台「哪裡買排序」自動補上
   PRIMARY KEY (shop_id, brand_id), CONSTRAINT fk_sb_shop FOREIGN KEY (shop_id) REFERENCES shops(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
