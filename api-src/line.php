@@ -36,7 +36,9 @@ set_time_limit(20);
 $body = json_decode($raw, true);
 if (!is_array($body) || !isset($body['events']) || !is_array($body['events'])) exit;
 
-$D = require __DIR__ . '/_data/data.php';
+$inc = dirname(__DIR__) . '/inc/';
+if (is_file($inc . 'db.php') && is_file($inc . 'source.php')) { require $inc . 'source.php'; $D = load_data(); } // 店家讀資料庫；沒有設定檔或資料庫故障時用內建資料
+else $D = require __DIR__ . '/_data/data.php'; // 上傳到一半、檔案還沒到齊時照舊
 $SITE = $D['site'];
 
 // 主機內部查詢：回傳結果陣列；查不到或出錯回 null

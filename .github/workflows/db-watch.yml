@@ -1,0 +1,35 @@
+# 每 30 分鐘看一次資料庫：審核或修改過資料，就自動重新產生網站
+# 沒有設定 SAKEGO_SYNC_KEY 時什麼都不做
+name: 檢查資料庫變動
+
+on:
+  schedule:
+    - cron: '11,41 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: write # 用來啟動「更新資料並發布網站」
+
+concurrency:
+  group: db-watch
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/db-api.mjs
+            scripts/db-watch.mjs
+          sparse-checkout-cone-mode: false
+      - name: 比對資料庫與網站的版本
+        env:
+          SAKEGO_DB_URL: ${{ vars.SAKEGO_DB_URL }}
+          SAKEGO_SYNC_KEY: ${{ secrets.SAKEGO_SYNC_KEY }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: node scripts/db-watch.mjs

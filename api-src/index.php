@@ -49,7 +49,9 @@ if ($n > RATE_LIMIT) { header('Retry-After: 60'); err(429, 'rate_limited', '請�
 if (mt_rand(1, 200) === 1) { foreach ((array)glob($cacheDir . '/*') as $f) { if (is_file($f) && filemtime($f) < time() - 2 * CACHE_TTL) @unlink($f); } }
 
 // ---- 快取：同樣的查詢 1 小時內直接回傳 ----
-$D = require __DIR__ . '/_data/data.php';
+$inc = dirname(__DIR__) . '/inc/';
+if (is_file($inc . 'db.php') && is_file($inc . 'source.php')) { require $inc . 'source.php'; $D = load_data(); } // 店家讀資料庫；沒有設定檔或資料庫故障時用內建資料
+else $D = require __DIR__ . '/_data/data.php'; // 上傳到一半、檔案還沒到齊時照舊
 $cacheKey = cachePath('c-' . hash('sha256', $D['v'] . '|' . $path . '|' . json_encode($_GET)) . '.json');
 // 附近店家的查詢含使用者座標：不讀寫快取
 $noCache = $path === 'shops/nearby';

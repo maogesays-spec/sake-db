@@ -4,3 +4,7 @@ sake-db.zip
 _site/
 _site_cpanel/
 .api-test-key.txt
+data/db-rev.txt
+sakego-config.php
+*.sql
+sakego-site-data-*.json

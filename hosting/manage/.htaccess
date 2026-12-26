@@ -1,0 +1,13 @@
+# 新後台：內部檔案不能直接開啟，不收錄、不允許嵌入
+<FilesMatch "^(check|data)\.php$">
+  <IfModule mod_authz_core.c>
+    Require all denied
+  </IfModule>
+  <IfModule !mod_authz_core.c>
+    Deny from all
+  </IfModule>
+</FilesMatch>
+<IfModule mod_headers.c>
+  Header always set X-Robots-Tag "noindex, nofollow"
+  Header always set X-Frame-Options "DENY"
+</IfModule>
