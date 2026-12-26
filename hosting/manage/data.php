@@ -12,12 +12,12 @@ function entities(): array {
       ['brewery', '酒造（日文原名）', 'text', false, 200], ['brewery_zh', '酒造（繁體）', 'text', false, 200], ['prefecture', '都道府縣（日文，例：山形県）', 'text', false, 50], ['brand_id', '銘柄編號（選填）', 'brand', false, null], ['product', '商品名', 'text', false, 300], ['category', '類別', 'text', false, 200],
       ['source', '來源網址（https://）', 'url', true, 500], ['note', '備註（會以紅字顯示）', 'text', false, 1000]]],
     'brand_extras' => ['title' => '銘柄補充', 'key' => 'brand_id', 'order' => 'seq', 'name' => ['brand_id', 'tw_price', 'tw_avail'], 'fields' => [
-      ['brand_id', '銘柄編號', 'brand', true, null], ['image', '酒標圖片（data/uploads/檔名 或 https://）', 'img', false, 500], ['image_credit', '圖片來源／授權', 'text', false, 300], ['description', '人工介紹', 'area', false, 60000], ['source', '介紹來源網址（https://）', 'url', false, 500],
+      ['brand_id', '銘柄編號', 'brand', true, null], ['image', '酒標圖片網址（上傳後自動填入，也可自己貼 https:// 網址）', 'img', false, 500], ['image_credit', '圖片來源／授權', 'text', false, 300], ['description', '人工介紹', 'area', false, 60000], ['source', '介紹來源網址（https://）', 'url', false, 500],
       ['tw_price', '台灣參考價格帶（例 NT$1,500–2,500）', 'text', false, 100], ['tw_avail', '台灣入手難度', 'select', false, ['常見', '專賣店', '需預訂', '台灣少見']]]],
     'sakes' => ['title' => '酒款評分', 'key' => 'id', 'order' => 'seq', 'name' => ['id', 'name', 'score'], 'fields' => [
       ['id', '酒款編號（會變成網址 /sake/編號/，存檔後不能改）', 'int', true, [1, 999999999]], ['brand_id', '所屬銘柄編號', 'brand', true, null], ['name', '酒款名', 'text', true, 200], ['grade', '特定名稱', 'select', false, ['純米大吟釀', '大吟釀', '純米吟釀', '吟釀', '特別純米', '純米', '特別本釀造', '本釀造', '普通酒', '其他']],
       ['score', '毛哥評分（0–100）', 'int', false, [0, 100]], ['polish', '精米步合（%）', 'int', false, [1, 100]], ['price', '參考價格', 'text', false, 100], ['tasted_on', '品飲日期（例 2026-12-24）', 'date', false, 10], ['featured', '代表酒款', 'bool', false, null], ['notes', '品飲筆記', 'area', false, 60000],
-      ['image', '酒款照片（data/uploads/檔名 或 https://）', 'img', false, 500], ['video', '影片連結（https://）', 'url', false, 500]]],
+      ['image', '酒款照片網址（上傳後自動填入，也可自己貼 https:// 網址）', 'img', false, 500], ['video', '影片連結（https://）', 'url', false, 500]]],
   ];
 }
 function area(string $k, int $max): string { return str_replace("\r\n", "\n", post($k, $max)); }
@@ -27,6 +27,42 @@ function audit_any(PDO $db, string $me, string $action, string $target, $before,
 }
 function brand_exists(PDO $db, int $id): bool { $q = $db->prepare('SELECT 1 FROM brands WHERE id = ? AND seq IS NOT NULL'); $q->execute([$id]); return (bool)$q->fetchColumn(); }
 function img_ok(string $v): bool { return $v === '' || preg_match(HTTPS_RE, $v) || (preg_match('#^data/uploads/[^?\#"\'<>\\\\]+$#u', $v) && strpos($v, '..') === false); }
+// ---- 圖片上傳：檢查後重新壓成 JPG（去掉拍攝地點等資訊），存到網站的 uploads/，欄位填完整網址 ----
+const UPLOAD_URL = 'https://www.sakego.com.tw/uploads/';
+function upload_max(): int { // 自訂 5 MB；主機設定更小時以主機為準
+  $m = 5 * 1048576;
+  foreach (['upload_max_filesize', 'post_max_size'] as $k) { $v = trim((string)ini_get($k)); $n = (int)$v * (['K' => 1024, 'M' => 1048576, 'G' => 1073741824][strtoupper(substr($v, -1))] ?? 1); if ($n > 0) $m = min($m, $n); }
+  return $m;
+}
+function mb_text(int $n): string { return rtrim(rtrim(number_format($n / 1048576, 1), '0'), '.') . ' MB'; }
+function upload_image(string $k): ?string { // 沒有選檔案回 null
+  $f = $_FILES[$k] ?? null; if (!is_array($f) || !is_int($f['error'] ?? null) || $f['error'] === UPLOAD_ERR_NO_FILE) return null;
+  if (in_array($f['error'], [UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE], true) || $f['size'] > upload_max()) throw new DomainException('圖片太大，上限 ' . mb_text(upload_max()));
+  if ($f['error'] !== UPLOAD_ERR_OK || !is_uploaded_file($f['tmp_name'])) throw new DomainException('圖片沒有上傳成功，請再試一次');
+  if (!function_exists('imagecreatefromstring')) throw new DomainException('主機沒有開啟圖片處理功能（gd）');
+  $i = @getimagesize($f['tmp_name']);
+  if (!$i || !in_array($i[2], [IMAGETYPE_JPEG, IMAGETYPE_PNG, IMAGETYPE_WEBP], true)) throw new DomainException('圖片只接受 JPG、PNG、WebP');
+  if ($i[0] < 1 || $i[1] < 1 || $i[0] * $i[1] > 25000000) throw new DomainException('圖片尺寸太大，請先縮小到 2500 萬畫素以內');
+  @ini_set('memory_limit', '384M');
+  $src = @imagecreatefromstring((string)file_get_contents($f['tmp_name'])); if (!$src) throw new DomainException('圖片讀不出來，可能已損壞');
+  $r = min(1, 1600 / max($i[0], $i[1])); $w = max(1, (int)round($i[0] * $r)); $h = max(1, (int)round($i[1] * $r));
+  $im = imagecreatetruecolor($w, $h); imagefill($im, 0, 0, (int)imagecolorallocate($im, 255, 255, 255));
+  imagecopyresampled($im, $src, 0, 0, 0, 0, $w, $h, $i[0], $i[1]); unset($src);
+  if ($i[2] === IMAGETYPE_JPEG && function_exists('exif_read_data')) { // 手機直拍的照片轉正
+    $x = @exif_read_data($f['tmp_name']); $deg = [3 => 180, 6 => 270, 8 => 90][(int)($x['Orientation'] ?? 0)] ?? 0;
+    if ($deg) { $im2 = imagerotate($im, $deg, 0); if ($im2) $im = $im2; }
+  }
+  $dir = dirname(__DIR__) . '/uploads'; if (!is_dir($dir) && !@mkdir($dir, 0755)) throw new DomainException('無法建立 uploads 資料夾');
+  if (!is_file($dir . '/.htaccess') && @file_put_contents($dir . '/.htaccess', "# 只放圖片，其他檔案一律不能開啟\n<IfModule mod_authz_core.c>\n  Require all denied\n  <FilesMatch \"^[0-9a-f-]+\\.jpg$\">\n    Require all granted\n  </FilesMatch>\n</IfModule>\n") === false) throw new DomainException('uploads 資料夾無法寫入');
+  $name = gmdate('Ym') . '-' . bin2hex(random_bytes(8)) . '.jpg';
+  if (!@imagejpeg($im, $dir . '/' . $name, 85)) { @unlink($dir . '/' . $name); throw new DomainException('圖片沒有存成功，請確認主機空間'); }
+  @chmod($dir . '/' . $name, 0644);
+  return UPLOAD_URL . $name;
+}
+function upload_html(string $c, string $v): string {
+  return (preg_match(HTTPS_RE, $v) ? '<img class="pv" src="' . h($v) . '" alt="目前的圖片">' : '')
+    . '<label>上傳圖片（JPG、PNG、WebP，上限 ' . mb_text(upload_max()) . '；儲存後會取代上面的網址）<input type="file" name="' . h($c) . '_file" accept="image/jpeg,image/png,image/webp" data-max="' . upload_max() . '"></label>';
+}
 // 讀表單並檢查；失敗丟 DomainException
 function read_fields(PDO $db, array $fields): array {
   $o = [];
@@ -54,7 +90,7 @@ function field_html(array $f, $v, bool $lock = false): string {
   if ($type === 'bool') return '<label class="c"><input type="checkbox" name="' . h($c) . '"' . ($v ? ' checked' : '') . '> ' . h($label) . '</label>';
   if ($type === 'area') return '<label>' . h($label) . '<textarea rows="8"' . $a . ">\n" . h($v) . '</textarea></label>';
   if ($type === 'select') { $o = $req ? '' : '<option value="">（不填）</option>'; foreach ($x as $y) $o .= '<option' . ($y === $v ? ' selected' : '') . '>' . h($y) . '</option>'; return '<label>' . h($label) . '<select' . $a . '>' . $o . '</select></label>'; }
-  return '<label>' . h($label) . '<input' . ($type === 'int' || $type === 'brand' ? ' inputmode="numeric"' : '') . $a . ' value="' . h($v) . '"></label>';
+  return '<label>' . h($label) . '<input' . ($type === 'int' || $type === 'brand' ? ' inputmode="numeric"' : '') . $a . ' value="' . h($v) . '"></label>' . ($type === 'img' ? upload_html($c, (string)$v) : '');
 }
 function del_form(string $csrf, string $do, string $id): string {
   return '<form method="post" class="card diff">' . $csrf . '<input type="hidden" name="id" value="' . h($id) . '"><label class="c"><input type="checkbox" name="sure" required> 我確定要刪除這筆資料</label><button name="do" value="' . h($do) . '" class="no">刪除</button></form>';
@@ -70,6 +106,7 @@ function data_page(PDO $db, string $me, string $csrf, bool $isPost): void {
     if ($do === 'data_save') {
       try {
         if ($id && !$old) throw new DomainException('找不到這筆資料');
+        foreach ($x['fields'] as $fd) if ($fd[2] === 'img' && ($up = upload_image($fd[0] . '_file')) !== null) $_POST[$fd[0]] = $up;
         $n = read_fields($db, $x['fields']);
         if ($old && isset($n[$key]) && (int)$n[$key] !== $id) throw new DomainException('編號不能修改');
         if (!$old && isset($n[$key]) && $find((int)$n[$key])) throw new DomainException('這個編號已經有資料了');
@@ -95,7 +132,7 @@ function data_page(PDO $db, string $me, string $csrf, bool $isPost): void {
   $tabs = '<div class="tabs">'; foreach ($E as $k => $v) $tabs .= '<a href="?p=data&amp;e=' . $k . '"' . ($k === $e ? ' class="on"' : '') . '>' . h($v['title']) . ' ' . (int)$db->query("SELECT COUNT(*) FROM `$k`")->fetchColumn() . '</a>'; $tabs .= '</div>';
   if (isset($_GET['id'])) {
     $new = $_GET['id'] === 'new'; $r = $new ? [] : $find((int)$_GET['id']); if ($r === null) fail('找不到這筆資料。', 404);
-    $err = $GLOBALS['form_error'] ?? ''; $b = $tabs . '<p><a href="?p=data&amp;e=' . $e . '">← 回列表</a></p>' . ($err ? '<p class="msg bad">' . h($err) . '</p>' : '') . '<form method="post" class="card">' . $csrf . '<input type="hidden" name="id" value="' . ($new ? 0 : (int)$r[$key]) . '">';
+    $err = $GLOBALS['form_error'] ?? ''; $b = $tabs . '<p><a href="?p=data&amp;e=' . $e . '">← 回列表</a></p>' . ($err ? '<p class="msg bad">' . h($err) . '</p>' : '') . '<form method="post" enctype="multipart/form-data" class="card">' . $csrf . '<input type="hidden" name="id" value="' . ($new ? 0 : (int)$r[$key]) . '">';
     foreach ($x['fields'] as $f) { $v = $err ? ($f[2] === 'bool' ? isset($_POST[$f[0]]) : post($f[0], 60000)) : ($r[$f[0]] ?? ''); $b .= field_html($f, $v, !$new && $f[0] === $key); }
     page($x['title'] . ($new ? '：新增' : ''), $b . '<button name="do" value="data_save" class="ok">儲存</button></form>' . ($new ? '' : del_form($csrf, 'data_delete', (string)$r[$key])));
   }
@@ -120,6 +157,7 @@ function guide_page(PDO $db, string $me, string $csrf, bool $isPost): void {
     if ($do === 'guide_save') {
       try {
         $dt = function (string $k, string $label): string { $v = post($k, 30); if ($v !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2})?)?$/', $v)) throw new DomainException($label . '格式不正確'); return $v; };
+        if (($up = upload_image('cover_file')) !== null) $_POST['cover'] = $up;
         $n = ['title' => post('title', 300), 'slug' => post('slug', 100), 'category' => post('category', 20), 'status' => post('status', 20), 'publish_at' => $dt('publish_at', '排程時間'), 'date_text' => $dt('date_text', '發布日期'), 'updated_text' => $dt('updated_text', '更新日'),
           'summary' => area('summary', 2000), 'cover' => post('cover', 500), 'cover_alt' => post('cover_alt', 500), 'body' => str_replace("\r\n", "\n", is_string($_POST['body'] ?? null) && mb_check_encoding($_POST['body'], 'UTF-8') ? $_POST['body'] : ''), 'ranking' => isset($_POST['ranking']) ? 1 : 0, 'seo_title' => post('seo_title', 300), 'seo_description' => area('seo_description', 1000), 'author' => post('author', 100)];
         if ($n['title'] === '') throw new DomainException('標題不能空白');
@@ -171,10 +209,10 @@ function guide_page(PDO $db, string $me, string $csrf, bool $isPost): void {
     $in = function (string $k, string $label, string $type = 'text', string $more = '') use ($g): string { return '<label>' . h($label) . '<input type="' . $type . '" name="' . $k . '" value="' . h($g[$k]) . '" ' . $more . '></label>'; };
     $ta = function (string $k, string $label, int $rows) use ($g): string { return '<label>' . h($label) . '<textarea name="' . $k . '" rows="' . $rows . "\">\n" . h($g[$k]) . '</textarea></label>'; };
     $cat = ''; foreach ($CAT as $k => $v) $cat .= '<option value="' . $k . '"' . ($k === $g['category'] ? ' selected' : '') . '>' . $v . '</option>';
-    $b = '<p><a href="?p=guide">← 回列表</a></p>' . ($err !== '' ? '<p class="msg bad">' . h($err) . '</p>' : '') . '<form method="post" class="card wide">' . $csrf . '<input type="hidden" name="id" value="' . h($g['id']) . '">' . $in('title', '標題', 'text', 'required') . $in('slug', '網址（英文小寫、數字與連字號；發布後修改會自動轉址）', 'text', 'required')
+    $b = '<p><a href="?p=guide">← 回列表</a></p>' . ($err !== '' ? '<p class="msg bad">' . h($err) . '</p>' : '') . '<form method="post" enctype="multipart/form-data" class="card wide">' . $csrf . '<input type="hidden" name="id" value="' . h($g['id']) . '">' . $in('title', '標題', 'text', 'required') . $in('slug', '網址（英文小寫、數字與連字號；發布後修改會自動轉址）', 'text', 'required')
       . '<label>分類<select name="category">' . $cat . '</select></label><label>狀態<select name="status"><option value="draft">草稿</option><option value="published"' . ($g['status'] === 'published' ? ' selected' : '') . '>發布</option></select></label>'
       . $in('publish_at', '排程發布時間（選填，台灣時間）', 'datetime-local') . $in('date_text', '發布日期（空白＝現在）', 'datetime-local') . $in('updated_text', '最後更新日（沒有改這格，儲存時自動填現在）', 'datetime-local')
-      . $ta('summary', '摘要（80–120 字）', 4) . $in('cover', '封面圖（data/uploads/檔名 或 https://）') . $in('cover_alt', '封面圖說明') . $ta('body', '內文（Markdown；[[十四代]] 連到銘柄，單獨一行 [[榜單]] 產生榜單）', 24) . '<h2>常見問題</h2>';
+      . $ta('summary', '摘要（80–120 字）', 4) . $in('cover', '封面圖網址（上傳後自動填入，也可自己貼 https:// 網址）') . upload_html('cover', (string)$g['cover']) . $in('cover_alt', '封面圖說明') . $ta('body', '內文（Markdown；[[十四代]] 連到銘柄，單獨一行 [[榜單]] 產生榜單）', 24) . '<h2>常見問題</h2>';
     foreach (array_merge($g['faq'], [['q' => '', 'a' => ''], ['q' => '', 'a' => '']]) as $f) $b .= '<label>問題<input name="fq[]" value="' . h($f['q']) . '"></label><label>答案<textarea name="fa[]" rows="3">' . "\n" . h($f['a']) . '</textarea></label>';
     $b .= $in('brands', '關聯銘柄編號（逗號分開，依榜單順序）') . '<label class="c"><input type="checkbox" name="ranking"' . ($g['ranking'] ? ' checked' : '') . '> 榜單型文章</label>' . $in('related', '延伸閱讀的文章編號（選填，逗號分開）') . $in('seo_title', 'SEO 標題（選填）') . $ta('seo_description', 'SEO 描述（選填）', 2) . $in('author', '作者') . '<button name="do" value="guide_save" class="ok">儲存</button></form>' . ($new ? '' : del_form($csrf, 'guide_delete', $g['id']));
     page($new ? '新增文章' : '編輯文章', $b);

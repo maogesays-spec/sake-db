@@ -13,3 +13,8 @@ if (f) {
   });
   count();
 }
+// 圖片太大時先提醒，不送出
+document.querySelectorAll('input[type="file"][data-max]').forEach(i => i.addEventListener('change', () => {
+  const x = i.files[0], max = Number(i.dataset.max);
+  if (x && x.size > max) { alert(`這張圖片 ${(x.size / 1048576).toFixed(1)} MB，上限 ${(max / 1048576).toFixed(1)} MB，請縮小後再選`); i.value = ''; }
+}));
