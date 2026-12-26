@@ -666,7 +666,7 @@ curl -H "X-API-Key: $SAKEGO_KEY" "https://www.sakego.com.tw/api/regions/山形/b
 |---|---|---|
 | `lat`、`lng` | 是 | 緯度、經度（十進位） |
 | `limit` | 否 | 1～20，預設 3 |
-| `brand` | 否 | 只列有賣這個銘柄的店（銘柄編號） |
+| `brand` | 否 | 只列有賣這個銘柄的店（銘柄編號）。店家可以只買某一支酒的贊助版位，這時只有帶 `brand` 查那支酒才會是 `sponsored: true` |
 
 ```bash
 curl -H "X-API-Key: $SAKEGO_KEY" "https://www.sakego.com.tw/api/shops/nearby?lat=24.15&lng=120.66&limit=3"
