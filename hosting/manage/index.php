@@ -22,7 +22,7 @@ function page(string $title, string $body, bool $nav = true): void {
   $m = $_SESSION['msg'] ?? ''; unset($_SESSION['msg']);
   echo '<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' . h($title) . '｜杉玉錄後台</title><link rel="stylesheet" href="/manage/admin.css"><script src="/manage/admin.js" defer></script></head><body>'
     . '<div class="test">正式網站：儲存後，網站約 1 小時內自動更新；API 與 LINE 的店家資料立即更新</div>'
-    . ($nav ? '<nav><a href="/manage/">店家審核</a><a href="/manage/?p=data&amp;e=awards">得獎</a><a href="/manage/?p=data&amp;e=brand_extras">銘柄補充</a><a href="/manage/?p=data&amp;e=sakes">酒款評分</a><a href="/manage/?p=guide">專欄</a><a href="/manage/?p=ads">廣告</a><a href="/manage/?p=site">網站設定</a><a href="/manage/?p=backup">備份與匯出</a><a href="/manage/?p=log">操作紀錄</a><form method="post"><input type="hidden" name="csrf" value="' . h($_SESSION['csrf']) . '"><button name="do" value="logout">登出</button></form></nav>' : '')
+    . ($nav ? '<nav><a href="/manage/">店家審核</a><a href="/manage/?p=data&amp;e=awards">得獎</a><a href="/manage/?p=data&amp;e=brand_extras">銘柄補充</a><a href="/manage/?p=data&amp;e=sakes">酒款評分</a><a href="/manage/?p=guide">專欄</a><a href="/manage/?p=ads">廣告</a><a href="/manage/?p=plans">店家方案</a><a href="/manage/?p=site">網站設定</a><a href="/manage/?p=backup">備份與匯出</a><a href="/manage/?p=log">操作紀錄</a><form method="post"><input type="hidden" name="csrf" value="' . h($_SESSION['csrf']) . '"><button name="do" value="logout">登出</button></form></nav>' : '')
     . '<main><h1>' . h($title) . '</h1>' . ($m !== '' ? '<p class="msg" role="status">' . h($m) . '</p>' : '') . $body . '</main></body></html>';
   exit;
 }
@@ -107,7 +107,7 @@ $LABEL = ['approved' => '通過', 'pending' => '待審核', 'rejected' => '退�
 
 // ---- 其他資料、備份 ----
 $p = is_string($_GET['p'] ?? null) ? $_GET['p'] : '';
-if ($p === 'data' || $p === 'guide' || $p === 'site' || $p === 'ads') { require __DIR__ . '/data.php'; if ($p === 'site') site_page($db, $me, $csrf, $isPost); if ($p === 'ads') ads_page($db, $me, $csrf, $isPost); if ($p === 'data') data_page($db, $me, $csrf, $isPost); guide_page($db, $me, $csrf, $isPost); }
+if ($p === 'data' || $p === 'guide' || $p === 'site' || $p === 'ads' || $p === 'plans') { require __DIR__ . '/data.php'; if ($p === 'site') site_page($db, $me, $csrf, $isPost); if ($p === 'ads') ads_page($db, $me, $csrf, $isPost); if ($p === 'plans') plans_page($db, $me, $csrf, $isPost); if ($p === 'data') data_page($db, $me, $csrf, $isPost); guide_page($db, $me, $csrf, $isPost); }
 if ($p === 'backup') {
   if ($isPost) {
     require_once dirname(__DIR__) . '/inc/export.php'; @ini_set('memory_limit', '256M');

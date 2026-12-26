@@ -363,3 +363,42 @@ function ads_page(PDO $db, string $me, string $csrf, bool $isPost): void {
   $c = $cur['contact']; $cv = function (string $k) use ($c, $err): string { return h($err !== '' ? post($k, 500) : ($c[$k] ?? '')); };
   page('廣告', $b . '</table><form method="post" class="card">' . $csrf . '<h2>刊登洽詢</h2><p>顯示在廣告合作、隱私權、店家等頁面。</p><label>Email<input type="email" name="email" value="' . $cv('email') . '"></label><label>電話（選填）<input name="phone" value="' . $cv('phone') . '"></label><label>洽詢網址（選填，https://）<input type="url" name="url" value="' . $cv('url') . '"></label><button name="do" value="ad_contact" class="ok">儲存洽詢方式</button></form>');
 }
+
+// ---- 店家版位方案與價格，格式和 data/shop-plans.json 相同 ----
+const PLAN_TIERS = ['免費', '推薦', '精選'];
+function plans_page(PDO $db, string $me, string $csrf, bool $isPost): void {
+  $cur = json_decode(setting_raw($db, 'shop-plans'), true);
+  if (!is_array($cur) || !is_array($cur['plans'] ?? null)) fail('讀不到目前的店家方案，為了安全先不開放修改。', 503);
+  $v = ['show' => ($cur['show'] ?? false) === true, 'boostKm' => (string)($cur['boostKm'] ?? 5), 'note' => (string)($cur['note'] ?? '')]; $rows = $cur['plans']; $err = '';
+  if ($isPost) {
+    $v = ['show' => isset($_POST['show']), 'boostKm' => post('boostKm', 3), 'note' => post('note', 500)]; $rows = [];
+    $cell = function (string $k, $i, int $max): string { $x = $_POST[$k][$i] ?? ''; return is_string($x) && mb_check_encoding($x, 'UTF-8') ? mb_substr(trim(str_replace("\r\n", "\n", $x)), 0, $max, 'UTF-8') : ''; };
+    foreach (array_slice(array_keys((array)($_POST['name'] ?? [])), 0, 20) as $i) {
+      $r = ['tier' => $cell('tier', $i, 10), 'name' => $cell('name', $i, 100), 'price' => $cell('price', $i, 100), 'period' => $cell('period', $i, 20), 'features' => $cell('features', $i, 3000)];
+      if ($r['name'] . $r['price'] . $r['period'] . $r['features'] !== '') $rows[] = $r;
+    }
+    try {
+      if (post('do') !== 'plans_save') throw new DomainException('沒有這個動作');
+      if (!preg_match('/^\d{1,2}$/', $v['boostKm']) || (int)$v['boostKm'] > 50) throw new DomainException('優先距離請填 0～50');
+      foreach ($rows as $r) {
+        if ($r['name'] === '') throw new DomainException('每個方案都要填名稱；要刪除方案，請把那一格全部清空');
+        if (!in_array($r['tier'], PLAN_TIERS, true)) throw new DomainException('版位等級不正確');
+      }
+      setting_save($db, $me, 'shop-plans', '修改店家方案', $cur, ['show' => $v['show'], 'boostKm' => (int)$v['boostKm'], 'note' => $v['note'], 'plans' => $rows]);
+    } catch (DomainException $e) { $err = '沒有儲存：' . $e->getMessage() . '。'; }
+    catch (Throwable $e) { if ($db->inTransaction()) $db->rollBack(); $err = '沒有儲存：資料庫發生錯誤。'; }
+    if ($err === '') go('p=plans', '已儲存。網站約 1 小時內自動更新。');
+  }
+  $b = ($err !== '' ? '<p class="msg bad">' . h($err) . '</p>' : '') . '<form method="post" class="card">' . $csrf
+    . '<label class="c"><input type="checkbox" name="show"' . ($v['show'] ? ' checked' : '') . '> 在「廣告合作」與「店家登錄」頁顯示方案與價格</label>'
+    . '<label>「找離我最近的店」時，付費店家在幾公里內優先排前面（0～50，預設 5）<input type="number" name="boostKm" min="0" max="50" required value="' . h($v['boostKm']) . '"></label>'
+    . '<label>方案說明（選填，例：價格未稅，可依刊登期間優惠）<input name="note" maxlength="500" value="' . h($v['note']) . '"></label><p>要刪除方案，把那一格全部清空再儲存。最下面的空白格用來新增。</p>';
+  $rows[] = ['tier' => '推薦'];
+  foreach (array_values($rows) as $i => $r) {
+    $o = ''; foreach (PLAN_TIERS as $x) $o .= '<option' . (($r['tier'] ?? '') === $x ? ' selected' : '') . '>' . $x . '</option>';
+    $b .= '<h2>' . ($i === count($rows) - 1 ? '新增方案' : '方案 ' . ($i + 1)) . '</h2><label>版位等級<select name="tier[]">' . $o . '</select></label><label>方案名稱<input name="name[]" value="' . h($r['name'] ?? '') . '"></label>'
+      . '<label>價格（例：NT$ 1,500；不填顯示「洽詢」）<input name="price[]" value="' . h($r['price'] ?? '') . '"></label><label>期間（例：月、季、年）<input name="period[]" value="' . h($r['period'] ?? '') . '"></label>'
+      . '<label>方案內容（一行一項）<textarea name="features[]" rows="4">' . "\n" . h($r['features'] ?? '') . '</textarea></label>';
+  }
+  page('店家版位方案與價格', $b . '<button name="do" value="plans_save" class="ok">儲存</button></form>');
+}
