@@ -2,7 +2,7 @@
 import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { join } from 'node:path';
-import { ROOT, sql, setup, pass, config, t, Browser, serve, finish } from './lib.mjs';
+import { ROOT, sql, setup, pass, config, t, Browser, code, settle, secretOf, serve, finish } from './lib.mjs';
 
 config(`  'data_key' => '${randomBytes(32).toString('hex')}',`);
 const run = () => { const r = spawnSync('php', ['-d', 'error_reporting=E_ALL', '-d', 'display_errors=stderr', join(ROOT, 'tests', 'slots-unit.php')], { encoding: 'utf8', maxBuffer: 1 << 26 }); if (r.status !== 0 || r.stderr) { t('查詢程式沒有錯誤', false, r.stderr + r.stdout); return {}; } return JSON.parse(r.stdout); };
@@ -19,6 +19,7 @@ try {
   const old = run(), DEF = ['戊店*', '乙店', '甲店', '丙店', '丁店'], NEAR = ['甲店', '乙店', '丙店', '戊店*', '丁店'];
   same('還沒有欄位時照原順序', old.b101, DEF); same('附近店家照距離', old.near101, NEAR);
   const a = new Browser(); await a.go('/manage/'); await a.go('/manage/', { do: 'setup', code: setup, u: 'tester', pw: pass, pw2: pass }); await a.go('/manage/', { do: 'login', u: 'tester', pw: pass });
+  const key = secretOf(a); await settle(); await a.go('/manage/', { do: 'otp_bind', code: code(key) });
   await a.go('/manage/?p=backup'); await a.go('/manage/?p=backup', { do: 'dl_site' }); const site0 = JSON.parse(a.html); t('沒設定時匯出沒有多欄位', !a.has('slots'));
   // 打開頁面就補上欄位，順序不變
   await a.go('/manage/?p=slots'); t('列出有店家的銘柄', a.has('測試銘柄') && a.has('第二銘柄') && !a.has('沒有店的銘柄') && a.has('6 家'), a.html); t('欄位已補上', sql("SELECT COUNT(*) FROM shop_brands WHERE sort_order IS NULL AND sponsored = 0") === '12');
