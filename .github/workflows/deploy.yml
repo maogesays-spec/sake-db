@@ -48,12 +48,24 @@ jobs:
         run: |
           node scripts/rank-history.mjs live-rankings.json live-rankings-prev.json
           node scripts/rank-history-archive.mjs live-rankings-history.json
+      # 資料庫：先把最新 Sakenowa 資料寫進去，再取回全部資料。任何一步失敗就停止，正式網站維持原狀
+      # 退回舊版：刪除 SAKEGO_SYNC_KEY 這個 Secret，就會改用 GitHub 上的 data/ 檔案
+      - name: 與資料庫同步
+        env:
+          SAKEGO_DB_URL: ${{ vars.SAKEGO_DB_URL }}
+          SAKEGO_SYNC_KEY: ${{ secrets.SAKEGO_SYNC_KEY }}
+        run: |
+          if [ -z "$SAKEGO_SYNC_KEY" ] || [ -z "$SAKEGO_DB_URL" ]; then echo "尚未啟用資料庫，使用 GitHub 上的資料"; exit 0; fi
+          node scripts/db-sync.mjs
+          node scripts/db-pull.mjs
       - name: 產生網站（每頁預先輸出 HTML、sitemap、robots.txt、llms.txt）
         run: |
           # 遠振：正式網站，網站在網域根目錄
           node scripts/build-site.mjs --base / --out _site_cpanel --api
           cp hosting/.htaccess _site_cpanel/.htaccess
           cp hosting/admin.htaccess _site_cpanel/admin/.htaccess
+          # 新後台（只有遠振）
+          cp -r hosting/inc hosting/manage _site_cpanel/
           # GitHub Pages：備份副本，全站標記不要收錄，正式網址指向遠振
           node scripts/build-site.mjs --base /sake-db/ --out _site --noindex
       - name: 飲酒警語法規檢查（菸酒管理法施行細則第 11 條；不合格就不部署）
