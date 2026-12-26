@@ -76,8 +76,10 @@ try {
   await a.go('/manage/?p=inbox&m=' + id, { do: 'msg_note', note: '已電話聯絡' }); t('備註可存，且加密', a.has('已電話聯絡') && /^v1:/.test(sql('SELECT note_enc FROM messages WHERE id = ' + id)), a.html);
   await a.go('/manage/?p=inbox&m=' + id, { do: 'st_replied', 'ids[]': id }); t('可改狀態', a.has('設為「已回覆」') && sql('SELECT status, handled_by FROM messages WHERE id = ' + id) === 'replied\ttester' && !a.has('class="badge"'), a.html);
   await a.go('/manage/?p=inbox&s=replied&k=contact'); t('篩選找得到', a.has('王＊明'), a.html); await a.go('/manage/?p=inbox&s=replied&k=ad'); t('篩選不符就不出現', !a.has('王＊明') && a.has('這個分類沒有訊息'), a.html);
+  sql("INSERT INTO messages (uid, kind, status, topic, source_page, checked, data_enc) WITH RECURSIVE n AS (SELECT 1 AS i UNION ALL SELECT i + 1 FROM n WHERE i < 60) SELECT MD5(i), 'ad', 'done', 'ad', '', 'ok', 'x' FROM n"); const rows = () => (a.html.match(/name="ids\[\]"/g) || []).length;
+  await a.go('/manage/?p=inbox&s=done'); const p1 = rows(); await a.go('/manage/?p=inbox&s=done&pg=2'); t('每頁 50 筆，可翻頁', p1 === 50 && rows() === 10, p1 + '/' + rows()); sql("DELETE FROM messages WHERE status = 'done'");
   // 7. 匯出
-  nolimit(); await send({ name: '=HYPERLINK("http://evil.example")' }); await a.go('/manage/?p=inbox&s=all'); await a.go('/manage/?p=inbox&s=all', { do: 'csv_mask' }); t('隱碼版 CSV', (a.headers.get('content-type') || '').startsWith('text/csv') && a.has('王＊明') && clear(), a.html);
+  nolimit(); await send({ name: '=HYPERLINK("http://evil.example")', body: '第二筆測試內容' }); await a.go('/manage/?p=inbox&s=all'); await a.go('/manage/?p=inbox&s=all', { do: 'csv_mask' }); t('隱碼版 CSV', (a.headers.get('content-type') || '').startsWith('text/csv') && a.has('王＊明') && clear(), a.html);
   await a.go('/manage/?p=inbox&s=all'); await a.go('/manage/?p=inbox&s=all', { do: 'csv_full', code: '' }); t('完整版 CSV 要驗證碼', a.has('沒有匯出') && clear(), a.html);
   fresh(); await settle(); await a.go('/manage/?p=inbox&s=all', { do: 'csv_full', code: code(s) }); t('完整版 CSV', a.has('王小明') && a.has('isabella@example.com'), a.html); t('CSV 不會執行公式', a.has(`"'=HYPERLINK(`) && !/(^|,)"=/m.test(a.html), a.html);
   t('匯出都有紀錄', sql("SELECT COUNT(*) FROM audit_log WHERE action IN ('匯出隱碼版', '匯出完整個資')") === '2');
