@@ -2,7 +2,7 @@
    IDEA a sake label + brewery ledger: rice-white paper, sumi ink, a vermilion seal, vertical brand names
    PICTURE a 47-prefecture tile map of Japan, each tile inked by how many brands it holds
    COLOUR polished-rice white, sumi #17171a, vermilion seal #c8371d, cedar-ball green #4d6b3c
-   TYPE Shippori Mincho B1 display + Zen Kaku Gothic New text
+   TYPE Shippori Mincho B1 display + 裝置內建黑體 text（iPhone 蘋方、Android 思源黑體、Windows 微軟正黑體；不另載網路字型，開頁快、標點為台灣置中寫法）
    LAYOUT laptop: title and figures across the top, map 60% left with ranking column right; phone: title, map, ranking */
 :root{color-scheme:light dark;
   --bg:light-dark(#ffffff,#121214);
@@ -18,7 +18,7 @@
   --t3:light-dark(#6b675d,#8a8a90);
   --t4:light-dark(#2d2b27,#c9c8c2);
   --mincho:"Shippori Mincho B1","Noto Serif TC","Noto Serif JP",serif;
-  --gothic:"Zen Kaku Gothic New","Noto Sans TC","Hiragino Sans",system-ui,sans-serif}
+  --gothic:"PingFang TC","Noto Sans TC","Noto Sans CJK TC","Microsoft JhengHei","Heiti TC",system-ui,sans-serif}
 :root[data-theme=light]{color-scheme:light}
 :root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
