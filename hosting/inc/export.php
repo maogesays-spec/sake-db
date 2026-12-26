@@ -1,0 +1,96 @@
+<?php
+// 資料庫 → 網站建置用的資料（格式與現在的 data/*.json 相同），以及資料庫備份。只讀，不改資料。
+declare(strict_types=1);
+
+const BACKUP_TABLES = ['areas', 'breweries', 'brands', 'brand_extras', 'flavor_tags', 'flavor_charts', 'brand_tag_lists', 'brand_flavor_tags', 'rankings', 'ranking_areas', 'awards', 'sakes', 'shops', 'shop_brands', 'shop_suggestions', 'guides', 'guide_faqs', 'guide_brands', 'guide_related', 'guide_slug_history', 'audit_log'];
+
+function drop_empty(array $r): array { return array_filter($r, function ($v) { return $v !== '' && $v !== null; }); }
+function export_bundle(PDO $db): array {
+  $all = function (string $sql) use ($db): array { return $db->query($sql)->fetchAll(); };
+  $C = ['copyright' => 'Sakenowa']; $F = [];
+  $F['areas'] = $C + ['areas' => $all('SELECT id, name, zh FROM areas WHERE seq IS NOT NULL ORDER BY seq')];
+  $F['breweries'] = $C + ['breweries' => $all('SELECT id, name, area_id AS areaId, zh FROM breweries WHERE seq IS NOT NULL ORDER BY seq')];
+  $F['brands'] = $C + ['brands' => $all('SELECT id, name, brewery_id AS breweryId, zh FROM brands WHERE seq IS NOT NULL ORDER BY seq')];
+  $F['flavor-tags'] = $C + ['tags' => $all('SELECT id, tag, zh FROM flavor_tags WHERE seq IS NOT NULL ORDER BY seq')];
+  $F['flavor-charts'] = $C + ['flavorCharts' => $all('SELECT brand_id AS brandId, f1, f2, f3, f4, f5, f6 FROM flavor_charts WHERE seq IS NOT NULL ORDER BY seq')];
+  $t = []; foreach ($all('SELECT brand_id, tag_id FROM brand_flavor_tags ORDER BY brand_id, pos') as $r) $t[$r['brand_id']][] = (int)$r['tag_id'];
+  $l = []; foreach ($all('SELECT brand_id FROM brand_tag_lists WHERE seq IS NOT NULL ORDER BY seq') as $r) $l[] = ['brandId' => (int)$r['brand_id'], 'tagIds' => $t[$r['brand_id']] ?? []];
+  $F['brand-flavor-tags'] = $C + ['flavorTags' => $l];
+
+  $yms = array_column($all('SELECT DISTINCT ym FROM ranking_areas ORDER BY ym DESC LIMIT 2'), 'ym');
+  $month = function (string $ym) use ($db): array {
+    $g = []; $q = $db->prepare('SELECT area_id, rank_no, score, brand_id FROM rankings WHERE ym = ? ORDER BY area_id, seq'); $q->execute([$ym]);
+    foreach ($q as $r) $g[(int)$r['area_id']][] = ['rank' => (int)$r['rank_no'], 'score' => (float)$r['score'], 'brandId' => (int)$r['brand_id']];
+    $q = $db->prepare('SELECT area_id FROM ranking_areas WHERE ym = ? ORDER BY seq'); $q->execute([$ym]); $a = [];
+    foreach ($q as $r) $a[] = ['areaId' => (int)$r['area_id'], 'ranking' => $g[(int)$r['area_id']] ?? []];
+    return ['yearMonth' => $ym, 'overall' => $g[-1] ?? [], 'areas' => $a];
+  };
+  if (!$yms) throw new RuntimeException('沒有排名資料');
+  $F['rankings'] = $C + $month((string)$yms[0]);
+  if (isset($yms[1])) $F['rankings-prev'] = $month((string)$yms[1]);
+  $m = []; foreach ($all('SELECT ym, rank_no, brand_id, score FROM rankings WHERE area_id = -1 ORDER BY ym, seq') as $r) { $k = (string)$r['ym']; if (count($m[$k] ?? []) < 100) $m[$k][] = [(int)$r['rank_no'], (int)$r['brand_id'], round((float)$r['score'], 3)]; }
+  $F['rankings-history'] = ['months' => (object)array_slice($m, -120, null, true)];
+
+  $F['awards'] = ['awards' => array_map('drop_empty', $all('SELECT competition, award, year, brand, product, brewery, prefecture, category, source, note, brand_zh, brewery_zh, brand_id AS brandId FROM awards ORDER BY seq'))];
+  $F['brands-extra'] = ['items' => array_map('drop_empty', $all('SELECT brand_id AS brandId, image, image_credit AS imageCredit, description, source, tw_price AS twPrice, tw_avail AS twAvail FROM brand_extras ORDER BY seq'))];
+  $F['sakes'] = ['items' => array_map(function ($r) { return ['featured' => (bool)$r['featured']] + drop_empty($r); }, $all('SELECT id, brand_id AS brandId, name, grade, score, polish, price, tasted_on AS date, featured, notes, image, video FROM sakes ORDER BY seq'))];
+  // 店家只讀 public_shops：未審核、退回、鎖住的店和不公開的電話都不會輸出
+  $b = []; foreach ($all('SELECT sb.shop_id, sb.brand_id FROM shop_brands sb JOIN public_shops p ON p.id = sb.shop_id ORDER BY sb.shop_id, sb.pos') as $r) $b[$r['shop_id']][] = (int)$r['brand_id'];
+  $s = [];
+  foreach ($all('SELECT id, date_from AS `from`, date_until AS `until`, name, type, city, address, url, phone, geo_text AS geo, note, tier, sort_order AS `order`, intro, image FROM public_shops ORDER BY seq') as $r) {
+    $ids = implode(',', $b[$r['id']] ?? []); unset($r['id']); $s[] = ['enabled' => true] + drop_empty($r) + ['brandIds' => $ids];
+  }
+  $F['shops'] = ['shops' => $s];
+
+  $sub = function (string $t, string $c) use ($all): array { $o = []; foreach ($all("SELECT guide_id, $c FROM $t ORDER BY guide_id, pos") as $r) { $k = $r['guide_id']; unset($r['guide_id']); $o[$k][] = $r; } return $o; };
+  $fq = $sub('guide_faqs', 'q, a'); $gb = $sub('guide_brands', 'brand_id'); $gr = $sub('guide_related', 'related_id'); $G = [];
+  foreach ($all('SELECT id, title, slug AS url, category, status, publish_at, date_text AS date, updated_text AS updated, summary, cover, cover_alt, seo_title, seo_description, author, ranking, body FROM guides ORDER BY id') as $r) {
+    $r['ranking'] = (bool)$r['ranking']; $r['faq'] = $fq[$r['id']] ?? []; $r['brands'] = implode(',', array_column($gb[$r['id']] ?? [], 'brand_id')); $r['related'] = array_column($gr[$r['id']] ?? [], 'related_id'); $G[] = $r;
+  }
+  $red = []; foreach ($all('SELECT old_slug, guide_id FROM guide_slug_history ORDER BY old_slug') as $r) $red[$r['old_slug']] = $r['guide_id'];
+  return ['format' => 'sakego-export-1', 'created' => gmdate('c'), 'files' => $F, 'guides' => $G, 'redirects' => (object)$red];
+}
+function export_json(PDO $db): string {
+  $db->exec('SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ'); $db->beginTransaction(); // 匯出期間有人存檔也不會讀到一半
+  try { $x = export_bundle($db); } finally { $db->rollBack(); }
+  return json_encode($x, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+}
+
+// ---- 備份 ----
+function sql_value(PDO $db, $v): string {
+  if ($v === null) return 'NULL';
+  if (is_int($v)) return (string)$v;
+  if (is_float($v)) return json_encode($v, JSON_THROW_ON_ERROR); // 保留完整小數
+  return $db->quote((string)$v);
+}
+function table_inserts(PDO $db, string $table, string $into): Generator {
+  $rows = []; $cols = '';
+  foreach ($db->query("SELECT * FROM `$table`") as $r) {
+    if ($cols === '') $cols = '`' . implode('`,`', array_keys($r)) . '`';
+    $rows[] = '(' . implode(',', array_map(function ($v) use ($db) { return sql_value($db, $v); }, array_values($r))) . ')';
+    if (count($rows) === 300) { yield "INSERT INTO `$into` ($cols) VALUES\n" . implode(",\n", $rows); $rows = []; }
+  }
+  if ($rows) yield "INSERT INTO `$into` ($cols) VALUES\n" . implode(",\n", $rows);
+}
+// 還原方式：在 phpMyAdmin 選同一個資料庫 → 匯入這個檔案（會用備份內容取代現有資料；管理員帳號不受影響）
+function backup_sql(PDO $db): string {
+  $o = "-- 杉玉錄資料庫備份 " . gmdate('Y-m-d H:i:s') . " UTC\n-- 匯入後會用備份內容取代現有資料（管理員帳號不含在內）\nSET NAMES utf8mb4;\nSET FOREIGN_KEY_CHECKS=0;\nSTART TRANSACTION;\n";
+  $db->beginTransaction();
+  try {
+    foreach (array_reverse(BACKUP_TABLES) as $t) $o .= "DELETE FROM `$t`;\n";
+    foreach (BACKUP_TABLES as $t) foreach (table_inserts($db, $t, $t) as $q) $o .= $q . ";\n";
+  } finally { $db->rollBack(); }
+  return $o . "COMMIT;\nSET FOREIGN_KEY_CHECKS=1;\n";
+}
+// 還原演練：把備份內容寫進暫時資料表再逐列比對，不碰正式的資料表；連線結束後自動消失
+function restore_drill(PDO $db): array {
+  $bad = []; $n = 0;
+  $sum = function (string $t) use ($db): array { $h = []; foreach ($db->query("SELECT * FROM `$t`") as $r) $h[] = hash('sha256', json_encode(array_values($r), JSON_THROW_ON_ERROR)); sort($h); return $h; };
+  foreach (BACKUP_TABLES as $t) {
+    $db->exec("CREATE TEMPORARY TABLE `drill_$t` LIKE `$t`");
+    foreach (table_inserts($db, $t, "drill_$t") as $q) $db->exec($q);
+    $a = $sum($t); if ($a !== $sum("drill_$t")) $bad[] = $t; $n += count($a);
+    $db->exec("DROP TEMPORARY TABLE `drill_$t`");
+  }
+  return [$bad, $n];
+}
