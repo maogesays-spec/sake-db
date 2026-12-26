@@ -97,16 +97,18 @@ async function load() {
       all.forEach(ingest); ok = true; break;
     } catch (e) { /* 試下一個來源 */ }
   }
-  try { ingest(await getJSON(BASE + 'data/awards.json')); } catch (e) { }
+  // 其餘資料同時載入（互不相依）：比一個接一個快，Google 轉譯時也較能在時限內抓完
+  const P = [];
+  P.push((async () => { try { ingest(await getJSON(BASE + 'data/awards.json')); } catch (e) { } })());
   // 上個月的排名（每月更新時保存，用來顯示名次升降；第一次更新前沒有）
-  try { const p = cleanRankings(await getJSON(BASE + 'data/rankings-prev.json')); if (p.yearMonth && p.overall.length) D.prev = p; } catch (e) { }
-  try { SITE = cleanSite(await getJSON(BASE + 'data/site.json')); } catch (e) { }
-  try {
+  P.push((async () => { try { const p = cleanRankings(await getJSON(BASE + 'data/rankings-prev.json')); if (p.yearMonth && p.overall.length) D.prev = p; } catch (e) { } })());
+  P.push((async () => { try { SITE = cleanSite(await getJSON(BASE + 'data/site.json')); } catch (e) { } })());
+  P.push((async () => { try {
     const m = await getJSON(BASE + 'data/japan-map.json');
     const prefs = arr(m.prefectures).filter(p => /^[MmLlHhVvCcSsQqTtAaZz0-9.,\s\-eE]+$/.test(str(p.d))).map(p => ({ id: str(p.id).replace(/[^a-z]/g, ''), name: str(p.name), d: str(p.d) }));
     if (prefs.length > 40) D.map = { vb: /^[\d.\s-]+$/.test(str(m.viewBox)) ? str(m.viewBox) : '0 0 438 516', prefs };
-  } catch (e) { }
-  try {
+  } catch (e) { } })());
+  P.push((async () => { try {
     const j = await getJSON(BASE + 'data/ads.json');
     // 指定投放：縣／酒造／銘柄編號，逗號分隔；空白代表全站
     const ids = v => (Array.isArray(v) ? v : str(v).split(/[,，、\s]+/)).filter(s => String(s).trim() !== '').map(num).filter(n => Number.isInteger(n) && n >= 0);
@@ -115,20 +117,20 @@ async function load() {
     const list = (...xs) => xs.flatMap(arr).filter(live).map(ad).filter(Boolean);
     ADS = { contact: { email: str(j.contact?.email), phone: str(j.contact?.phone), url: str(j.contact?.url) }, carousel: list(j.carousel),
       railTop: list(j.railTop, arr(j.rail).slice(0, 1)), railBottom: list(j.railBottom, arr(j.rail).slice(1, 2)), banner: list(j.banner), sponsors: list(j.sponsors) };
-  } catch (e) { }
+  } catch (e) { } })());
   // 選填：人工整理的銘柄圖片與介紹 [{ brandId, image, imageCredit, description, source }]
-  try {
+  P.push((async () => { try {
     const j = await getJSON(BASE + 'data/brands-extra.json');
     for (const x of arr(j.items ?? j)) if (x && Number.isInteger(num(x.brandId))) D.extra.set(num(x.brandId), { image: imgPath(x.image), imageCredit: str(x.imageCredit), description: str(x.description), source: str(x.source),
       twPrice: str(x.twPrice).trim().slice(0, 40), twAvail: TW_AVAIL.includes(str(x.twAvail)) ? str(x.twAvail) : '' });
-  } catch (e) { }
+  } catch (e) { } })());
   // 專欄／指南（scripts/build-guides.mjs 產生；HTML 已在建置時過濾）
-  try { const j = await getJSON(BASE + 'data/guides.json'); D.guides = arr(j.guides).map(cleanGuide).filter(Boolean);
+  P.push((async () => { try { const j = await getJSON(BASE + 'data/guides.json'); D.guides = arr(j.guides).map(cleanGuide).filter(Boolean);
     D.guideRedirects = Object.fromEntries(Object.entries(j.redirects && typeof j.redirects === 'object' ? j.redirects : {}).filter(([o, n]) => GSLUG.test(o) && GSLUG.test(str(n)))); } catch (e) { }
   { const m = location.pathname.slice(BASE.length).match(/^guide\/preview\/([\w-]{1,64})\/?$/);
-    if (m && !window.__SSR__) try { const g = cleanGuide(await getJSON(BASE + 'data/guide-preview/' + m[1] + '.json')); if (g) D.previews.set(g.id, g); } catch (e) { } }
+    if (m && !window.__SSR__) try { const g = cleanGuide(await getJSON(BASE + 'data/guide-preview/' + m[1] + '.json')); if (g) D.previews.set(g.id, g); } catch (e) { } } })());
   // 選填：毛哥說評過的酒款（後台「酒款評分」）
-  try {
+  P.push((async () => { try {
     const j = await getJSON(BASE + 'data/sakes.json'), seen = new Set();
     for (const s of arr(j.items)) {
       if (!s || typeof s !== 'object') continue;
@@ -142,9 +144,9 @@ async function load() {
         video: /^https:\/\/(www\.|m\.)?(youtube\.com|youtu\.be|tiktok\.com|instagram\.com|facebook\.com|threads\.net)\//.test(video) ? video : '',
         date: /^\d{4}(-\d{2}){0,2}$/.test(str(s.date)) ? str(s.date) : '', featured: s.featured === true });
     }
-  } catch (e) { }
+  } catch (e) { } })());
   // 選填：台灣販售店家（後台「台灣店家」）
-  try {
+  P.push((async () => { try {
     const j = await getJSON(BASE + 'data/shops.json');
     const ids = v => (Array.isArray(v) ? v : str(v).split(/[,，、\s]+/)).filter(s => String(s).trim() !== '').map(num).filter(n => Number.isInteger(n) && n >= 0);
     D.shops = arr(j.shops).filter(live).map(s => s && typeof s === 'object' ? {
@@ -154,13 +156,14 @@ async function load() {
       tier: SHOP_TIERS.includes(str(s.tier)) ? str(s.tier) : '免費', order: Number.isFinite(num(s.order)) ? num(s.order) : 999,
       until: /^\d{4}-\d{2}-\d{2}$/.test(str(s.until)) ? str(s.until) : '', image: imgPath(s.image), intro: str(s.intro), ...geo(s.geo),
     } : null).filter(s => s && s.name);
-  } catch (e) { }
+  } catch (e) { } })());
   // 選填：店家版位方案與價格（後台「台灣店家」→「店家版位方案」）
-  try {
+  P.push((async () => { try {
     const j = await getJSON(BASE + 'data/shop-plans.json');
     D.shopPlans = { show: j.show === true, note: str(j.note), boostKm: num(j.boostKm) >= 0 && num(j.boostKm) <= 50 ? num(j.boostKm) : 5, plans: arr(j.plans).filter(p => p && typeof p === 'object' && str(p.name)).map(p => ({
       tier: SHOP_TIERS.includes(str(p.tier)) ? str(p.tier) : '推薦', name: str(p.name), price: str(p.price), period: str(p.period), features: str(p.features) })) };
-  } catch (e) { }
+  } catch (e) { } })());
+  await Promise.all(P);
   return ok;
 }
 
