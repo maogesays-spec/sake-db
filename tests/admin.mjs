@@ -6,10 +6,10 @@ import { fileURLToPath } from 'node:url';
 import { join, dirname } from 'node:path';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..'), PORT = 8099, URL0 = `http://127.0.0.1:${PORT}`;
 const sql = q => execFileSync('mysql', ['-uroot', '-proot', '-N', 'sakego_ci', '-e', q], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
-const rnd = () => randomBytes(16).toString('hex'), setup = rnd(), pass = rnd(), CFG = join(ROOT, 'sakego-config.php');
+const DB = 'root', fails = [], rnd = () => randomBytes(16).toString('hex'), setup = rnd(), pass = rnd(), sync = rnd() + rnd(), CFG = join(ROOT, 'sakego-config.php');
 if (existsSync(CFG)) throw new Error('已經有設定檔，停止測試');
-const config = extra => writeFileSync(CFG, `<?php\nreturn [\n  'db_host' => '127.0.0.1',\n  'db_name' => 'sakego_ci',\n  'db_user' => 'root',\n  'db_pass' => 'root',\n  'setup_code' => '${setup}',\n${extra}\n];\n`);
-let bad = 0; const t = (n, ok, info = '') => { console.log((ok ? 'ok   ' : 'FAIL ') + n + (ok ? '' : ' ' + String(info).slice(0, 400))); if (!ok) bad++; };
+const config = extra => writeFileSync(CFG, `<?php\nreturn [\n  'db_host' => '127.0.0.1',\n  'db_name' => 'sakego_ci',\n  'db_user' => 'root',\n  'db_pass' => '${DB}',\n  'setup_code' => '${setup}',\n  'sync_key' => '${sync}',\n${extra}\n];\n`);
+let bad = 0; const t = (n, ok, info = '') => { console.log((ok ? 'ok   ' : 'FAIL ') + n + (ok ? '' : ' ' + String(info).slice(0, 400))); if (!ok) { bad++; fails.push(n); } };
 
 class Browser {
   jar = new Map(); html = ''; status = 0;
@@ -29,7 +29,7 @@ class Browser {
   has(s) { return this.html.includes(s); }
   title() { return this.html.match(/<h1>(.*?)<\/h1>/)?.[1] ?? ''; }
 }
-const b32 = s => { let bits = ''; for (const c of s) bits += 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'.indexOf(c).toString(2).padStart(5, '0'); return Buffer.from(bits.match(/.{8}/g).map(x => parseInt(x, 2))); };
+const b32 = s => { let bits = ''; for (const c of s) bits += (c >= 'A' ? c.charCodeAt(0) - 65 : +c + 24).toString(2).padStart(5, '0'); return Buffer.from(bits.match(/.{8}/g).map(x => parseInt(x, 2))); };
 const code = (secret, d = 0) => { const m = Buffer.alloc(8); m.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30000) + d)); const h = createHmac('sha1', secret).update(m).digest(), o = h[19] & 15; return String((h.readUInt32BE(o) & 0x7fffffff) % 1e6).padStart(6, '0'); };
 const wrong = secret => { const ok = [-2, -1, 0, 1, 2].map(d => code(secret, d)); let c = '000000'; while (ok.includes(c)) c = String(+c + 1).padStart(6, '0'); return c; };
 const settle = async () => { const left = 30 - (Date.now() / 1000) % 30; if (left < 6) await new Promise(r => setTimeout(r, (left + 0.5) * 1000)); }; // 避開換號的瞬間
@@ -65,7 +65,7 @@ try {
   for (const p of ['?p=log', '?p=ads', '?p=security', '?shop=1']) { await a.go('/manage/' + p); t('綁定前不能開 ' + p, a.title() === '綁定手機驗證碼', a.html); }
   await a.go('/manage/?p=backup', { do: 'dl_backup' }); t('綁定前不能下載備份', a.title() === '綁定手機驗證碼' && !a.has('INSERT INTO'), a.html);
   let s = secretOf(a); await a.go('/manage/', { do: 'otp_bind', code: wrong(s) }); t('數字錯誤不會綁定', a.has('數字不正確') && sql('SELECT COUNT(*) FROM admin_otp') === '0', a.html); t('重試時金鑰不變', secretOf(a).equals(s));
-  await settle(); const first = code(s); await a.go('/manage/', { do: 'otp_bind', code: first }); let rc = codesOf(a); t('綁定成功並顯示 10 組備援碼', rc.length === 10 && new Set(rc).size === 10, a.html); t('備援碼頁不留快取', a.headers.get('cache-control') === 'no-store');
+  await settle(); const first = code(s); await a.go('/manage/', { do: 'otp_bind', code: first }); let rc = codesOf(a); t('綁定成功並顯示 10 組備援碼', rc.length === 10 && new Set(rc).size === 10, a.html); t('備援碼頁不留快取', (a.headers.get('cache-control') || '').includes('no-store'), a.headers.get('cache-control'));
   await a.go('/manage/'); t('綁定後進入後台', a.title() === '店家審核' && !a.has('尚未啟用'), a.html);
   t('資料庫沒有密鑰和備援碼原文', /^v1:/.test(sql('SELECT secret_enc FROM admin_otp')) && sql("SELECT COUNT(*) FROM admin_recovery WHERE code_hash LIKE '$2y$%'") === '10');
   // 4. 重新登入
@@ -99,4 +99,4 @@ try {
   const no = await fetch(URL0 + '/manage/export.php?rev=1'); t('沒有同步金鑰不能匯出', no.status === 401);
   const warn = log.split('\n').filter(l => /PHP (Warning|Notice|Deprecated|Fatal|Parse)|Uncaught/.test(l)); t('PHP 沒有任何警告', !warn.length, warn.slice(0, 5).join('\n'));
 } finally { php.kill(); rmSync(CFG, { force: true }); }
-console.log(bad ? `\n${bad} 項失敗` : '\n全部通過'); process.exit(bad ? 1 : 0);
+console.log(bad ? `\n${bad} 項失敗：${fails.join('、')}` : '\n全部通過'); process.exit(bad ? 1 : 0);
