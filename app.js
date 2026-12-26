@@ -1426,12 +1426,18 @@ function parsePath() {
 }
 function go(href, replace) { history[replace ? 'replaceState' : 'pushState'](null, '', href); route(); }
 const ROUTES = ['', 'areas', 'area', 'brewery', 'brand', 'sake', 'ranking', 'awards', 'search', 'privacy', 'terms', 'advertise', 'shops', 'lookup', 'join', 'guide'];
+// 預先產生的頁面（有 canonical、不是 noindex）：第一次載入時若瀏覽器端資料讀取失敗或不完整，
+// 保留伺服器產生的內容與 meta，不改成「找不到這一頁」（避免 Google 轉譯時因資料檔失敗而判成 noindex）
+const SSR_OK = !window.__SSR__ && !!document.querySelector('link[rel="canonical"]') && !/noindex/.test(document.querySelector('meta[name="robots"]')?.content || '');
+let FIRST = true;
 function route() {
-  if (!D.brands.length) { app.innerHTML = pageLoader(); bindLoader(); return; }
+  const first = FIRST; FIRST = false;
+  if (!D.brands.length) { if (first && SSR_OK) return; app.innerHTML = pageLoader(); bindLoader(); return; }
   let [k, v] = parsePath();
   // 專欄：舊網址轉到新網址；找不到的文章顯示 404
   if (k === 'guide') { const r = guideResolve(v); if (r.redirect) { history.replaceState(null, '', r.redirect + location.hash); return route(); } if (!r.type) k = '404'; }
   if (!ROUTES.includes(k) || (['area', 'brewery', 'brand', 'sake'].includes(k) && !Number.isFinite(v))) k = '404';
+  if (k === '404' && first && SSR_OK) return;
   let nav = 'home';
   // 店家登錄頁含個人資料欄位：停用 Google Analytics（離開後恢復）
   if (SITE.gaId) window['ga-disable-' + SITE.gaId] = k === 'join';
