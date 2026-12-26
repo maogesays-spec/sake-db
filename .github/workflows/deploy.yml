@@ -134,6 +134,20 @@ jobs:
             if (!/^[A-Za-z0-9+\/=._-]{40,600}$/.test(t)) { console.error("LINE_CHANNEL_ACCESS_TOKEN 格式不對"); process.exit(1); }
             require("fs").writeFileSync("_site_cpanel/api/_data/line-secrets.php", `<?php\nreturn [\x27secret\x27 => \x27${s}\x27, \x27token\x27 => \x27${t}\x27];\n`, { mode: 0o600 });
             console.log("已寫入 LINE 金鑰");'
+      # 網頁網址帶有樣式檔的版本號：網頁先到、樣式檔後到時，Cloudflare 會把舊樣式存在新版本號底下好幾小時
+      # 這一步失敗不影響發布，下一步仍會完整上傳
+      - name: 先上傳樣式與程式檔
+        continue-on-error: true
+        env:
+          FTP_SERVER: ${{ secrets.FTP_SERVER }}
+          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+        run: |
+          for f in styles.css app.js; do
+            node -e 'const q = s => "\"" + s.replace(/[\\"]/g, "\\$&") + "\""; process.stdout.write("user = " + q(process.env.FTP_USERNAME + ":" + process.env.FTP_PASSWORD) + "\n")' \
+              | curl -sS --fail --config - --ssl-reqd --connect-timeout 20 --max-time 90 --retry 2 -T "_site_cpanel/$f" "ftp://$FTP_SERVER/$f"
+            echo "已上傳 $f"
+          done
       - name: 透過 FTP 上傳到遠振
         uses: SamKirkland/FTP-Deploy-Action@8e83cea8672e3fbcbb9fdafff34debf6ae4c5f65 # v4.3.5（第三方，會拿到 FTP 密碼，務必鎖定 SHA）
         with:
