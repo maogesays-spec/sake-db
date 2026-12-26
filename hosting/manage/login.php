@@ -82,7 +82,7 @@ function security_page(PDO $db, string $me, string $csrf, bool $isPost): void {
     if (!crypto_ok()) page('登入安全', '<p class="msg bad">主機的 PHP 沒有需要的加密功能（OpenSSL AES-256-GCM），還不能啟用驗證碼。</p>');
     $bad = (string)(app_config()['data_key'] ?? '') !== '';
     page('登入安全', ($bad ? '<p class="msg bad">設定檔的 data_key 格式不對，應該是 64 個 0–9、a–f 的字元。</p>' : '') . '<div class="card"><h2>啟用手機驗證碼</h2><p>1. 複製下面這一行。每次重新整理都會換一組，用哪一組都可以：</p><p><code>' . h("  'data_key' => '" . bin2hex(random_bytes(32)) . "',") . '</code></p>'
-      . '<p>2. <b>先把這一行另外保存一份</b>（例如密碼管理程式）。遺失的話，之後加密的個資會永遠打不開。不要貼到聊天。</p><p>3. 到 cPanel 的檔案管理員，編輯 sakego-config.php，貼在 <code>];</code> 的上一行，儲存。</p><p>4. 回到這裡重新整理，就會出現 QR code。</p><p><a href="/manage/?p=security">重新整理</a></p></div>');
+      . '<p>2. <b>先把這一行另外保存一份</b>（例如密碼管理程式）。遺失的話，之後加密的個資會永遠打不開。不要貼到聊天。</p><p>3. 到 cPanel 的檔案管理員，編輯 sakego-config.php，貼在 <code>];</code> 的上一行，儲存。</p><p>4. 等幾秒，回到這裡重新整理，就會出現 QR code。還是這個畫面的話，過一分鐘再試一次，不用重貼。</p><p><a href="/manage/?p=security">重新整理</a></p></div>');
   }
   if (time() - (int)($_SESSION['rebind_at'] ?? 0) <= 600) enroll_page($db, $me, $csrf, $isPost, true);
   $e = '';
