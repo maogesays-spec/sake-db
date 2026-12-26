@@ -16,10 +16,18 @@ function parse_geo(string $v): ?array {
   $la = (float)$m[1]; $ln = (float)$m[2];
   return $la > 21 && $la < 27 && $ln > 118 && $ln < 123 ? [$la, $ln] : null;
 }
+// 單支銘柄的版位：[順序（沒填是 null）, 是否贊助]；兩個都沒設定回 null。資料表還沒有這兩欄時也是 null
+function slot_of(array $r): ?array {
+  $o = isset($r['sort_order']) ? (int)$r['sort_order'] : null; $s = !empty($r['sponsored']);
+  return $o === null && !$s ? null : [$o, $s];
+}
 // 從資料庫讀公開店家，清理規則與 app.js 相同
 function shops_from_db(PDO $db): array {
-  $brands = [];
-  foreach ($db->query('SELECT sb.shop_id, sb.brand_id FROM shop_brands sb JOIN public_shops p ON p.id = sb.shop_id ORDER BY sb.shop_id, sb.pos') as $r) $brands[(int)$r['shop_id']][] = (int)$r['brand_id'];
+  $brands = $slots = [];
+  foreach ($db->query('SELECT sb.* FROM shop_brands sb JOIN public_shops p ON p.id = sb.shop_id ORDER BY sb.shop_id, sb.pos') as $r) {
+    $brands[(int)$r['shop_id']][] = (int)$r['brand_id'];
+    if ($x = slot_of($r)) $slots[(int)$r['shop_id']][(int)$r['brand_id']] = $x;
+  }
   $out = [];
   foreach ($db->query('SELECT * FROM public_shops ORDER BY seq') as $r) {
     if ((string)$r['name'] === '') continue;
@@ -34,15 +42,22 @@ function shops_from_db(PDO $db): array {
       'tier' => in_array((string)$r['tier'], SHOP_TIERS, true) ? (string)$r['tier'] : '免費',
       'order' => $r['sort_order'] === null ? 999 : (int)$r['sort_order'],
       'from' => (string)($r['date_from'] ?? ''), 'until' => (string)($r['date_until'] ?? ''),
-      'brandIds' => $brands[(int)$r['id']] ?? [],
+      'brandIds' => $brands[(int)$r['id']] ?? [], 'slots' => $slots[(int)$r['id']] ?? [],
     ];
   }
   return $out;
 }
-// 與 app.js 的 shopSort 相同：版位 → 排序 → 網路商店在後 → 縣市 → 店名（中文筆畫）
-function shop_sort(array $list): array {
+// 要標「贊助」：整家店的付費版位，或這支銘柄的贊助版位
+function shop_paid(array $s, ?int $brand): bool { return $s['tier'] !== '免費' || ($brand !== null && !empty($s['slots'][$brand][1])); }
+// 與 app.js 的 shopSort、brandShopSort 相同。有指定銘柄時先看：贊助 → 這支酒的人工順序；
+// 其餘照原規則：版位 → 排序 → 網路商店在後 → 縣市 → 店名（中文筆畫）
+function shop_sort(array $list, ?int $brand = null): array {
   $col = class_exists('Collator') ? new Collator('zh-Hant') : null;
-  usort($list, function ($a, $b) use ($col) {
+  usort($list, function ($a, $b) use ($col, $brand) {
+    if ($brand !== null) {
+      $x = shop_paid($b, $brand) <=> shop_paid($a, $brand); if ($x) return $x;
+      $x = ($a['slots'][$brand][0] ?? PHP_INT_MAX) <=> ($b['slots'][$brand][0] ?? PHP_INT_MAX); if ($x) return $x;
+    }
     $x = array_search($a['tier'], SHOP_TIERS, true) <=> array_search($b['tier'], SHOP_TIERS, true);
     if ($x) return $x;
     $x = $a['order'] <=> $b['order']; if ($x) return $x;
@@ -64,7 +79,7 @@ function with_shops(array $D, array $shops): array {
   foreach ($shops as $s) foreach ($s['brandIds'] as $id) if (isset($D['brands'][$id])) $by[$id][] = $s;
   foreach ($by as $id => $list) {
     $o = [];
-    foreach (shop_sort($list) as $s) $o[] = ['name' => $s['name'], 'type' => $s['type'], 'city' => $s['city'], 'address' => $s['address'], 'phone' => $s['phone'], 'url' => $s['url'], 'tier' => $s['tier'], 'sponsored' => $s['tier'] !== '免費'];
+    foreach (shop_sort($list, (int)$id) as $s) $o[] = ['name' => $s['name'], 'type' => $s['type'], 'city' => $s['city'], 'address' => $s['address'], 'phone' => $s['phone'], 'url' => $s['url'], 'tier' => $s['tier'], 'sponsored' => shop_paid($s, (int)$id)];
     $D['brands'][$id]['shops'] = $o;
   }
   $D['shopsGeo'] = [];
@@ -72,7 +87,7 @@ function with_shops(array $D, array $shops): array {
     if ($s['lat'] === null) continue;
     $ids = [];
     foreach ($s['brandIds'] as $id) if (isset($D['brands'][$id])) $ids[] = $id;
-    $D['shopsGeo'][] = ['name' => $s['name'], 'type' => $s['type'], 'city' => $s['city'], 'address' => $s['address'], 'url' => $s['url'], 'phone' => $s['phone'], 'lat' => (float)$s['lat'], 'lng' => (float)$s['lng'], 'tier' => $s['tier'], 'brands' => $ids];
+    $D['shopsGeo'][] = ['name' => $s['name'], 'type' => $s['type'], 'city' => $s['city'], 'address' => $s['address'], 'url' => $s['url'], 'phone' => $s['phone'], 'lat' => (float)$s['lat'], 'lng' => (float)$s['lng'], 'tier' => $s['tier'], 'brands' => $ids, 'slots' => $s['slots'] ?? []];
   }
   $D['v'] .= '-' . substr(hash('sha256', (string)json_encode($shops)), 0, 8); // 店家一有變動，查詢快取就換新
   return $D;

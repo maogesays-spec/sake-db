@@ -37,10 +37,14 @@ function export_bundle(PDO $db): array {
   $F['brands-extra'] = ['items' => array_map('drop_empty', $all('SELECT brand_id AS brandId, image, image_credit AS imageCredit, description, source, tw_price AS twPrice, tw_avail AS twAvail FROM brand_extras ORDER BY seq'))];
   $F['sakes'] = ['items' => array_map(function ($r) { return ['featured' => (bool)$r['featured']] + drop_empty($r); }, $all('SELECT id, brand_id AS brandId, name, grade, score, polish, price, tasted_on AS date, featured, notes, image, video FROM sakes ORDER BY seq'))];
   // 店家只讀 public_shops：未審核、退回、鎖住的店和不公開的電話都不會輸出
-  $b = []; foreach ($all('SELECT sb.shop_id, sb.brand_id FROM shop_brands sb JOIN public_shops p ON p.id = sb.shop_id ORDER BY sb.shop_id, sb.pos') as $r) $b[$r['shop_id']][] = (int)$r['brand_id'];
+  $b = $sl = [];
+  foreach ($all('SELECT sb.* FROM shop_brands sb JOIN public_shops p ON p.id = sb.shop_id ORDER BY sb.shop_id, sb.pos') as $r) {
+    $b[$r['shop_id']][] = (int)$r['brand_id'];
+    if ($x = slot_of($r)) $sl[$r['shop_id']][] = ['brandId' => (int)$r['brand_id'], 'order' => $x[0], 'sponsored' => $x[1]];
+  }
   $s = [];
   foreach ($all('SELECT id, date_from AS `from`, date_until AS `until`, name, type, city, address, url, phone, geo_text AS geo, note, tier, sort_order AS `order`, intro, image FROM public_shops ORDER BY seq') as $r) {
-    $ids = implode(',', $b[$r['id']] ?? []); unset($r['id']); $s[] = ['enabled' => true] + drop_empty($r) + ['brandIds' => $ids];
+    $ids = implode(',', $b[$r['id']] ?? []); $x = $sl[$r['id']] ?? []; unset($r['id']); $s[] = ['enabled' => true] + drop_empty($r) + ['brandIds' => $ids] + ($x ? ['slots' => $x] : []); // 沒設定版位的店，輸出和以前完全一樣
   }
   $F['shops'] = ['shops' => $s];
   // 網站設定、廣告、店家方案：後台還沒存過（或還沒有這個資料表）時不輸出，建置時沿用 GitHub 上的檔案
