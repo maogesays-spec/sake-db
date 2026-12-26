@@ -127,12 +127,12 @@ export default async function buildApi({ ROOT, OUT, D, IDX, SITE, VERSION, REGIO
       foods: ch ? foodsFor(ch) : [],
       awards: (IDX.awardsByBrand.get(b.id) || []).map(a => ({ year: a.year || null, competition: a.competition, award: a.award, product: a.product || '', category: a.category || '' })),
       sakes: (IDX.sakesByBrand?.get(b.id) || []).map(s => ({ id: s.id, name: s.name, grade: s.grade, score: s.score, polish: s.polish, price: s.price, date: s.date })),
-      shops: (shopsBy.get(b.id) || []).map(s => { const t = tierOf(s); return { name: s.name, type: s.type, city: s.city, address: s.address || '', phone: s.phone || '', url: s.url, tier: t, sponsored: t !== '免費' }; }),
+      shops: (shopsBy.get(b.id) || []).map(s => { const t = tierOf(s); return { name: s.name, type: s.type, city: s.city, address: s.address || '', phone: s.phone || '', url: s.url, tier: t, sponsored: t !== '免費' || !!s.slots?.[b.id]?.[1] }; }),
     };
   }
   // 附近店家（有座標的店家；LINE 位置訊息、Muse 用）
   const shopsGeo = (D.shops || []).filter(x => x.lat != null).map(x => ({ name: x.name, type: x.type, city: x.city, address: x.address, url: x.url, phone: x.phone,
-    lat: x.lat, lng: x.lng, tier: tierOf(x), brands: x.brandIds.filter(id => brands[id]) }));
+    lat: x.lat, lng: x.lng, tier: tierOf(x), brands: x.brandIds.filter(id => brands[id]), slots: x.slots || {} }));
   const boostKm = D.shopPlans?.boostKm ?? 5;
   // 第二版：酒造搜尋、得獎、地區
   const brewSearch = D.breweries.map(w => [w.id, fold(w.name) + '|' + fold(w.zh)]);
