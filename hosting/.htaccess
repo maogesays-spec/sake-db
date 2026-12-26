@@ -31,7 +31,7 @@ ErrorDocument 404 /404.html
 
 # FTP 部署工具留在主機上的同步紀錄（含所有檔案清單與雜湊），不對外公開
 <IfModule mod_authz_core.c>
-  <Files ".ftp-deploy-sync-state.json">
+  <FilesMatch "^\.ftp-deploy-">
     Require all denied
-  </Files>
+  </FilesMatch>
 </IfModule>
