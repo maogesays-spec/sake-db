@@ -529,7 +529,7 @@ function pageContact() {
       <label>稱呼 *<input name="name" required maxlength="50" autocomplete="name"></label>
       <div class="join-2"><label>Email<small class="join-tip">Email 和 LINE ID 請至少填一項，方便回覆您</small><input name="email" type="email" maxlength="120" autocomplete="email"></label><label>LINE ID<small class="join-tip">請填 ID，不是顯示名稱</small><input name="line" maxlength="50" autocomplete="off"></label></div>
       <label>內容 *<textarea name="body" rows="7" required maxlength="2000"></textarea></label>
-      <div class="trap" aria-hidden="true"><label>請留白<input name="website" tabindex="-1" autocomplete="off"></label></div>
+      <div class="trap" hidden aria-hidden="true"><label>請留白<input name="website" tabindex="-1" autocomplete="off"></label></div>
       <p class="form-note">資料僅用於回覆本次聯絡，不會用於其他用途；加密保存 1 年後刪除，您也可以隨時要求刪除。詳見<a href="${U('privacy')}">隱私權政策</a>。</p>
       <p class="join-err" id="cform-err" role="alert"></p>
       <div><button type="submit" class="btn-gold">送出</button></div>
