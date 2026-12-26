@@ -35,7 +35,7 @@ const OTP_TABLES = [
 ];
 const OTP_MAX_FAIL = 5;
 function base32(string $b): string {
-  $a = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'; $bits = ''; $o = '';
+  $a = implode('', range('A', 'Z')) . '234567'; $bits = ''; $o = '';
   foreach (str_split($b) as $c) $bits .= str_pad(decbin(ord($c)), 8, '0', STR_PAD_LEFT);
   foreach (str_split($bits, 5) as $x) $o .= $a[(int)bindec(str_pad($x, 5, '0'))];
   return $o;
@@ -79,7 +79,7 @@ function otp_check(PDO $db, string $u, string $code): array {
 function recovery_left(PDO $db, string $u): int { $q = $db->prepare('SELECT COUNT(*) FROM admin_recovery WHERE username = ? AND used_at IS NULL'); $q->execute([$u]); return (int)$q->fetchColumn(); }
 // 換一批備援碼：只回傳這一次，資料庫只存雜湊
 function recovery_new(PDO $db, string $u): array {
-  $a = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; $o = [];
+  $a = str_replace(['I', 'O'], '', implode('', range('A', 'Z'))) . '23456789'; // 不用容易看錯的 I、O、0、1 $o = [];
   $db->prepare('DELETE FROM admin_recovery WHERE username = ?')->execute([$u]);
   for ($i = 0; $i < 10; $i++) {
     $c = ''; for ($j = 0; $j < 10; $j++) $c .= $a[random_int(0, 31)];
