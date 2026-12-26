@@ -13,4 +13,5 @@ input,select,textarea,button{font:inherit;padding:8px;border:1px solid #aaa;bord
 .pv{display:block;max-width:240px;max-height:240px;margin:8px 0;border:1px solid #ddd}
 .kv th{width:110px;color:#555}.pre{white-space:pre-wrap;word-break:break-word}.badge{display:inline-block;min-width:20px;padding:0 6px;border-radius:10px;background:#a3261c;color:#fff;font-size:13px;text-align:center}
 @media(max-width:700px){.kv th{display:block;width:auto;border:0;padding:6px 8px 0}}
+.num{width:90px}.n1{font-weight:700;font-size:18px}
 .qr{width:240px;height:240px;background:#fff}code{font-size:17px;word-break:break-all}

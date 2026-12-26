@@ -1,6 +1,6 @@
 DirectoryIndex index.php
 # 新後台：內部檔案不能直接開啟，不收錄、不允許嵌入
-<FilesMatch "^(check|data|login|inbox)\.php$">
+<FilesMatch "^(check|data|login|inbox|slots)\.php$">
   <IfModule mod_authz_core.c>
     Require all denied
   </IfModule>

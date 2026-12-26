@@ -23,7 +23,7 @@ function page(string $title, string $body, bool $nav = true): void {
   $ver = function (string $f): string { return '/manage/' . $f . '?v=' . substr((string)md5_file(__DIR__ . '/' . $f), 0, 10); }; // 檔案一更新網址就跟著變，避免 Cloudflare 與瀏覽器繼續用舊檔
   echo '<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' . h($title) . '｜杉玉錄後台</title><link rel="stylesheet" href="' . $ver('admin.css') . '"><script src="' . $ver('admin.js') . '" defer></script></head><body>'
     . '<div class="test">正式網站：儲存後，網站約 1 小時內自動更新；API 與 LINE 的店家資料立即更新</div>'
-    . ($nav ? '<nav><a href="/manage/">店家審核</a><a href="/manage/?p=inbox">聯絡訊息' . (($GLOBALS['UNREAD'] ?? 0) > 0 ? ' <span class="badge">' . (int)$GLOBALS['UNREAD'] . '</span>' : '') . '</a><a href="/manage/?p=data&amp;e=awards">得獎</a><a href="/manage/?p=data&amp;e=brand_extras">銘柄補充</a><a href="/manage/?p=data&amp;e=sakes">酒款評分</a><a href="/manage/?p=guide">專欄</a><a href="/manage/?p=ads">廣告</a><a href="/manage/?p=plans">店家方案</a><a href="/manage/?p=site">網站設定</a><a href="/manage/?p=backup">備份與匯出</a><a href="/manage/?p=log">操作紀錄</a><a href="/manage/?p=security">登入安全</a><form method="post"><input type="hidden" name="csrf" value="' . h($_SESSION['csrf']) . '"><button name="do" value="logout">登出</button></form></nav>' : '')
+    . ($nav ? '<nav><a href="/manage/">店家審核</a><a href="/manage/?p=slots">哪裡買排序</a><a href="/manage/?p=inbox">聯絡訊息' . (($GLOBALS['UNREAD'] ?? 0) > 0 ? ' <span class="badge">' . (int)$GLOBALS['UNREAD'] . '</span>' : '') . '</a><a href="/manage/?p=data&amp;e=awards">得獎</a><a href="/manage/?p=data&amp;e=brand_extras">銘柄補充</a><a href="/manage/?p=data&amp;e=sakes">酒款評分</a><a href="/manage/?p=guide">專欄</a><a href="/manage/?p=ads">廣告</a><a href="/manage/?p=plans">店家方案</a><a href="/manage/?p=site">網站設定</a><a href="/manage/?p=backup">備份與匯出</a><a href="/manage/?p=log">操作紀錄</a><a href="/manage/?p=security">登入安全</a><form method="post"><input type="hidden" name="csrf" value="' . h($_SESSION['csrf']) . '"><button name="do" value="logout">登出</button></form></nav>' : '')
     . '<main>' . ($nav && empty($_SESSION['otp']) ? '<p class="msg bad">尚未啟用手機驗證碼。<a href="/manage/?p=security">現在設定</a></p>' : '') . '<h1>' . h($title) . '</h1>' . ($m !== '' ? '<p class="msg" role="status">' . h($m) . '</p>' : '') . $body . '</main></body></html>';
   exit;
 }
@@ -99,6 +99,7 @@ $p = is_string($_GET['p'] ?? null) ? $_GET['p'] : '';
 if ($p === 'data' || $p === 'guide' || $p === 'site' || $p === 'ads' || $p === 'plans') { require __DIR__ . '/data.php'; if ($p === 'site') site_page($db, $me, $csrf, $isPost); if ($p === 'ads') ads_page($db, $me, $csrf, $isPost); if ($p === 'plans') plans_page($db, $me, $csrf, $isPost); if ($p === 'data') data_page($db, $me, $csrf, $isPost); guide_page($db, $me, $csrf, $isPost); }
 if ($p === 'inbox') { require_once dirname(__DIR__) . '/inc/export.php'; inbox_page($db, $me, $csrf, $isPost); }
 if ($p === 'security') security_page($db, $me, $csrf, $isPost);
+if ($p === 'slots') { require __DIR__ . '/slots.php'; slots_page($db, $me, $csrf, $isPost); }
 if ($p === 'backup') {
   if ($isPost) {
     require_once dirname(__DIR__) . '/inc/export.php'; @ini_set('memory_limit', '256M');
@@ -252,7 +253,7 @@ if (isset($_GET['shop'])) {
     . ($s['review_lock'] !== '' ? '<label class="c"><input type="checkbox" name="unlock"> 已用電話確認地址，解除鎖定</label>' : '') . '<button name="do" value="save" class="ok">儲存</button></form>';
   if ($show !== '') $b .= '<p class="msg" data-reveal>不公開的手機：<b>' . h($show) . '</b> <button type="button" data-copy="' . h($show) . '">複製</button>　離開這頁或 5 分鐘後會自動隱藏。</p>';
   elseif ($priv !== '' && !empty($_SESSION['otp'])) $b .= '<form method="post" class="card">' . $csrf . '<input type="hidden" name="id" value="' . $id . '"><h2>顯示不公開的手機</h2><p>需要聯絡店家時才打開，每次查看都會留下紀錄。</p><label>手機 App 上的 6 位數字<input name="code" required inputmode="numeric" autocomplete="one-time-code" maxlength="8"></label><button name="do" value="phone_show" class="ok">顯示手機</button></form>';
-  if ($ids !== '') { $q = $db->prepare('SELECT b.id, b.zh FROM shop_brands sb JOIN brands b ON b.id = sb.brand_id WHERE sb.shop_id = ? ORDER BY sb.pos'); $q->execute([$id]); $l = []; foreach ($q as $r) $l[] = $r['zh'] . '（' . $r['id'] . '）'; $b .= '<p>目前銘柄：' . h(implode('、', $l)) . '</p>'; }
+  if ($ids !== '') { $q = $db->prepare('SELECT b.id, b.zh FROM shop_brands sb JOIN brands b ON b.id = sb.brand_id WHERE sb.shop_id = ? ORDER BY sb.pos'); $q->execute([$id]); $l = []; foreach ($q as $r) $l[] = '<a href="?p=slots&amp;b=' . (int)$r['id'] . '">' . h($r['zh']) . '（' . (int)$r['id'] . '）</a>'; $b .= '<p>目前銘柄（點銘柄可調整店家順序）：' . implode('、', $l) . '</p>'; }
   $bq = is_string($_GET['bq'] ?? null) ? mb_substr(trim($_GET['bq']), 0, 40, 'UTF-8') : '';
   $b .= '<form class="bar"><input type="hidden" name="shop" value="' . $id . '"><input name="bq" value="' . h($bq) . '" placeholder="查銘柄編號，例如 西條鶴" aria-label="查銘柄編號"><button>查詢</button></form>';
   if ($bq !== '') {
