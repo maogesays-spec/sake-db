@@ -39,7 +39,7 @@ const fresh = () => sql("UPDATE admin_otp SET last_step = 0; DELETE FROM login_a
 
 config('');
 const link = join(ROOT, 'hosting', 'data'); if (!existsSync(link)) symlinkSync(join(ROOT, 'data'), link);
-let log = ''; const php = spawn('php', ['-d', 'error_reporting=E_ALL', '-d', 'log_errors=1', '-S', `127.0.0.1:${PORT}`, '-t', join(ROOT, 'hosting')], { stdio: ['ignore', 'ignore', 'pipe'] });
+let log = ''; const php = spawn('php', ['-d', 'error_reporting=E_ALL', '-d', 'log_errors=1', '-d', 'opcache.enable=0', '-S', `127.0.0.1:${PORT}`, '-t', join(ROOT, 'hosting')], { stdio: ['ignore', 'ignore', 'pipe'] });
 php.stderr.on('data', d => { log += d; });
 try {
   for (let i = 0; i < 50; i++) { try { await fetch(URL0 + '/manage/admin.css'); break; } catch { await new Promise(r => setTimeout(r, 100)); } }
