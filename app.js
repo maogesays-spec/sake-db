@@ -78,10 +78,19 @@ function cleanRankings(json) {
   const rk = r => ({ rank: num(r.rank), score: num(r.score), brandId: num(r.brandId) });
   return { yearMonth: /^\d{6}$/.test(str(json?.yearMonth)) ? str(json.yearMonth) : '', overall: arr(json?.overall).map(rk), areas: arr(json?.areas).map(a => ({ areaId: num(a.areaId), ranking: arr(a.ranking).map(rk) })) };
 }
-async function getJSON(url) { const r = await fetch(url); if (!r.ok) throw new Error(url + ' ' + r.status); return r.json(); }
+// 資料檔版本碼（data/v.json，建置時依內容計算）：網址帶 ?v=，資料一變網址就變，
+// 避免瀏覽器或 Google 的轉譯程式拿快取裡的舊資料（例如新文章被舊的 guides.json 判成找不到 → noindex）
+let DV = null;
+const dataUrl = url => {
+  if (!url.startsWith(BASE + 'data/') || url.includes('?')) return url;
+  const f = url.slice(BASE.length + 5), v = DV && DV[f];
+  return url + '?v=' + (typeof v === 'string' && /^[0-9a-f]{6,16}$/.test(v) ? v : 'd' + twToday());
+};
+async function getJSON(url) { const r = await fetch(dataUrl(url)); if (!r.ok) throw new Error(url + ' ' + r.status); return r.json(); }
 
 async function load() {
   let ok = false;
+  try { const j = await getJSON(BASE + 'data/v.json?t=' + Date.now()); if (j && typeof j.files === 'object') DV = j.files; } catch (e) { }
   for (const base of [BASE + 'data/', API]) {
     try {
       const all = await Promise.all(FILES.map(f => getJSON(base + f + (base === API ? '' : '.json'))));

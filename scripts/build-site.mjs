@@ -3,7 +3,7 @@
 //
 // 用法：node scripts/build-site.mjs --base / --out _site_cpanel
 //       node scripts/build-site.mjs --base /sake-db/ --out _site --noindex   （GitHub Pages 副本，不讓搜尋引擎收錄）
-import { readFile, writeFile, mkdir, cp, rm } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, cp, rm, readdir } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
@@ -34,6 +34,18 @@ for (const f of ['app.js', 'styles.css', 'assets', 'data', 'admin']) await cp(jo
 // 1b. 專欄／指南：後台的 Markdown → 已過濾的 HTML、WebP、分享圖、舊網址轉址（見 build-guides.mjs）
 const G = await buildGuides({ ROOT, OUT, BASE, live: !NOINDEX });
 for (const w of G.warn) console.warn('⚠ 專欄：' + w);
+
+// 1c. 資料檔版本碼：app.js 讀資料時在網址加 ?v=（內容沒變就不變，瀏覽器可沿用快取；變了就一定抓新的）
+{
+  const files = {};
+  const walk = async dir => { for (const e of await readdir(join(OUT, 'data', dir), { withFileTypes: true })) {
+    const rel = dir ? dir + '/' + e.name : e.name;
+    if (e.isDirectory()) await walk(rel);
+    else if (e.name.endsWith('.json') && rel !== 'v.json') files[rel] = createHash('sha256').update(await readFile(join(OUT, 'data', rel))).digest('hex').slice(0, 10);
+  } };
+  await walk('');
+  await writeFile(join(OUT, 'data', 'v.json'), JSON.stringify({ files }));
+}
 
 // 2. 範本
 // 版本號依檔案內容計算：內容沒變，網址就不變，頁面 HTML 也不變（遠振只需上傳真正有改的檔案）
