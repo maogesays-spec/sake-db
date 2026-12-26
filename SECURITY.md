@@ -77,7 +77,9 @@ GitHub Pages 不能自訂 HTTP 標頭，所以以下項目無法設定：`X-Fram
 - 第三方程式：只載入 Google Tag Manager 的 gtag.js；啟動程式放在本站 `assets/ga.js`，不使用 inline script，CSP 的 `script-src` 只多允許 `https://www.googletagmanager.com`。
 - 只在正式網站載入，GitHub 備份網站與後台不載入；設定正式網址後另以網域比對，其他網域不送資料。
 - 驗證：模擬正式網域（含 www）時 gtag 正常載入、dataLayer 含 `config G-XV2TTEFPCB`、CSP 無攔截；其他網域與 GitHub 備份網站不載入。
-- 個資：GA 會使用 Cookie 收集瀏覽行為，網站應提供隱私權政策說明用途（待補）。
+- 個資：GA 會使用 Cookie 收集瀏覽行為，用途寫在 `/privacy/`。
+- 聯絡表單（`/contact/` → `/form/`）：設定檔有 `data_key`、`recaptcha_site_key`、`recaptcha_secret` 才開放。稱呼、聯絡方式、內文以 AES-256-GCM 加密後才存入 `messages`；後台預設隱碼，輸入手機驗證碼才顯示完整內容，查看與匯出都寫入 `audit_log`。防濫用：reCAPTCHA v3（伺服器端驗證）、隱藏欄位、同一 IP 每小時 8 次（只存雜湊，一天後刪除）。
+- CSP 另外允許 `www.google.com/recaptcha/`、`www.gstatic.com/recaptcha/`，只在訪客開始填表時載入。
 
 ## 個人資料（店家登錄 /join/、店家資訊 /shops/）
 
