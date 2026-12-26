@@ -299,9 +299,10 @@ function api_route(array $seg): void {
       $r = M_PI / 180;
       $x = sin(($s['lat'] - $la) * $r / 2) ** 2 + cos($la * $r) * cos($s['lat'] * $r) * sin(($s['lng'] - $ln) * $r / 2) ** 2;
       $d = 12742 * asin(sqrt($x));
-      $paid = $s['tier'] !== '免費';
+      $slot = $brand ? ($s['slots'][$brand] ?? [null, false]) : [null, false]; // 指定銘柄時，也看這支酒自己的贊助版位與順序
+      $paid = $s['tier'] !== '免費' || $slot[1];
       $boost = $paid && $d <= $K;
-      $rows[] = [$boost ? 0 : 1, $boost ? array_search($s['tier'], ['精選', '推薦'], true) : 0, $d, $s];
+      $rows[] = [$boost ? 0 : 1, $boost ? [$slot[0] ?? PHP_INT_MAX, array_search($s['tier'], ['精選', '推薦', '免費'], true)] : [0, 0], $d, $s, $paid];
     }
     usort($rows, function ($a, $b) { return [$a[0], $a[1], $a[2]] <=> [$b[0], $b[1], $b[2]]; });
     $res = [];
@@ -310,7 +311,7 @@ function api_route(array $seg): void {
       $bs = [];
       foreach (array_slice($s['brands'], 0, 10) as $bid) $bs[] = ['id' => $bid, 'name_zh' => $D['brands'][$bid]['zh'], 'url' => url('brand', $bid)];
       $res[] = ['name' => $s['name'], 'type' => $s['type'], 'city' => $s['city'], 'address' => $s['address'], 'phone' => $s['phone'],
-        'distance_km' => round($row[2], 2), 'tier' => $s['tier'], 'sponsored' => $s['tier'] !== '免費', 'brands' => $bs,
+        'distance_km' => round($row[2], 2), 'tier' => $s['tier'], 'sponsored' => $row[4], 'brands' => $bs,
         'map_url' => 'https://www.google.com/maps/search/?api=1&query=' . rawurlencode($s['lat'] . ',' . $s['lng']),
         'url' => $s['url'] !== '' ? $s['url'] : $D['site'] . 'shops/'];
     }
