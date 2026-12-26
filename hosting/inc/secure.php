@@ -79,7 +79,7 @@ function otp_check(PDO $db, string $u, string $code): array {
 function recovery_left(PDO $db, string $u): int { $q = $db->prepare('SELECT COUNT(*) FROM admin_recovery WHERE username = ? AND used_at IS NULL'); $q->execute([$u]); return (int)$q->fetchColumn(); }
 // 換一批備援碼：只回傳這一次，資料庫只存雜湊
 function recovery_new(PDO $db, string $u): array {
-  $a = str_replace(['I', 'O'], '', implode('', range('A', 'Z'))) . '23456789'; // 不用容易看錯的 I、O、0、1 $o = [];
+  $a = str_replace(['I', 'O'], '', implode('', range('A', 'Z'))) . '23456789'; $o = []; // 不用容易看錯的 I、O、0、1
   $db->prepare('DELETE FROM admin_recovery WHERE username = ?')->execute([$u]);
   for ($i = 0; $i < 10; $i++) {
     $c = ''; for ($j = 0; $j < 10; $j++) $c .= $a[random_int(0, 31)];

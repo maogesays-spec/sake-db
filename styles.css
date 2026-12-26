@@ -466,6 +466,12 @@ a.sp-link:hover{border-color:var(--ink)}
 .adv-slot .adv-note{font-size:14px}
 @media(max-width:600px){.adv-slot{grid-template-columns:minmax(0,1fr);gap:4px}}
 .foot-links a{margin-left:14px}
+/* 聯絡表單。reCAPTCHA 標誌改用表單下方的文字說明（Google 允許的作法），避免擋住飲酒警語條 */
+.grecaptcha-badge{visibility:hidden}
+.join[hidden],[data-form][hidden]{display:none!important}
+.trap{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
+.adv-cta button{display:inline-flex;align-items:center;min-height:46px;padding:10px 20px;border-radius:999px;border:1px solid var(--rule);background:transparent;color:var(--ink);font:inherit;font-weight:700;font-size:15px;cursor:pointer}
+.form-note{font-size:13px;color:var(--mute)}
 .foot .copy .foot-links a{color:inherit;text-decoration:underline;text-underline-offset:3px}
 
 /* ===== 名次升降 ===== */

@@ -5,8 +5,8 @@
   if (!id || !/^G-[A-Z0-9]{4,15}$/.test(id)) return;
   // 只在正式網域送資料（www 與否都算），本機測試、其他網域不送
   if (host && location.hostname.replace(/^www\./, '') !== host) return;
-  // 店家登錄頁含個人資料欄位，不送統計（app.js 換頁時也會切換這個開關）
-  if (/\/join\/?$/.test(location.pathname)) window['ga-disable-' + id] = true;
+  // 店家登錄頁與聯絡頁含個人資料欄位，不送統計（app.js 換頁時也會切換這個開關）
+  if (/\/(join|contact)\/?$/.test(location.pathname)) window['ga-disable-' + id] = true;
   window.dataLayer = window.dataLayer || [];
   window.gtag = function () { window.dataLayer.push(arguments); };
   window.gtag('js', new Date());
