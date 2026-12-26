@@ -42,8 +42,8 @@ function export_bundle(PDO $db): array {
     $ids = implode(',', $b[$r['id']] ?? []); unset($r['id']); $s[] = ['enabled' => true] + drop_empty($r) + ['brandIds' => $ids];
   }
   $F['shops'] = ['shops' => $s];
-  // 網站設定、廣告：後台還沒存過（或還沒有這個資料表）時不輸出，建置時沿用 GitHub 上的檔案
-  try { foreach ($all("SELECT k, v FROM settings WHERE k IN ('site', 'ads') ORDER BY k") as $r) $F[$r['k']] = json_decode($r['v'], true, 32, JSON_THROW_ON_ERROR); }
+  // 網站設定、廣告、店家方案：後台還沒存過（或還沒有這個資料表）時不輸出，建置時沿用 GitHub 上的檔案
+  try { foreach ($all("SELECT k, v FROM settings WHERE k IN ('site', 'ads', 'shop-plans') ORDER BY k") as $r) $F[$r['k']] = json_decode($r['v'], true, 32, JSON_THROW_ON_ERROR); }
   catch (PDOException $e) { if ($e->getCode() !== '42S02') throw $e; }
 
   $sub = function (string $t, string $c) use ($all): array { $o = []; foreach ($all("SELECT guide_id, $c FROM $t ORDER BY guide_id, pos") as $r) { $k = $r['guide_id']; unset($r['guide_id']); $o[$k][] = $r; } return $o; };
