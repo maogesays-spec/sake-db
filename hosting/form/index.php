@@ -24,7 +24,8 @@ $raw = (string)file_get_contents('php://input', false, null, 0, 30001);
 $x = strlen($raw) <= 30000 ? json_decode($raw, true, 8) : null;
 if (!is_array($x)) out(400, ['error' => $SORRY]);
 
-[$err, $kind, $topic, $data] = read_contact($x);
+$join = ($x['form'] ?? '') === 'join'; // 店家刊登申請；其他都是一般聯絡
+[$err, $kind, $topic, $data] = $join ? read_join($x) : read_contact($x);
 if ($err !== '') out(422, ['error' => $err]);
 try {
   $db = app_db(); $db->exec(MSG_SQL);
@@ -33,7 +34,7 @@ try {
   else {
     $token = is_string($x['token'] ?? null) && strlen($x['token']) <= 8000 ? $x['token'] : '';
     if ($token === '') out(400, ['error' => '安全驗證沒有載入。請關閉阻擋廣告的程式再試，或改用 Email 聯絡我們。']);
-    [$chk, $score] = captcha_check($token, 'contact', (string)strtok($host, ':'));
+    [$chk, $score] = captcha_check($token, $join ? 'join' : 'contact', (string)strtok($host, ':'));
     if ($chk === 'bad') out(400, ['error' => '安全驗證已過期，請再按一次送出。']);
   }
   $id = msg_store($db, $kind, $topic, $data, source_page($x['source'] ?? ''), $chk, $score);
