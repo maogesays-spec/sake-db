@@ -1,0 +1,181 @@
+<?php
+// 得獎紀錄、銘柄補充、酒款評分、專欄的編輯畫面（由 index.php 登入後載入）
+declare(strict_types=1);
+if (!function_exists('h')) { http_response_code(404); exit; }
+
+// 欄位：[資料庫欄位, 標籤, 型別, 必填, 其他]。選項與規則沿用原本的後台
+const HTTPS_RE = '#^https://\S+$#';
+function entities(): array {
+  return [
+    'awards' => ['title' => '得獎紀錄', 'key' => 'id', 'order' => 'year DESC, seq', 'name' => ['year', 'competition', 'award', 'brand'], 'fields' => [
+      ['year', '年份', 'int', true, [1900, 2100]], ['competition', '賽事', 'select', true, ['IWC', '全國新酒鑑評會', 'Kura Master', '全米日本酒歓評会', '其他']], ['award', '獎項', 'text', true, 200], ['brand', '銘柄（日文原名）', 'text', true, 200], ['brand_zh', '銘柄（繁體）', 'text', false, 200],
+      ['brewery', '酒造（日文原名）', 'text', false, 200], ['brewery_zh', '酒造（繁體）', 'text', false, 200], ['prefecture', '都道府縣（日文，例：山形県）', 'text', false, 50], ['brand_id', '銘柄編號（選填）', 'brand', false, null], ['product', '商品名', 'text', false, 300], ['category', '類別', 'text', false, 200],
+      ['source', '來源網址（https://）', 'url', true, 500], ['note', '備註（會以紅字顯示）', 'text', false, 1000]]],
+    'brand_extras' => ['title' => '銘柄補充', 'key' => 'brand_id', 'order' => 'seq', 'name' => ['brand_id', 'tw_price', 'tw_avail'], 'fields' => [
+      ['brand_id', '銘柄編號', 'brand', true, null], ['image', '酒標圖片（data/uploads/檔名 或 https://）', 'img', false, 500], ['image_credit', '圖片來源／授權', 'text', false, 300], ['description', '人工介紹', 'area', false, 60000], ['source', '介紹來源網址（https://）', 'url', false, 500],
+      ['tw_price', '台灣參考價格帶（例 NT$1,500–2,500）', 'text', false, 100], ['tw_avail', '台灣入手難度', 'select', false, ['常見', '專賣店', '需預訂', '台灣少見']]]],
+    'sakes' => ['title' => '酒款評分', 'key' => 'id', 'order' => 'seq', 'name' => ['id', 'name', 'score'], 'fields' => [
+      ['id', '酒款編號（會變成網址 /sake/編號/，存檔後不能改）', 'int', true, [1, 999999999]], ['brand_id', '所屬銘柄編號', 'brand', true, null], ['name', '酒款名', 'text', true, 200], ['grade', '特定名稱', 'select', false, ['純米大吟釀', '大吟釀', '純米吟釀', '吟釀', '特別純米', '純米', '特別本釀造', '本釀造', '普通酒', '其他']],
+      ['score', '毛哥評分（0–100）', 'int', false, [0, 100]], ['polish', '精米步合（%）', 'int', false, [1, 100]], ['price', '參考價格', 'text', false, 100], ['tasted_on', '品飲日期（例 2026-12-24）', 'date', false, 10], ['featured', '代表酒款', 'bool', false, null], ['notes', '品飲筆記', 'area', false, 60000],
+      ['image', '酒款照片（data/uploads/檔名 或 https://）', 'img', false, 500], ['video', '影片連結（https://）', 'url', false, 500]]],
+  ];
+}
+function area(string $k, int $max): string { return str_replace("\r\n", "\n", post($k, $max)); }
+function audit_any(PDO $db, string $me, string $action, string $target, $before, $after): void {
+  $j = JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES;
+  $db->prepare('INSERT INTO audit_log (username, action, target, before_json, after_json) VALUES (?,?,?,?,?)')->execute([$me, $action, mb_substr($target, 0, 100, 'UTF-8'), $before === null ? null : json_encode($before, $j), $after === null ? null : json_encode($after, $j)]);
+}
+function brand_exists(PDO $db, int $id): bool { $q = $db->prepare('SELECT 1 FROM brands WHERE id = ? AND seq IS NOT NULL'); $q->execute([$id]); return (bool)$q->fetchColumn(); }
+function img_ok(string $v): bool { return $v === '' || preg_match(HTTPS_RE, $v) || (preg_match('#^data/uploads/[^?\#"\'<>\\\\]+$#u', $v) && strpos($v, '..') === false); }
+// 讀表單並檢查；失敗丟 DomainException
+function read_fields(PDO $db, array $fields): array {
+  $o = [];
+  foreach ($fields as [$c, $label, $type, $req, $x]) {
+    $label = preg_replace('/（.*$/u', '', $label);
+    if ($type === 'bool') { $o[$c] = isset($_POST[$c]) ? 1 : 0; continue; }
+    $v = $type === 'area' ? area($c, $x) : post($c, is_int($x) ? $x : 500);
+    if ($v === '') { if ($req) throw new DomainException("「{$label}」不能空白"); $o[$c] = in_array($type, ['int', 'brand'], true) ? null : ''; continue; }
+    if ($type === 'int' || $type === 'brand') {
+      if (!preg_match('/^\d{1,9}$/', $v)) throw new DomainException("「{$label}」請填整數");
+      $v = (int)$v;
+      if ($type === 'int' && ($v < $x[0] || $v > $x[1])) throw new DomainException("「{$label}」要在 {$x[0]}～{$x[1]} 之間");
+      if ($type === 'brand' && !brand_exists($db, $v)) throw new DomainException("銘柄編號 {$v} 不存在");
+    }
+    if ($type === 'select' && !in_array($v, $x, true)) throw new DomainException("「{$label}」選項不正確");
+    if ($type === 'url' && !preg_match(HTTPS_RE, $v)) throw new DomainException("「{$label}」請填 https:// 開頭的網址");
+    if ($type === 'img' && !img_ok($v)) throw new DomainException("「{$label}」請填 https:// 網址或 data/uploads/檔名");
+    if ($type === 'date' && !preg_match('/^\d{4}(-\d{2}){0,2}$/', $v)) throw new DomainException("「{$label}」格式例：2026-12-24");
+    $o[$c] = $v;
+  }
+  return $o;
+}
+function field_html(array $f, $v, bool $lock = false): string {
+  [$c, $label, $type, $req, $x] = $f; $a = ' name="' . h($c) . '"' . ($req ? ' required' : '') . ($lock ? ' readonly' : '');
+  if ($type === 'bool') return '<label class="c"><input type="checkbox" name="' . h($c) . '"' . ($v ? ' checked' : '') . '> ' . h($label) . '</label>';
+  if ($type === 'area') return '<label>' . h($label) . '<textarea rows="8"' . $a . ">\n" . h($v) . '</textarea></label>';
+  if ($type === 'select') { $o = $req ? '' : '<option value="">（不填）</option>'; foreach ($x as $y) $o .= '<option' . ($y === $v ? ' selected' : '') . '>' . h($y) . '</option>'; return '<label>' . h($label) . '<select' . $a . '>' . $o . '</select></label>'; }
+  return '<label>' . h($label) . '<input' . ($type === 'int' || $type === 'brand' ? ' inputmode="numeric"' : '') . $a . ' value="' . h($v) . '"></label>';
+}
+function del_form(string $csrf, string $do, string $id): string {
+  return '<form method="post" class="card diff">' . $csrf . '<input type="hidden" name="id" value="' . h($id) . '"><label class="c"><input type="checkbox" name="sure" required> 我確定要刪除這筆資料</label><button name="do" value="' . h($do) . '" class="no">刪除</button></form>';
+}
+
+// ---- 得獎、銘柄補充、酒款 ----
+function data_page(PDO $db, string $me, string $csrf, bool $isPost): void {
+  $E = entities(); $e = is_string($_GET['e'] ?? null) && isset($E[$_GET['e']]) ? $_GET['e'] : 'awards'; $x = $E[$e]; $key = $x['key']; $base = 'p=data&e=' . $e;
+  $find = function (int $id) use ($db, $e, $key): ?array { $q = $db->prepare("SELECT * FROM `$e` WHERE `$key` = ?"); $q->execute([$id]); return $q->fetch() ?: null; };
+  if ($isPost) {
+    $id = (int)post('id', 10); $old = $id ? $find($id) : null; $do = post('do');
+    if ($do === 'data_save') {
+      try {
+        if ($id && !$old) throw new DomainException('找不到這筆資料');
+        $n = read_fields($db, $x['fields']);
+        if ($old && isset($n[$key]) && (int)$n[$key] !== $id) throw new DomainException('編號不能修改');
+        if (!$old && isset($n[$key]) && $find((int)$n[$key])) throw new DomainException('這個編號已經有資料了');
+        $db->beginTransaction();
+        if ($old) { unset($n[$key]); $db->prepare("UPDATE `$e` SET " . implode(',', array_map(function ($c) { return "`$c` = ?"; }, array_keys($n))) . " WHERE `$key` = ?")->execute(array_merge(array_values($n), [$id])); }
+        else {
+          $n['seq'] = (int)$db->query("SELECT COALESCE(MAX(seq), -1) + 1 FROM `$e`")->fetchColumn();
+          $db->prepare("INSERT INTO `$e` (`" . implode('`,`', array_keys($n)) . '`) VALUES (' . implode(',', array_fill(0, count($n), '?')) . ')')->execute(array_values($n));
+          $id = isset($n[$key]) ? (int)$n[$key] : (int)$db->lastInsertId();
+        }
+        audit_any($db, $me, ($old ? '修改' : '新增') . $x['title'], $e . ':' . $id, $old, $find($id)); $db->commit();
+      } catch (DomainException $er) { if ($db->inTransaction()) $db->rollBack(); $GLOBALS['form_error'] = '沒有儲存：' . $er->getMessage() . '。'; }
+      catch (Throwable $er) { if ($db->inTransaction()) $db->rollBack(); $GLOBALS['form_error'] = '沒有儲存：資料庫發生錯誤。'; }
+      if (empty($GLOBALS['form_error'])) go($base . '&id=' . $id, '已儲存。');
+    } elseif ($do === 'data_delete' && $old && isset($_POST['sure'])) {
+      $db->beginTransaction();
+      try { $db->prepare("DELETE FROM `$e` WHERE `$key` = ?")->execute([$id]); audit_any($db, $me, '刪除' . $x['title'], $e . ':' . $id, $old, null); $db->commit(); }
+      catch (Throwable $er) { $db->rollBack(); go($base, '沒有刪除：資料庫發生錯誤。'); }
+      go($base, '已刪除，原內容保留在操作紀錄。');
+    } else go($base, '沒有這個動作。');
+  }
+  $tabs = '<div class="tabs">'; foreach ($E as $k => $v) $tabs .= '<a href="?p=data&amp;e=' . $k . '"' . ($k === $e ? ' class="on"' : '') . '>' . h($v['title']) . ' ' . (int)$db->query("SELECT COUNT(*) FROM `$k`")->fetchColumn() . '</a>'; $tabs .= '</div>';
+  if (isset($_GET['id'])) {
+    $new = $_GET['id'] === 'new'; $r = $new ? [] : $find((int)$_GET['id']); if ($r === null) fail('找不到這筆資料。', 404);
+    $err = $GLOBALS['form_error'] ?? ''; $b = $tabs . '<p><a href="?p=data&amp;e=' . $e . '">← 回列表</a></p>' . ($err ? '<p class="msg bad">' . h($err) . '</p>' : '') . '<form method="post" class="card">' . $csrf . '<input type="hidden" name="id" value="' . ($new ? 0 : (int)$r[$key]) . '">';
+    foreach ($x['fields'] as $f) { $v = $err ? ($f[2] === 'bool' ? isset($_POST[$f[0]]) : post($f[0], 60000)) : ($r[$f[0]] ?? ''); $b .= field_html($f, $v, !$new && $f[0] === $key); }
+    page($x['title'] . ($new ? '：新增' : ''), $b . '<button name="do" value="data_save" class="ok">儲存</button></form>' . ($new ? '' : del_form($csrf, 'data_delete', (string)$r[$key])));
+  }
+  $b = $tabs . '<p><a href="?p=data&amp;e=' . $e . '&amp;id=new">＋ 新增</a></p><table>';
+  foreach ($db->query("SELECT * FROM `$e` ORDER BY " . $x['order']) as $r) $b .= '<tr><td><a href="?p=data&amp;e=' . $e . '&amp;id=' . (int)$r[$key] . '">' . h(implode('｜', array_filter(array_map(function ($c) use ($r) { return (string)$r[$c]; }, $x['name']), 'strlen'))) . '</a></tr>';
+  page($x['title'], $b . '</table>');
+}
+
+// ---- 專欄 ----
+function guide_page(PDO $db, string $me, string $csrf, bool $isPost): void {
+  $CAT = ['guide' => '指南', 'opinion' => '毛哥觀點', 'episode' => '集數延伸'];
+  $list = function (string $t, string $c, string $id) use ($db): array { $q = $db->prepare("SELECT $c FROM $t WHERE guide_id = ? ORDER BY pos"); $q->execute([$id]); return $q->fetchAll(); };
+  $full = function (string $id) use ($db, $list): ?array {
+    $q = $db->prepare('SELECT * FROM guides WHERE id = ?'); $q->execute([$id]); $g = $q->fetch(); if (!$g) return null;
+    return $g + ['faq' => $list('guide_faqs', 'q, a', $id), 'brands' => implode(',', array_column($list('guide_brands', 'brand_id', $id), 'brand_id')), 'related' => implode(',', array_column($list('guide_related', 'related_id', $id), 'related_id'))];
+  };
+  $err = '';
+  if ($isPost) {
+    $id = post('id', 64); $old = $id !== '' ? $full($id) : null; $do = post('do');
+    if ($id !== '' && !$old) go('p=guide', '找不到這篇文章。');
+    if ($do === 'guide_save') {
+      try {
+        $dt = function (string $k, string $label): string { $v = post($k, 30); if ($v !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2})?)?$/', $v)) throw new DomainException($label . '格式不正確'); return $v; };
+        $n = ['title' => post('title', 300), 'slug' => post('slug', 100), 'category' => post('category', 20), 'status' => post('status', 20), 'publish_at' => $dt('publish_at', '排程時間'), 'date_text' => $dt('date_text', '發布日期'), 'updated_text' => $dt('updated_text', '更新日'),
+          'summary' => area('summary', 2000), 'cover' => post('cover', 500), 'cover_alt' => post('cover_alt', 500), 'body' => str_replace("\r\n", "\n", is_string($_POST['body'] ?? null) && mb_check_encoding($_POST['body'], 'UTF-8') ? $_POST['body'] : ''), 'ranking' => isset($_POST['ranking']) ? 1 : 0, 'seo_title' => post('seo_title', 300), 'seo_description' => area('seo_description', 1000), 'author' => post('author', 100)];
+        if ($n['title'] === '') throw new DomainException('標題不能空白');
+        if (!preg_match('/^[a-z0-9]+(-[a-z0-9]+)*$/', $n['slug']) || in_array($n['slug'], ['category', 'preview', 'page', 'feed'], true)) throw new DomainException('網址只能用英文小寫、數字與連字號');
+        if (!isset($CAT[$n['category']]) || !in_array($n['status'], ['draft', 'published'], true)) throw new DomainException('分類或狀態不正確');
+        if (!img_ok($n['cover'])) throw new DomainException('封面圖請填 https:// 網址或 data/uploads/檔名');
+        if (strlen($n['body']) > 1000000) throw new DomainException('內文太長');
+        if ($n['status'] === 'published' && (trim($n['body']) === '' || trim($n['summary']) === '')) throw new DomainException('發布前要有摘要和內文');
+        $q = $db->prepare('SELECT 1 FROM guides WHERE slug = ? AND id <> ?'); $q->execute([$n['slug'], $id]); if ($q->fetchColumn()) throw new DomainException('這個網址已被另一篇文章使用');
+        $now = gmdate('Y-m-d\TH:i', time() + 8 * 3600);
+        if ($n['date_text'] === '') $n['date_text'] = $now;
+        // 原本用 GitHub 的修改日期；改由後台記錄。沒有手動改更新日時，自動填現在
+        if ($n['updated_text'] === '' || ($old && $n['updated_text'] === $old['updated_text'])) $n['updated_text'] = $now;
+        $bs = array_values(array_unique(array_map('intval', array_filter(preg_split('/[,，、\s]+/u', post('brands', 1000)) ?: [], 'strlen'))));
+        foreach ($bs as $b) if (!brand_exists($db, $b)) throw new DomainException("銘柄編號 {$b} 不存在");
+        $rel = array_values(array_unique(array_filter(preg_split('/[,，、\s]+/u', post('related', 1000)) ?: [], 'strlen')));
+        foreach ($rel as $r) { $q = $db->prepare('SELECT 1 FROM guides WHERE id = ? AND id <> ?'); $q->execute([$r, $id]); if (!$q->fetchColumn()) throw new DomainException("延伸閱讀編號 {$r} 不存在"); }
+        $fq = []; $Q = (array)($_POST['fq'] ?? []); $A = (array)($_POST['fa'] ?? []);
+        foreach ($Q as $i => $v) { $v = is_string($v) ? mb_substr(trim($v), 0, 500, 'UTF-8') : ''; $a = is_string($A[$i] ?? null) ? str_replace("\r\n", "\n", trim($A[$i])) : ''; if (($v === '') !== ($a === '')) throw new DomainException('常見問題的問題和答案都要填'); if ($v !== '') $fq[] = [$v, mb_substr($a, 0, 10000, 'UTF-8')]; }
+        $db->beginTransaction();
+        if ($old) $db->prepare('UPDATE guides SET ' . implode(',', array_map(function ($c) { return "$c = ?"; }, array_keys($n))) . ' WHERE id = ?')->execute(array_merge(array_values($n), [$id]));
+        else { $id = bin2hex(random_bytes(6)); $db->prepare('INSERT INTO guides (id,' . implode(',', array_keys($n)) . ') VALUES (?' . str_repeat(',?', count($n)) . ')')->execute(array_merge([$id], array_values($n))); }
+        foreach (['guide_faqs', 'guide_brands', 'guide_related'] as $t) $db->prepare("DELETE FROM $t WHERE guide_id = ?")->execute([$id]);
+        foreach ($fq as $i => $f) $db->prepare('INSERT INTO guide_faqs (guide_id, pos, q, a) VALUES (?,?,?,?)')->execute([$id, $i, $f[0], $f[1]]);
+        foreach ($bs as $i => $b) $db->prepare('INSERT INTO guide_brands (guide_id, pos, brand_id) VALUES (?,?,?)')->execute([$id, $i, $b]);
+        foreach ($rel as $i => $r) $db->prepare('INSERT INTO guide_related (guide_id, pos, related_id) VALUES (?,?,?)')->execute([$id, $i, $r]);
+        // 已發布的文章改網址：記下舊網址，建置時自動 301 轉址
+        if ($old && $old['status'] === 'published' && $old['slug'] !== $n['slug']) $db->prepare('INSERT INTO guide_slug_history (old_slug, guide_id) VALUES (?,?) ON DUPLICATE KEY UPDATE guide_id = ?')->execute([$old['slug'], $id, $id]);
+        $db->prepare('DELETE FROM guide_slug_history WHERE old_slug = ?')->execute([$n['slug']]);
+        audit_any($db, $me, ($old ? '修改' : '新增') . '專欄', 'guide:' . $id, $old, $full($id)); $db->commit();
+      } catch (DomainException $e) { if ($db->inTransaction()) $db->rollBack(); $err = '沒有儲存：' . $e->getMessage() . '。'; }
+      catch (Throwable $e) { if ($db->inTransaction()) $db->rollBack(); $err = '沒有儲存：資料庫發生錯誤。'; }
+      if ($err === '') go('p=guide&id=' . $id, '已儲存。');
+    } elseif ($do === 'guide_delete' && $old && isset($_POST['sure'])) {
+      if ($old['status'] === 'published') go('p=guide&id=' . $id, '已發布的文章請先改成草稿並儲存，再刪除。');
+      $db->beginTransaction();
+      try { $db->prepare('DELETE FROM guides WHERE id = ?')->execute([$id]); audit_any($db, $me, '刪除專欄', 'guide:' . $id, $old, null); $db->commit(); } catch (Throwable $e) { $db->rollBack(); go('p=guide', '沒有刪除：資料庫發生錯誤。'); }
+      go('p=guide', '已刪除，原內容保留在操作紀錄。');
+    } else go('p=guide', '沒有這個動作。');
+  }
+  if (isset($_GET['id'])) {
+    $new = $_GET['id'] === 'new'; $g = $new ? ['id' => '', 'title' => '', 'slug' => '', 'category' => 'guide', 'status' => 'draft', 'publish_at' => '', 'date_text' => '', 'updated_text' => '', 'summary' => '', 'cover' => '', 'cover_alt' => '', 'body' => '', 'ranking' => 0, 'seo_title' => '', 'seo_description' => '', 'author' => '毛哥', 'faq' => [], 'brands' => '', 'related' => ''] : $full((string)$_GET['id']);
+    if (!$g) fail('找不到這篇文章。', 404);
+    if ($err !== '') { // 檢查沒過：保留剛才輸入的內容
+      foreach (['title', 'slug', 'category', 'status', 'publish_at', 'date_text', 'updated_text', 'summary', 'cover', 'cover_alt', 'seo_title', 'seo_description', 'author', 'brands', 'related'] as $k) $g[$k] = post($k, 10000);
+      $g['body'] = is_string($_POST['body'] ?? null) ? $_POST['body'] : ''; $g['ranking'] = isset($_POST['ranking']); $g['faq'] = []; foreach ((array)($_POST['fq'] ?? []) as $i => $v) if (is_string($v) && ($v !== '' || !empty($_POST['fa'][$i]))) $g['faq'][] = ['q' => $v, 'a' => (string)($_POST['fa'][$i] ?? '')];
+    }
+    $in = function (string $k, string $label, string $type = 'text', string $more = '') use ($g): string { return '<label>' . h($label) . '<input type="' . $type . '" name="' . $k . '" value="' . h($g[$k]) . '" ' . $more . '></label>'; };
+    $ta = function (string $k, string $label, int $rows) use ($g): string { return '<label>' . h($label) . '<textarea name="' . $k . '" rows="' . $rows . "\">\n" . h($g[$k]) . '</textarea></label>'; };
+    $cat = ''; foreach ($CAT as $k => $v) $cat .= '<option value="' . $k . '"' . ($k === $g['category'] ? ' selected' : '') . '>' . $v . '</option>';
+    $b = '<p><a href="?p=guide">← 回列表</a></p>' . ($err !== '' ? '<p class="msg bad">' . h($err) . '</p>' : '') . '<form method="post" class="card wide">' . $csrf . '<input type="hidden" name="id" value="' . h($g['id']) . '">' . $in('title', '標題', 'text', 'required') . $in('slug', '網址（英文小寫、數字與連字號；發布後修改會自動轉址）', 'text', 'required')
+      . '<label>分類<select name="category">' . $cat . '</select></label><label>狀態<select name="status"><option value="draft">草稿</option><option value="published"' . ($g['status'] === 'published' ? ' selected' : '') . '>發布</option></select></label>'
+      . $in('publish_at', '排程發布時間（選填，台灣時間）', 'datetime-local') . $in('date_text', '發布日期（空白＝現在）', 'datetime-local') . $in('updated_text', '最後更新日（沒有改這格，儲存時自動填現在）', 'datetime-local')
+      . $ta('summary', '摘要（80–120 字）', 4) . $in('cover', '封面圖（data/uploads/檔名 或 https://）') . $in('cover_alt', '封面圖說明') . $ta('body', '內文（Markdown；[[十四代]] 連到銘柄，單獨一行 [[榜單]] 產生榜單）', 24) . '<h2>常見問題</h2>';
+    foreach (array_merge($g['faq'], [['q' => '', 'a' => ''], ['q' => '', 'a' => '']]) as $f) $b .= '<label>問題<input name="fq[]" value="' . h($f['q']) . '"></label><label>答案<textarea name="fa[]" rows="3">' . "\n" . h($f['a']) . '</textarea></label>';
+    $b .= $in('brands', '關聯銘柄編號（逗號分開，依榜單順序）') . '<label class="c"><input type="checkbox" name="ranking"' . ($g['ranking'] ? ' checked' : '') . '> 榜單型文章</label>' . $in('related', '延伸閱讀的文章編號（選填，逗號分開）') . $in('seo_title', 'SEO 標題（選填）') . $ta('seo_description', 'SEO 描述（選填）', 2) . $in('author', '作者') . '<button name="do" value="guide_save" class="ok">儲存</button></form>' . ($new ? '' : del_form($csrf, 'guide_delete', $g['id']));
+    page($new ? '新增文章' : '編輯文章', $b);
+  }
+  $b = '<p><a href="?p=guide&amp;id=new">＋ 新增文章</a></p><table><tr><th>標題<th>狀態<th>網址<th>編號</tr>';
+  foreach ($db->query('SELECT id, title, status, slug FROM guides ORDER BY date_text DESC') as $r) $b .= '<tr><td><a href="?p=guide&amp;id=' . h($r['id']) . '">' . h($r['title']) . '</a><td>' . ($r['status'] === 'published' ? '發布' : '草稿') . '<td>' . h($r['slug']) . '<td>' . h($r['id']) . '</tr>';
+  page('專欄', $b . '</table>');
+}
