@@ -85,7 +85,8 @@ function inbox_page(PDO $db, string $me, string $csrf, bool $isPost): void {
   foreach (['replied' => 'ok', 'done' => 'ok', 'spam' => 'no', 'new' => ''] as $x => $c) $b .= '<button name="do" value="st_' . $x . '" class="' . $c . '">' . h(MSG_STATUS[$x]) . '</button>';
   $b .= '</div><table><tr><th><th>收到時間<th>種類・主旨<th>姓名<th>聯絡方式<th>內容<th>狀態<th>來源頁</tr>';
   $total = (int)$db->query('SELECT COUNT(*) FROM messages WHERE ' . $where)->fetchColumn(); $pg = max(1, min((int)ceil($total / 50) ?: 1, (int)($_GET['pg'] ?? 1)));
-  foreach ($db->query('SELECT * FROM messages WHERE ' . $where . ' ORDER BY id DESC LIMIT 50 OFFSET ' . (($pg - 1) * 50)) as $r) {
+  $q = $db->prepare('SELECT * FROM messages WHERE ' . $where . ' ORDER BY id DESC LIMIT 50 OFFSET ?'); $q->bindValue(1, ($pg - 1) * 50, PDO::PARAM_INT); $q->execute();
+  foreach ($q as $r) {
     $d = msg_data($r);
     $b .= '<tr><td><input type="checkbox" name="ids[]" value="' . (int)$r['id'] . '" aria-label="選取第 ' . (int)$r['id'] . ' 筆"><td class="nw">' . h(substr($r['at'], 0, 16)) . '<td>' . h(MSG_KINDS[$r['kind']] ?? $r['kind']) . '<br><small>' . h(msg_topic($r['topic'])) . '</small><td>' . h(mask_name((string)($d['name'] ?? ''))) . '<td>' . h(msg_reach($d, false)) . '<td><a href="?p=inbox&amp;m=' . (int)$r['id'] . '">' . h(msg_preview($d)) . '</a><td>' . h(MSG_STATUS[$r['status']] ?? $r['status']) . ($r['checked'] === 'down' ? '<br><span class="tag">未驗證</span>' : '') . '<td>' . h($r['source_page']) . '</tr>';
   }
