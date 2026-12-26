@@ -65,6 +65,7 @@ if ($users === 0) {
 if ($isPost && post('do') === 'logout') { $_SESSION = []; session_destroy(); header('Location: /manage/', true, 303); exit; }
 require __DIR__ . '/login.php';
 $me = login_gate($db, $csrf, $isPost);
+require_once __DIR__ . '/inbox.php'; $db->exec(PRIVATE_SQL);
 $UNREAD = 0; if (!empty($_SESSION['otp'])) { try { $UNREAD = (int)$db->query("SELECT COUNT(*) FROM messages WHERE status = 'new'")->fetchColumn(); } catch (PDOException $e) { } } // 還沒有任何訊息時，資料表可能還沒建立
 
 function audit(PDO $db, string $me, string $action, int $id, $before, $after): void {
@@ -87,12 +88,16 @@ function set_brands(PDO $db, int $id, string $list): ?string { // 成功回 null
 function brand_ids(PDO $db, int $id): string { $q = $db->prepare('SELECT brand_id FROM shop_brands WHERE shop_id = ? ORDER BY pos'); $q->execute([$id]); return implode(',', $q->fetchAll(PDO::FETCH_COLUMN)); }
 
 function geo_from(string $reason): string { return strpos($reason, 'OpenStreetMap') === 0 ? 'OpenStreetMap 門牌相符' : '毛毛種子名單'; }
+// 比對差異裡的手機：加密過的先解開
+function sug_plain(array $g, string $k): string { $v = (string)$g[$k]; if ($g['field'] !== 'phone' || !preg_match('/^v\d:/', $v)) return $v; try { return dec($v, 'sug-phone:' . $g['id']); } catch (Throwable $e) { return ''; } }
+function sug_show(array $g, string $k): string { $v = sug_plain($g, $k); return $g['field'] === 'phone' && is_mobile($v) ? mask_phone($v) : $v; }
+const PLAIN_PRIVATE = "s.phone_public = 0 AND s.phone <> ''"; // 不公開、但還沒加密的手機
 $LABEL = ['approved' => '通過', 'pending' => '待審核', 'rejected' => '退回'];
 
 // ---- 其他資料、備份 ----
 $p = is_string($_GET['p'] ?? null) ? $_GET['p'] : '';
 if ($p === 'data' || $p === 'guide' || $p === 'site' || $p === 'ads' || $p === 'plans') { require __DIR__ . '/data.php'; if ($p === 'site') site_page($db, $me, $csrf, $isPost); if ($p === 'ads') ads_page($db, $me, $csrf, $isPost); if ($p === 'plans') plans_page($db, $me, $csrf, $isPost); if ($p === 'data') data_page($db, $me, $csrf, $isPost); guide_page($db, $me, $csrf, $isPost); }
-if ($p === 'inbox') { require_once dirname(__DIR__) . '/inc/export.php'; require __DIR__ . '/inbox.php'; inbox_page($db, $me, $csrf, $isPost); }
+if ($p === 'inbox') { require_once dirname(__DIR__) . '/inc/export.php'; inbox_page($db, $me, $csrf, $isPost); }
 if ($p === 'security') security_page($db, $me, $csrf, $isPost);
 if ($p === 'backup') {
   if ($isPost) {
@@ -103,7 +108,7 @@ if ($p === 'backup') {
     header('Content-Disposition: attachment; filename="' . ($site ? 'sakego-site-data-' : 'sakego-db-backup-') . gmdate('Ymd-His', time() + 8 * 3600) . ($site ? '.json"' : '.sql"'));
     header('Content-Length: ' . strlen($out)); echo $out; exit;
   }
-  page('備份與匯出', '<form method="post" class="card">' . $csrf . '<h2>資料庫備份</h2><p>包含所有資料、審核結果和操作紀錄，不含管理員帳號和驗證碼；聯絡訊息以加密狀態備份，要有原本的 data_key 才打得開。檔案內有未公開店家的資料，請不要外傳。</p><button name="do" value="dl_backup" class="ok">下載資料庫備份</button><p>還原方式：在 phpMyAdmin 選這個資料庫 → 匯入備份檔。匯入後，現有資料會被備份內容取代。</p></form>'
+  page('備份與匯出', '<form method="post" class="card">' . $csrf . '<h2>資料庫備份</h2><p>包含所有資料、審核結果和操作紀錄，不含管理員帳號和驗證碼；聯絡訊息和不公開的店家手機以加密狀態備份，要有原本的 data_key 才打得開。檔案內有未公開店家的資料，請不要外傳。</p><button name="do" value="dl_backup" class="ok">下載資料庫備份</button><p>還原方式：在 phpMyAdmin 選這個資料庫 → 匯入備份檔。匯入後，現有資料會被備份內容取代。</p></form>'
     . '<form method="post" class="card">' . $csrf . '<h2>網站資料</h2><p>用來重建網站頁面，只包含已通過審核的店家和可公開的電話；專欄草稿也會包含在內。</p><button name="do" value="dl_site" class="ok">下載網站資料</button></form>');
 }
 
@@ -124,6 +129,19 @@ if ($isPost) {
       $db->commit();
     } catch (Throwable $e) { $db->rollBack(); go(post('back', 200), '沒有儲存：資料庫發生錯誤，所有店家維持原狀。'); }
     go(post('back', 200), "已採用 {$done} 家的座標。沒有座標建議或已經有座標的店沒有變動。");
+  }
+  if ($do === 'phone_encrypt') { // 把舊資料裡不公開的手機一次加密
+    if (!data_key_ready()) go('', '沒有變動：設定檔還沒有 data_key。');
+    $db->beginTransaction(); $n = 0;
+    try {
+      foreach ($db->query('SELECT s.id, s.phone FROM shops s WHERE ' . PLAIN_PRIVATE . ' FOR UPDATE')->fetchAll() as $r) { shop_phone_save($db, (int)$r['id'], $r['phone'], false); $n++; }
+      foreach ($db->query("SELECT * FROM shop_suggestions WHERE field = 'phone' FOR UPDATE")->fetchAll() as $g) {
+        $v = []; foreach (['current_value', 'proposed_value'] as $k) $v[] = is_mobile($g[$k]) ? enc($g[$k], 'sug-phone:' . $g['id']) : $g[$k];
+        $db->prepare('UPDATE shop_suggestions SET current_value = ?, proposed_value = ? WHERE id = ?')->execute([$v[0], $v[1], $g['id']]);
+      }
+      msg_audit($db, $me, '加密不公開手機', 'shops', null, ['count' => $n]); $db->commit();
+    } catch (Throwable $e) { $db->rollBack(); go('', '沒有變動：加密失敗，所有電話維持原狀。'); }
+    go('', "已加密 {$n} 支不公開的手機。");
   }
   if (isset($LABEL[$do])) { // 通過／退回／改回待審核：可一次多家
     $ids = array_slice(array_unique(array_filter(array_map('intval', (array)($_POST['ids'] ?? [])))), 0, 200);
@@ -150,19 +168,24 @@ if ($isPost) {
       $s = shop($db, $id, true); $q = $db->prepare("SELECT * FROM shop_suggestions WHERE id = ? AND shop_id = ? AND status = 'open'"); $q->execute([$sid, $id]); $g = $q->fetch();
       if (!$s || !$g) throw new DomainException('這筆差異已經處理過了。');
       if ($accept) {
-        $v = $g['proposed_value'];
+        $v = sug_plain($g, 'proposed_value');
         if ($g['field'] === 'brands') { $err = set_brands($db, $id, $v); if ($err) throw new DomainException($err); }
-        elseif ($g['field'] === 'phone') $db->prepare('UPDATE shops SET phone = ?, phone_public = ? WHERE id = ?')->execute([$v, preg_match('/^09/', $v) ? 0 : 1, $id]);
+        elseif ($g['field'] === 'phone') shop_phone_save($db, $id, $v, !is_mobile($v));
         elseif ($g['field'] === 'name') $db->prepare('UPDATE shops SET name = ? WHERE id = ?')->execute([$v, $id]);
         elseif ($g['field'] === 'type') $db->prepare('UPDATE shops SET type = ? WHERE id = ?')->execute([$v, $id]);
         elseif ($g['field'] === 'geo') { $p = parse_geo($v); if (!$p) throw new DomainException('座標格式不正確。'); $db->prepare("UPDATE shops SET geo_text = ?, lat = ?, lng = ?, geo_source = ?, geo_checked_at = NOW() WHERE id = ?")->execute([$v, $p[0], $p[1], geo_from($g['reason']), $id]); }
       }
       $db->prepare('UPDATE shop_suggestions SET status = ?, decided_by = ?, decided_at = NOW() WHERE id = ?')->execute([$accept ? 'accepted' : 'dismissed', $me, $sid]);
-      audit($db, $me, $accept ? '採用新資料' : '保留原資料', $id, [$g['field'] => $g['current_value']], [$g['field'] => $accept ? $g['proposed_value'] : $g['current_value']]);
+      audit($db, $me, $accept ? '採用新資料' : '保留原資料', $id, [$g['field'] => sug_show($g, 'current_value')], [$g['field'] => sug_show($g, $accept ? 'proposed_value' : 'current_value')]);
       $db->commit();
     } catch (DomainException $e) { $db->rollBack(); go($back, '沒有儲存：' . $e->getMessage()); }
     catch (Throwable $e) { $db->rollBack(); go($back, '沒有儲存：資料庫發生錯誤。'); }
     go($back, $accept ? '已採用新資料。' : '已保留原資料。');
+  }
+  if ($do === 'phone_show' && $id) {
+    if (empty($_SESSION['otp'])) go($back, '要先啟用手機驗證碼。');
+    if (($e = msg_otp($db, $me)) !== '') go($back, $e);
+    msg_audit($db, $me, '查看不公開手機', 'shop:' . $id); $_SESSION['phone_show'] = $id; go($back);
   }
   if ($do === 'save' && $id) { // 修改店家資料
     $n = ['name' => post('name', 200), 'type' => post('type', 30), 'city' => post('city', 20), 'address' => post('address', 300), 'phone' => post('phone', 50), 'url' => post('url', 500), 'note' => post('note', 1000), 'geo_text' => post('geo', 60)];
@@ -176,15 +199,21 @@ if ($isPost) {
       $lock = $s['review_lock'];
       if ($lock !== '' && isset($_POST['unlock'])) { if ($ver === '') throw new DomainException('解除鎖定前，請填電話確認日期。'); $lock = ''; }
       $geoNew = $n['geo_text'] !== $s['geo_text'];
-      $db->prepare('UPDATE shops SET name=?, type=?, city=?, address=?, address_key=?, phone=?, phone_public=?, url=?, note=?, geo_text=?, lat=?, lng=?, geo_source=?, geo_checked_at=IF(?, NOW(), geo_checked_at), last_verified_at=?, review_lock=? WHERE id=?')
-        ->execute([$n['name'], $n['type'], $n['city'], $n['address'], $n['address'] !== '' ? address_key($n['address']) : 'no-address-' . $id, $n['phone'], isset($_POST['phone_public']) ? 1 : 0, $n['url'], $n['note'], $n['geo_text'], $g ? $g[0] : null, $g ? $g[1] : null, $geoNew ? '後台人工填寫' : $s['geo_source'], $geoNew ? 1 : 0, $ver !== '' ? $ver : null, $lock, $id]);
+      $db->prepare('UPDATE shops SET name=?, type=?, city=?, address=?, address_key=?, url=?, note=?, geo_text=?, lat=?, lng=?, geo_source=?, geo_checked_at=IF(?, NOW(), geo_checked_at), last_verified_at=?, review_lock=? WHERE id=?')
+        ->execute([$n['name'], $n['type'], $n['city'], $n['address'], $n['address'] !== '' ? address_key($n['address']) : 'no-address-' . $id, $n['url'], $n['note'], $n['geo_text'], $g ? $g[0] : null, $g ? $g[1] : null, $geoNew ? '後台人工填寫' : $s['geo_source'], $geoNew ? 1 : 0, $ver !== '' ? $ver : null, $lock, $id]);
+      // 不公開的手機不會帶進表單：留空＝沿用原本的，勾選清除才刪掉
+      $old = private_phone($db, $id); if ($old === '' && !$s['phone_public']) $old = $s['phone'];
+      $new = $n['phone'] !== '' ? $n['phone'] : ($old !== '' && !isset($_POST['phone_clear']) ? $old : '');
+      shop_phone_save($db, $id, $new, isset($_POST['phone_public']));
       $a = shop($db, $id); $diffB = $diffA = [];
       foreach ($a as $k => $v) if ((string)$v !== (string)$s[$k]) { $diffB[$k] = $s[$k]; $diffA[$k] = $v; }
+      if ($old !== '' ? $old !== $new : ($new !== $s['phone'])) { $diffB['phone'] = $old !== '' ? $old : $s['phone']; $diffA['phone'] = $new; }
+      foreach (['diffB', 'diffA'] as $x) if (isset($$x['phone']) && is_mobile((string)$$x['phone'])) $$x['phone'] = mask_phone((string)$$x['phone']); // 操作紀錄不留完整手機
       $after = brand_ids($db, $id); if ($after !== $before) { $diffB['brands'] = $before; $diffA['brands'] = $after; }
       if ($diffA) audit($db, $me, '修改資料', $id, $diffB, $diffA);
       $db->commit();
     } catch (DomainException $e) { $db->rollBack(); go($back, '沒有儲存：' . $e->getMessage()); }
-    catch (PDOException $e) { $db->rollBack(); go($back, $e->getCode() === '23000' ? '沒有儲存：這個地址已經有另一家店。' : '沒有儲存：資料庫發生錯誤。'); }
+    catch (Throwable $e) { $db->rollBack(); go($back, $e instanceof PDOException && $e->getCode() === '23000' ? '沒有儲存：這個地址已經有另一家店。' : '沒有儲存：資料庫發生錯誤。'); }
     go($back, '已儲存。');
   }
   go('', '沒有這個動作。');
@@ -192,15 +221,18 @@ if ($isPost) {
 
 // ---- 操作紀錄 ----
 if ($p === 'log') {
+  $hide = function ($v): string { return (string)preg_replace('/(?<!\d)09\d{2}[-\s]?\d{3}[-\s]?(\d{3})(?!\d)/', '＊＊＊＊-＊＊＊-$1', (string)$v); }; // 舊紀錄裡的手機只顯示末 3 碼
   $b = '<table><tr><th>時間<th>帳號<th>動作<th>店家<th>原本<th>改成</tr>';
   foreach ($db->query("SELECT l.*, s.name FROM audit_log l LEFT JOIN shops s ON l.target = CONCAT('shop:', s.id) ORDER BY l.id DESC LIMIT 300") as $r)
-    $b .= '<tr><td>' . h($r['at']) . '<td>' . h($r['username']) . '<td>' . h($r['action']) . '<td>' . h($r['name'] ?? $r['target']) . '<td class="s">' . h($r['before_json']) . '<td class="s">' . h($r['after_json']) . '</tr>';
+    $b .= '<tr><td>' . h($r['at']) . '<td>' . h($r['username']) . '<td>' . h($r['action']) . '<td>' . h($r['name'] ?? $r['target']) . '<td class="s">' . h($hide($r['before_json'])) . '<td class="s">' . h($hide($r['after_json'])) . '</tr>';
   page('操作紀錄', $b . '</table>');
 }
 
 // ---- 單一店家 ----
 if (isset($_GET['shop'])) {
   $id = (int)$_GET['shop']; $s = shop($db, $id); if (!$s) fail('找不到這家店。', 404);
+  try { $priv = private_phone($db, $id); } catch (Throwable $e) { $priv = '（打不開，請檢查 data_key）'; } if ($priv === '' && !$s['phone_public']) $priv = $s['phone'];
+  if (!empty($_SESSION['phone_show']) && $_SESSION['phone_show'] === $id) { unset($_SESSION['phone_show']); $show = $priv; header('Refresh: ' . REVEAL_SECONDS . '; url=/manage/?shop=' . $id); } else $show = '';
   $opt = function (array $l, string $v): string { $o = ''; foreach ($l as $x) $o .= '<option' . ($x === $v ? ' selected' : '') . '>' . h($x) . '</option>'; return $o; };
   $b = '<p><a href="/manage/">← 回列表</a></p><p><span class="tag ' . h($s['review_status']) . '">' . h($LABEL[$s['review_status']]) . '</span> ' . ($s['review_status'] === 'approved' && $s['enabled'] ? '目前公開中' . ($s['reviewed_by'] === '' ? '（沿用原網站，尚未審核）' : '') : '目前不公開')
     . ($s['reviewed_by'] !== '' ? '｜' . h($s['reviewed_by']) . ' 於 ' . h($s['reviewed_at']) . ' 審核' : '') . '</p>';
@@ -211,13 +243,15 @@ if (isset($_GET['shop'])) {
   foreach ($q->fetchAll() as $g) {
     $same = $g['current_value'] === $g['proposed_value'];
     $b .= '<form method="post" class="card diff">' . $csrf . '<input type="hidden" name="do" value="suggest"><input type="hidden" name="id" value="' . $id . '"><input type="hidden" name="sid" value="' . (int)$g['id'] . '"><b>' . h($names[$g['field']] ?? $g['field']) . '：' . h($g['reason']) . '</b>'
-      . ($same ? '<button name="accept" value="0">已處理</button>' : '<p>原本：' . h($g['current_value'] !== '' ? $g['current_value'] : '（空白）') . '<br>新檔案：' . h($g['proposed_value']) . '</p><button name="accept" value="1" class="ok">採用新資料</button><button name="accept" value="0">保留原本</button>') . '</form>';
+      . ($same ? '<button name="accept" value="0">已處理</button>' : '<p>原本：' . h($g['current_value'] !== '' ? sug_show($g, 'current_value') : '（空白）') . '<br>新檔案：' . h(sug_show($g, 'proposed_value')) . '</p><button name="accept" value="1" class="ok">採用新資料</button><button name="accept" value="0">保留原本</button>') . '</form>';
   }
   $ids = brand_ids($db, $id);
   $b .= '<form method="post" class="card">' . $csrf . '<input type="hidden" name="id" value="' . $id . '"><h2>店家資料</h2><label>店名<input name="name" required value="' . h($s['name']) . '"></label><label>類型<select name="type">' . $opt(SHOP_TYPES, $s['type']) . '</select></label><label>縣市<select name="city">' . $opt(TW_CITIES, $s['city']) . '</select></label><label>地址<input name="address" value="' . h($s['address']) . '"></label>'
-    . '<label>電話<input name="phone" value="' . h($s['phone']) . '"></label><label class="c"><input type="checkbox" name="phone_public"' . ($s['phone_public'] ? ' checked' : '') . '> 公開電話（手機請先取得店家同意）</label><label>網址<input name="url" value="' . h($s['url']) . '"></label><label>備註<textarea name="note" rows="3">' . h($s['note']) . '</textarea></label>'
+    . ($priv !== '' ? '<label>電話（目前是不公開的手機 ' . h(mask_phone($priv)) . '；不更換就留空）<input name="phone" value="" autocomplete="off"></label><label class="c"><input type="checkbox" name="phone_clear"> 刪除這支手機</label>' : '<label>電話<input name="phone" value="' . h($s['phone']) . '"></label>') . '<label class="c"><input type="checkbox" name="phone_public"' . ($s['phone_public'] ? ' checked' : '') . '> 公開電話（手機請先取得店家同意）</label><label>網址<input name="url" value="' . h($s['url']) . '"></label><label>備註<textarea name="note" rows="3">' . h($s['note']) . '</textarea></label>'
     . '<label>座標（緯度, 經度；空白就不會出現在「附近店家」）<input name="geo" value="' . h($s['geo_text']) . '" placeholder="24.123456, 120.123456"></label><label>銘柄編號（用逗號分開）<input name="brands" value="' . h($ids) . '"></label><label>電話確認日期<input type="date" name="verified" value="' . h($s['last_verified_at']) . '"></label>'
     . ($s['review_lock'] !== '' ? '<label class="c"><input type="checkbox" name="unlock"> 已用電話確認地址，解除鎖定</label>' : '') . '<button name="do" value="save" class="ok">儲存</button></form>';
+  if ($show !== '') $b .= '<p class="msg" data-reveal>不公開的手機：<b>' . h($show) . '</b> <button type="button" data-copy="' . h($show) . '">複製</button>　離開這頁或 5 分鐘後會自動隱藏。</p>';
+  elseif ($priv !== '' && !empty($_SESSION['otp'])) $b .= '<form method="post" class="card">' . $csrf . '<input type="hidden" name="id" value="' . $id . '"><h2>顯示不公開的手機</h2><p>需要聯絡店家時才打開，每次查看都會留下紀錄。</p><label>手機 App 上的 6 位數字<input name="code" required inputmode="numeric" autocomplete="one-time-code" maxlength="8"></label><button name="do" value="phone_show" class="ok">顯示手機</button></form>';
   if ($ids !== '') { $q = $db->prepare('SELECT b.id, b.zh FROM shop_brands sb JOIN brands b ON b.id = sb.brand_id WHERE sb.shop_id = ? ORDER BY sb.pos'); $q->execute([$id]); $l = []; foreach ($q as $r) $l[] = $r['zh'] . '（' . $r['id'] . '）'; $b .= '<p>目前銘柄：' . h(implode('、', $l)) . '</p>'; }
   $bq = is_string($_GET['bq'] ?? null) ? mb_substr(trim($_GET['bq']), 0, 40, 'UTF-8') : '';
   $b .= '<form class="bar"><input type="hidden" name="shop" value="' . $id . '"><input name="bq" value="' . h($bq) . '" placeholder="查銘柄編號，例如 西條鶴" aria-label="查銘柄編號"><button>查詢</button></form>';
@@ -234,7 +268,7 @@ if (isset($_GET['shop'])) {
 
 // ---- 列表 ----
 $T = ['pending' => ['待審核', "s.review_status = 'pending'"], 'live' => ['公開中・尚未審核', "s.review_status = 'approved' AND s.reviewed_by = ''"], 'approved' => ['已通過', "s.review_status = 'approved' AND s.reviewed_by <> ''"], 'rejected' => ['已退回', "s.review_status = 'rejected'"], 'all' => ['全部', '1=1']];
-$F = ['' => ['不篩選', '1=1'], 'geo' => ['缺座標', "s.geo_text = ''"], 'mobile' => ['手機號碼', "s.phone LIKE '09%'"], 'nophone' => ['沒有電話', "s.phone = ''"], 'mid' => ['信心中', "s.confidence IN ('中', 'medium')"], 'geosug' => ['有座標建議', "EXISTS (SELECT 1 FROM shop_suggestions x WHERE x.shop_id = s.id AND x.field = 'geo' AND x.status = 'open')"], 'diff' => ['有差異要選', "EXISTS (SELECT 1 FROM shop_suggestions x WHERE x.shop_id = s.id AND x.status = 'open')"], 'lock' => ['鎖住', "s.review_lock <> ''"]];
+$F = ['' => ['不篩選', '1=1'], 'geo' => ['缺座標', "s.geo_text = ''"], 'mobile' => ['手機號碼', "(s.phone LIKE '09%' OR EXISTS (SELECT 1 FROM shop_private v WHERE v.shop_id = s.id))"], 'nophone' => ['沒有電話', "s.phone = '' AND NOT EXISTS (SELECT 1 FROM shop_private v WHERE v.shop_id = s.id)"], 'mid' => ['信心中', "s.confidence IN ('中', 'medium')"], 'geosug' => ['有座標建議', "EXISTS (SELECT 1 FROM shop_suggestions x WHERE x.shop_id = s.id AND x.field = 'geo' AND x.status = 'open')"], 'diff' => ['有差異要選', "EXISTS (SELECT 1 FROM shop_suggestions x WHERE x.shop_id = s.id AND x.status = 'open')"], 'lock' => ['鎖住', "s.review_lock <> ''"]];
 $t = 'pending'; foreach (array_keys($T) as $k) if ($k === ($_GET['t'] ?? null)) $t = $k; // 篩選條件只取自上面的清單
 $f = ''; foreach (array_keys($F) as $k) if ($k === ($_GET['f'] ?? null)) $f = $k;
 $b = '<div class="tabs">';
@@ -243,15 +277,16 @@ $b .= '</div><div class="tabs small">';
 foreach ($F as $k => $v) $b .= '<a href="?t=' . $t . ($k !== '' ? '&amp;f=' . $k : '') . '"' . ($k === $f ? ' class="on"' : '') . '>' . h($v[0]) . '</a>';
 $b .= '</div><form method="post" id="list">' . $csrf . '<input type="hidden" name="back" value="t=' . $t . ($f !== '' ? '&amp;f=' . $f : '') . '"><div class="bar sticky"><label class="c"><input type="checkbox" id="all"> 全選</label><span id="n">已選 0 家</span><input name="note" placeholder="審核備註（選填）" aria-label="審核備註"><button name="do" value="approved" class="ok">通過並公開</button><button name="do" value="rejected" class="no">退回</button><button name="do" value="pending">改回待審核</button><button name="do" value="geo_accept">採用座標建議</button></div>'
   . '<table><tr><th><th>店家<th>縣市・地址<th>電話<th>注意事項</tr>';
-$n = 0;
+$n = 0; $plain = (int)$db->query('SELECT COUNT(*) FROM shops s WHERE ' . PLAIN_PRIVATE)->fetchColumn();
+if ($plain && data_key_ready() && !empty($_SESSION['otp'])) $b = '<form method="post" class="msg">' . $csrf . '有 ' . $plain . ' 支不公開的手機還沒加密。加密後要輸入驗證碼才看得到完整號碼。 <button name="do" value="phone_encrypt" class="ok">現在加密</button></form>' . $b;
 foreach ($db->query("SELECT s.*, (SELECT COUNT(*) FROM shop_suggestions x WHERE x.shop_id = s.id AND x.status = 'open') nd FROM shops s WHERE " . $T[$t][1] . ' AND ' . $F[$f][1] . ' ORDER BY s.city, s.seq') as $s) {
-  $n++; $w = [];
+  $n++; $w = []; $pv = ''; try { $pv = private_phone($db, (int)$s['id']); } catch (Throwable $e) { $pv = '（打不開）'; } if ($pv === '' && !$s['phone_public']) $pv = $s['phone'];
   if ($s['review_lock'] !== '') $w[] = '<span class="tag rejected">鎖住</span>';
   if ($s['geo_text'] === '') $w[] = '<span class="tag">缺座標</span>';
-  if ($s['phone'] === '') $w[] = '<span class="tag">沒電話</span>';
-  if (strpos($s['phone'], '09') === 0) $w[] = '<span class="tag">手機' . ($s['phone_public'] ? '・公開' : '・不公開') . '</span>';
+  if ($s['phone'] === '' && $pv === '') $w[] = '<span class="tag">沒電話</span>';
+  if ($pv !== '' || is_mobile($s['phone'])) $w[] = '<span class="tag">手機' . ($s['phone_public'] ? '・公開' : '・不公開') . '</span>';
   if (in_array($s['confidence'], ['中', 'medium'], true)) $w[] = '<span class="tag">信心中</span>';
   if ($s['nd']) $w[] = '<span class="tag pending">' . (int)$s['nd'] . ' 項要選</span>';
-  $b .= '<tr><td><input type="checkbox" name="ids[]" value="' . (int)$s['id'] . '" aria-label="選取 ' . h($s['name']) . '"' . ($s['review_lock'] !== '' ? ' data-lock="1"' : '') . '><td><a href="?shop=' . (int)$s['id'] . '">' . h($s['name']) . '</a><br><small>' . h($s['type']) . ($t === 'all' ? '｜' . h($LABEL[$s['review_status']]) : '') . '</small><td>' . h($s['address'] !== '' ? $s['address'] : $s['city']) . '<td>' . h($s['phone']) . '<td>' . implode(' ', $w) . '</tr>';
+  $b .= '<tr><td><input type="checkbox" name="ids[]" value="' . (int)$s['id'] . '" aria-label="選取 ' . h($s['name']) . '"' . ($s['review_lock'] !== '' ? ' data-lock="1"' : '') . '><td><a href="?shop=' . (int)$s['id'] . '">' . h($s['name']) . '</a><br><small>' . h($s['type']) . ($t === 'all' ? '｜' . h($LABEL[$s['review_status']]) : '') . '</small><td>' . h($s['address'] !== '' ? $s['address'] : $s['city']) . '<td>' . h($pv !== '' ? mask_phone($pv) : $s['phone']) . '<td>' . implode(' ', $w) . '</tr>';
 }
 page('店家審核', $b . '</table></form>' . ($n ? '' : '<p>這個分類沒有店家。</p>'));
