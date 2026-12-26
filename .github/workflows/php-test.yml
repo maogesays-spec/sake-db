@@ -13,6 +13,10 @@ jobs:
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [admin, inbox] # 兩組互不相關，同時跑
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -26,5 +30,9 @@ jobs:
           sudo systemctl start mysql.service
           mysql -uroot -proot -e "CREATE DATABASE sakego_ci CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
           mysql -uroot -proot sakego_ci < tests/schema.sql
-      - name: 登入、驗證碼、各頁儲存
-        run: node tests/admin.mjs
+      - name: 隱碼與輸入檢查
+        run: php tests/form-unit.php
+      - name: 整套測試
+        run: node "tests/$SUITE.mjs"
+        env:
+          SUITE: ${{ matrix.suite }}
