@@ -15,9 +15,12 @@ if (x.format !== 'sakego-export-1') throw new Error('不是杉玉錄匯出檔');
 const F = x.files, need = { areas: ['areas', 40], breweries: ['breweries', 1000], brands: ['brands', 2000], 'flavor-tags': ['tags', 50], 'flavor-charts': ['flavorCharts', 500], 'brand-flavor-tags': ['flavorTags', 1000], rankings: ['overall', 50], 'rankings-history': null, awards: ['awards', 1], 'brands-extra': ['items', 0], sakes: ['items', 0], shops: ['shops', 1] };
 // 先全部檢查完才寫檔
 for (const [f, n] of Object.entries(need)) { if (!F[f]) throw new Error('缺少 ' + f); if (n && !(Array.isArray(F[f][n[0]]) && F[f][n[0]].length >= n[1])) throw new Error(f + ' 筆數異常'); }
-for (const f of Object.keys(F)) if (!(f in need || f === 'rankings-prev')) throw new Error('未知的檔案 ' + f);
+for (const f of Object.keys(F)) if (!(f in need || f === 'rankings-prev' || f === 'site' || f === 'ads')) throw new Error('未知的檔案 ' + f);
+// 網站設定：後台存過才會有；沒有時沿用 GitHub 上的 data/site.json、ads.json
+if (F.site && !(/^https:\/\/[a-z0-9.-]+\/$/.test(F.site.siteUrl) && F.site.social && F.site.line)) throw new Error('網站設定不完整');
+if (F.ads && !(F.ads.contact && ['carousel', 'railTop', 'railBottom', 'banner', 'sponsors'].every(k => Array.isArray(F.ads[k])))) throw new Error('廣告資料不完整');
 for (const g of x.guides) if (!/^[\w-]{1,64}$/.test(g.id)) throw new Error('文章編號不合規則');
-const pretty = new Set(['awards', 'brands-extra', 'sakes', 'shops']);
+const pretty = new Set(['awards', 'brands-extra', 'sakes', 'shops', 'site', 'ads']);
 for (const [f, v] of Object.entries(F)) writeFileSync(join(ROOT, 'data', f + '.json'), pretty.has(f) ? JSON.stringify(v, null, 2) + '\n' : JSON.stringify(v));
 if (!F['rankings-prev']) rmSync(join(ROOT, 'data', 'rankings-prev.json'), { force: true });
 const dir = join(ROOT, 'data', 'guides'); rmSync(dir, { recursive: true, force: true }); mkdirSync(dir, { recursive: true }); writeFileSync(join(dir, '.gitkeep'), '');
