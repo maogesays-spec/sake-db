@@ -3,7 +3,7 @@
 declare(strict_types=1);
 require_once __DIR__ . '/inbox.php';
 
-const BACKUP_TABLES = ['areas', 'breweries', 'brands', 'brand_extras', 'flavor_tags', 'flavor_charts', 'brand_tag_lists', 'brand_flavor_tags', 'rankings', 'ranking_areas', 'awards', 'sakes', 'shops', 'shop_brands', 'shop_suggestions', 'guides', 'guide_faqs', 'guide_brands', 'guide_related', 'guide_slug_history', 'settings', 'audit_log', 'messages'];
+const BACKUP_TABLES = ['areas', 'breweries', 'brands', 'brand_extras', 'flavor_tags', 'flavor_charts', 'brand_tag_lists', 'brand_flavor_tags', 'rankings', 'ranking_areas', 'awards', 'sakes', 'shops', 'shop_brands', 'shop_suggestions', 'guides', 'guide_faqs', 'guide_brands', 'guide_related', 'guide_slug_history', 'settings', 'audit_log', 'messages', 'shop_private'];
 const SETTINGS_SQL = 'CREATE TABLE IF NOT EXISTS settings (k VARCHAR(50) NOT NULL PRIMARY KEY, v MEDIUMTEXT NOT NULL, updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci';
 
 function drop_empty(array $r): array { return array_filter($r, function ($v) { return $v !== '' && $v !== null; }); }
@@ -79,8 +79,8 @@ function table_inserts(PDO $db, string $table, string $into): Generator {
 }
 // 還原方式：在 phpMyAdmin 選同一個資料庫 → 匯入這個檔案（會用備份內容取代現有資料；管理員帳號不受影響）
 function backup_sql(PDO $db): string {
-  $o = "-- 杉玉錄資料庫備份 " . gmdate('Y-m-d H:i:s') . " UTC\n-- 匯入後會用備份內容取代現有資料（管理員帳號不含在內）\nSET NAMES utf8mb4;\nSET FOREIGN_KEY_CHECKS=0;\n" . SETTINGS_SQL . ";\n" . MSG_SQL . ";\nSTART TRANSACTION;\n";
-  $db->exec(SETTINGS_SQL); $db->exec(MSG_SQL);
+  $o = "-- 杉玉錄資料庫備份 " . gmdate('Y-m-d H:i:s') . " UTC\n-- 匯入後會用備份內容取代現有資料（管理員帳號不含在內）\nSET NAMES utf8mb4;\nSET FOREIGN_KEY_CHECKS=0;\n" . SETTINGS_SQL . ";\n" . MSG_SQL . ";\n" . PRIVATE_SQL . ";\nSTART TRANSACTION;\n";
+  $db->exec(SETTINGS_SQL); $db->exec(MSG_SQL); $db->exec(PRIVATE_SQL);
   $db->beginTransaction();
   try {
     foreach (array_reverse(BACKUP_TABLES) as $t) $o .= "DELETE FROM `$t`;\n";
@@ -90,7 +90,7 @@ function backup_sql(PDO $db): string {
 }
 // 還原演練：把備份內容寫進暫時資料表再逐列比對，不碰正式的資料表；連線結束後自動消失
 function restore_drill(PDO $db): array {
-  $bad = []; $n = 0; $db->exec(SETTINGS_SQL); $db->exec(MSG_SQL);
+  $bad = []; $n = 0; $db->exec(SETTINGS_SQL); $db->exec(MSG_SQL); $db->exec(PRIVATE_SQL);
   $sum = function (string $t) use ($db): array { $h = []; foreach ($db->query("SELECT * FROM `$t`") as $r) $h[] = hash('sha256', json_encode(array_values($r), JSON_THROW_ON_ERROR)); sort($h); return $h; };
   foreach (BACKUP_TABLES as $t) {
     $db->exec("CREATE TEMPORARY TABLE `drill_$t` LIKE `$t`");

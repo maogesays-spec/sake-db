@@ -430,8 +430,8 @@ function pageMeta(k, v) {
   } else if (k === 'terms') {
     m.title = `服務條款｜${SITE_NAME}`; m.desc = '杉玉錄網站與 API 的服務條款：資料來源、飲酒警語、API 使用規範與智慧財產權。';
   } else if (k === 'lookup' || k === 'join') {
-    m.title = `${k === 'lookup' ? '銘柄編號查詢' : '店家登錄'}｜${SITE_NAME}`;
-    m.desc = k === 'lookup' ? '查詢日本酒銘柄在杉玉錄的編號。' : '台灣日本酒店家免費登錄：填寫店家資料並選出店內販售的銘柄。';
+    m.title = `${k === 'lookup' ? '銘柄編號查詢' : '店家免費刊登'}｜${SITE_NAME}`;
+    m.desc = k === 'lookup' ? '查詢日本酒銘柄在杉玉錄的編號。' : '台灣日本酒店家免費刊登：說明、審核方式與申請表，填寫店家資料並選出店內販售的銘柄。';
     m.robots = 'noindex,follow';
   } else if (k === 'shops') {
     const n = D.shops?.length || 0;
@@ -440,9 +440,9 @@ function pageMeta(k, v) {
     if (!n) m.robots = 'noindex,follow';
     m.ld.push(crumbs([home, ['台灣店家', m.path]]));
   } else if (k === 'privacy') {
-    m.title = `隱私權政策｜${SITE_NAME}`;
-    m.desc = '杉玉錄如何使用 Google Analytics 等工具、蒐集哪些資料、如何停用，以及聯絡方式。';
-    m.ld.push(crumbs([home, ['隱私權政策', m.path]]));
+    m.title = `隱私權說明｜${SITE_NAME}`;
+    m.desc = '杉玉錄如何收集、使用與保護聯絡表單與店家刊登申請的資料、保存多久，以及網站使用的工具。';
+    m.ld.push(crumbs([home, ['隱私權說明', m.path]]));
   } else if (k === 'contact') {
     m.title = `聯絡我們｜${SITE_NAME}`; m.desc = '聯絡杉玉錄：意見與建議、資料勘誤、廣告與版位合作、店家資料更正或下架。';
     m.ld.push(crumbs([home, ['聯絡我們', m.path]]));
@@ -530,38 +530,47 @@ function pageContact() {
       <div class="join-2"><label>Email<small class="join-tip">Email 和 LINE ID 請至少填一項，方便回覆您</small><input name="email" type="email" maxlength="120" autocomplete="email"></label><label>LINE ID<small class="join-tip">請填 ID，不是顯示名稱</small><input name="line" maxlength="50" autocomplete="off"></label></div>
       <label>內容 *<textarea name="body" rows="7" required maxlength="2000"></textarea></label>
       <div class="trap" hidden aria-hidden="true"><label>請留白<input name="website" tabindex="-1" autocomplete="off"></label></div>
-      <p class="form-note">資料僅用於回覆本次聯絡，不會用於其他用途；加密保存 1 年後刪除，您也可以隨時要求刪除。詳見<a href="${U('privacy')}">隱私權政策</a>。</p>
+      ${FORM_NOTE()}
       <p class="join-err" id="cform-err" role="alert"></p>
       <div><button type="submit" class="btn-gold">送出</button></div>
-      <p class="form-note">本表單受 reCAPTCHA 保護，適用 Google 的<a href="https://policies.google.com/privacy?hl=zh-TW" target="_blank" rel="noopener">隱私權政策</a>與<a href="https://policies.google.com/terms?hl=zh-TW" target="_blank" rel="noopener">服務條款</a>。</p>
+      ${RC_NOTE}
     </form>
     <h2>其他聯絡方式</h2>
     <div class="adv-cta">${mailLine('杉玉錄 聯絡')}${lineLink()}</div>
     <p>店家想免費刊登，請使用<a href="${U('join')}">店家登錄</a>。</p>
   </div></section>`;
 }
-function bindContact() {
-  const f = document.getElementById('cform'); if (!f || window.__SSR__) return;
-  const err = document.getElementById('cform-err'), btn = f.querySelector('button[type=submit]'), t = new URLSearchParams(location.search).get('t');
-  if (TOPICS.some(x => x[0] === t)) f.elements.topic.value = t;
+// 表單共用的文字：告知小字、reCAPTCHA 說明（連結都開新分頁，不讓填到一半的內容消失）
+const FORM_NOTE = () => `<p class="form-note">您填寫的資料僅用於回覆本次聯絡（店家申請則用於審核與刊登聯繫），不會用於其他用途，也不會提供給第三方行銷。資料保存期限為 1 年（未通過審核的店家申請為 6 個月），到期刪除。詳細說明請見<a href="${U('privacy')}" target="_blank" rel="noopener">隱私權說明</a>。</p>`;
+const RC_NOTE = '<p class="form-note">本表單受 reCAPTCHA 保護，適用 Google 的<a href="https://policies.google.com/privacy?hl=zh-TW" target="_blank" rel="noopener">隱私權政策</a>與<a href="https://policies.google.com/terms?hl=zh-TW" target="_blank" rel="noopener">服務條款</a>。</p>';
+// 送出表單（聯絡、店家刊登共用）：檢查 → reCAPTCHA → 送到 /form/ → 感謝頁
+function bindForm(f, err, { form, box, check, data, thanks, onFail }) {
+  const btn = f.querySelector('button[type=submit]'), label = btn.textContent;
   let src = FROM; if (!src) { try { const r = new URL(document.referrer); if (r.origin === location.origin && r.pathname !== location.pathname) src = r.pathname; } catch { } }
   // 開始填寫才載入 reCAPTCHA，只是看看的人不會連到 Google
   f.addEventListener('focusin', () => formCfg().then(c => c.ready && recaptcha(c.siteKey)).catch(() => {}), { once: true });
   f.onsubmit = async e => {
-    e.preventDefault(); const v = k => f.elements[k].value.trim();
-    err.textContent = !v('topic') ? '請選擇主旨。' : !v('name') ? '請填寫稱呼。' : !v('email') && !v('line') ? 'Email 或 LINE ID 請至少填一項，我們才能回覆您。' : v('email') && !okMail(v('email')) ? 'Email 格式不正確。' : v('body').length < 5 ? '內容請至少填 5 個字。' : '';
-    if (err.textContent) return;
+    e.preventDefault(); if (btn.disabled || !check()) return;
     btn.disabled = true; btn.textContent = '送出中…';
     try {
       const c = await formCfg(); let token = '';
-      try { const g = await recaptcha(c.siteKey); token = await g.execute(c.siteKey, { action: 'contact' }); } catch { throw new Error('安全驗證沒有載入。請關閉阻擋廣告的程式再試，或改用下方的 Email 聯絡我們。'); }
-      const r = await fetch(U('form'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ topic: v('topic'), name: v('name'), email: v('email'), line: v('line'), body: v('body'), website: f.elements.website.value, source: src, token }) }).catch(() => null);
+      if (!c.ready) throw new Error('目前無法送出，請改用下方的 Email 聯絡我們。');
+      try { const g = await recaptcha(c.siteKey); token = await g.execute(c.siteKey, { action: form }); } catch { throw new Error('安全驗證沒有載入。請關閉阻擋廣告的程式再試，或改用下方的 Email 聯絡我們。'); }
+      const r = await fetch(U('form'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ form, ...data(), website: f.elements.website.value, source: src, token }) }).catch(() => null);
       const j = r ? await r.json().catch(() => ({})) : {};
       if (!r || !r.ok || !j.ok) throw new Error(j.error || '目前無法送出，請稍後再試，或改用下方的 Email 聯絡我們。');
-      const box = document.getElementById('contact');
-      if (box) { box.innerHTML = `<div class="ph"><div><h1 tabindex="-1">已收到您的訊息</h1><p class="lede">謝謝您的來信，我們會盡快用您留下的方式回覆。</p></div></div><p><a href="${U()}">回到首頁</a></p>`; box.querySelector('h1').focus(); window.scrollTo(0, 0); }
-    } catch (x) { err.textContent = x.message; btn.disabled = false; btn.textContent = '送出'; }
+      const el = document.getElementById(box);
+      if (el) { el.innerHTML = `<div class="ph"><div><h1 tabindex="-1">已收到，謝謝您</h1><p class="lede">${thanks}</p></div></div><p><a href="${U()}">回到首頁</a>　<a href="${U('ranking')}">繼續找酒</a></p>`; el.querySelector('h1').focus(); window.scrollTo(0, 0); }
+    } catch (x) { err.textContent = x.message; btn.disabled = false; btn.textContent = label; onFail?.(); }
   };
+}
+function bindContact() {
+  const f = document.getElementById('cform'); if (!f || window.__SSR__) return;
+  const err = document.getElementById('cform-err'), t = new URLSearchParams(location.search).get('t'), v = k => f.elements[k].value.trim();
+  if (TOPICS.some(x => x[0] === t)) f.elements.topic.value = t;
+  bindForm(f, err, { form: 'contact', box: 'contact', data: () => ({ topic: v('topic'), name: v('name'), email: v('email'), line: v('line'), body: v('body') }),
+    check: () => { err.textContent = !v('topic') ? '請選擇主旨。' : !v('name') ? '請填寫稱呼。' : !v('email') && !v('line') ? 'Email 或 LINE ID 請至少填一項，我們才能回覆您。' : v('email') && !okMail(v('email')) ? 'Email 格式不正確。' : v('body').length < 5 ? '內容請至少填 5 個字。' : ''; return !err.textContent; },
+    thanks: '您的訊息已經送出，我們會用您填寫的聯絡方式回覆。若是資料勘誤，感謝您幫忙讓杉玉錄更正確。' });
 }
 // 表單開放後才顯示相關按鈕
 function showForms() { if (!window.__SSR__ && document.querySelector('[data-form]')) formCfg().then(c => { if (c.ready) document.querySelectorAll('[data-form]').forEach(e => { e.hidden = false; }); }); }
@@ -569,41 +578,41 @@ const lineLink = () => SITE.line?.addFriendUrl ? `<a class="btn-line" href="${es
 function pagePrivacy() {
   const c = ADS.contact || {}, ga = !!SITE.gaId;
   return `<section class="band"><div class="wrap doc">
-    <div class="ph"><div><h1>隱私權政策</h1><p class="lede">杉玉錄（sakego.com.tw，由毛哥說經營）重視您的隱私。本頁說明本站使用哪些工具、蒐集哪些資料，以及您可以如何選擇。</p></div></div>
-    <h2>一、本站不要求您提供個人資料</h2>
-    <p>瀏覽杉玉錄不需要註冊或登入，本站不會要求您提供姓名、電話、地址等可直接識別個人的資料。例外是您主動使用的<a href="${U('contact')}">聯絡表單</a>與<a href="${U('join')}">店家登錄</a>，說明如下。</p>
-    <h2>聯絡表單</h2>
-    <ul><li><b>蒐集的資料與目的</b>：稱呼、Email 或 LINE ID、您填寫的內容，以及您從本站哪一頁前來。只用於回覆與處理您的來信，不會提供給第三方。</li>
-    <li><b>保存方式與期限</b>：稱呼、聯絡方式與內容以加密方式保存在本站主機，只有管理者驗證身分後才能查看，每次查看都有紀錄。保存 1 年後刪除。</li>
-    <li><b>刪除</b>：您可以隨時要求查詢、更正或刪除，請在聯絡表單選擇「個人資料查詢或刪除」。</li>
-    <li><b>防止濫用</b>：表單使用 Google reCAPTCHA 判斷是否為自動程式，開始填寫時才會載入。Google 會依其<a href="https://policies.google.com/privacy?hl=zh-TW" target="_blank" rel="noopener">隱私權政策</a>與<a href="https://policies.google.com/terms?hl=zh-TW" target="_blank" rel="noopener">服務條款</a>處理裝置與瀏覽器資訊。本站另外短期保存由 IP 位址轉換的代碼，用來限制送出次數，不保存 IP 位址本身。</li>
-    <li>聯絡表單頁不載入 Google Analytics 統計。</li></ul>
-    <h2>店家登錄與店家資訊</h2>
-    <ul><li><b>店家登錄表單不會把資料存到網站</b>：表單內容只在您的瀏覽器中整理，再由您自己用 Email 或 LINE 寄給杉玉錄。店家登錄頁也不載入 Google Analytics。</li>
-    <li><b>聯絡人資料不公開</b>：聯絡人姓名、電話或 Email 只用於確認登錄內容，不會刊登，也不會提供給第三方；確認完成後，您可以要求刪除往來訊息。</li>
-    <li><b>公開刊登的是營業資訊</b>：店名、類型、縣市、地址、店家電話、網址與販售的酒款，於刊登期間公開於本站。請勿以個人住家地址或個人手機登錄。</li>
-    <li><b>更正與下架</b>：店家可以隨時要求更正或下架，我們收到後會盡快處理。</li>
-    <li><b>「找離我最近的店」定位</b>：只有您按下按鈕並在瀏覽器同意後才會取得位置。位置只在您的裝置上計算與店家的距離，不會傳送到本站主機、不會記錄到 Google Analytics，也不會儲存在瀏覽器中，關閉或重新整理頁面就會清除。</li></ul>
-    <h2>二、網站流量統計（Google Analytics）</h2>
+    <div class="ph"><div><h1>隱私權說明</h1><p class="lede">杉玉錄（sakego.com.tw）重視您的個人資料保護。本頁說明我們在您使用聯絡表單與店家刊登申請時，如何收集、使用與保護您的資料，以及本站使用的其他工具。</p></div></div>
+    <h2>我們收集什麼</h2>
+    <p>瀏覽杉玉錄不需要註冊或登入。當您填寫本站表單時，我們會收集您主動提供的資料，包括：姓名或稱呼、Email 或 LINE 聯絡方式、訊息內容；店家刊登申請另外包含店名、店家類型、地址、電話、網站或社群連結、聯絡人資料與想刊登的銘柄。表單也會記錄您送出時所在的頁面，方便我們理解您的問題背景。</p>
+    <h2>使用目的</h2>
+    <p>您的資料僅用於以下目的：</p>
+    <ul><li>回覆您的聯絡、意見或資料勘誤</li><li>處理廣告與版位合作洽談</li><li>審核店家刊登申請，並於刊登後聯繫確認資料</li></ul>
+    <p>我們不會將您的資料用於上述以外的用途，不會販售，也不會提供給第三方行銷。</p>
+    <h2>保存期限</h2>
+    <ul><li>一般聯絡與合作洽談資料：保存 1 年，到期刪除。</li><li>未通過審核的店家刊登申請：保存 6 個月，到期刪除。</li><li>已刊登店家的公開資料（店名、地址、電話等）：於刊登期間保存，店家要求下架後移除。</li></ul>
+    <h2>資料保護方式</h2>
+    <p>表單資料儲存於本站資料庫，聯絡方式等個人資料欄位經加密保存。後台檢視時預設以隱碼方式顯示（例如電話僅顯示末三碼），管理員需通過雙重驗證（OTP）才能查看完整資料，且查看紀錄會被留存備查。本站表單使用 Google reCAPTCHA 防範惡意訊息，該服務會依 Google 的<a href="https://policies.google.com/privacy?hl=zh-TW" target="_blank" rel="noopener">隱私權政策</a>處理必要的技術資料，開始填寫表單時才會載入。本站另外短期保存由 IP 位址轉換的代碼，用來限制送出次數，不保存 IP 位址本身。</p>
+    <h2>您的權利</h2>
+    <p>您可以隨時透過本站<a href="${U('contact')}?t=privacy">聯絡表單</a>，要求查詢、更正或刪除您提供給我們的個人資料，我們會在確認身分後處理。店家也可以透過<a href="${U('contact')}?t=shop">表單</a>要求更新或下架已刊登的店家資料。是否提供資料由您自由決定；沒有留下聯絡方式時，我們無法回覆或審核刊登。</p>
+    <h2>定位：找離我最近的店</h2>
+    <p>只有您按下按鈕並在瀏覽器同意後才會取得位置。位置只在您的裝置上計算與店家的距離，不會傳送到本站主機、不會記錄到 Google Analytics，也不會儲存在瀏覽器中，關閉或重新整理頁面就會清除。</p>
+    <h2>網站流量統計（Google Analytics）</h2>
+    <p>聯絡表單與店家刊登申請頁不載入 Google Analytics。</p>
     ${ga ? `<p>本站使用 Google Analytics 4 了解網站使用情形，例如：瀏覽了哪些頁面、停留時間、使用的裝置與瀏覽器、約略所在地區（國家或城市層級）、從哪個網站或搜尋連過來。</p>
     <ul><li>這些資料以統計方式呈現，本站無法從中辨識特定個人。</li>
     <li>Google Analytics 會在您的瀏覽器存放 Cookie（名稱以 <code>_ga</code> 開頭），用來區分不同的造訪。</li>
     <li>依 Google 說明，Google Analytics 4 不會記錄或儲存 IP 位址。資料由 Google 依其<a href="https://policies.google.com/privacy?hl=zh-TW" target="_blank" rel="noopener">隱私權政策</a>處理。</li>
     <li>使用目的：了解哪些內容受歡迎、改善網站內容與瀏覽體驗。本站不會將統計資料出售給第三方。</li></ul>` : '<p>本站目前沒有使用網站流量統計工具。</p>'}
-    <h2>三、如何停用統計</h2>
+    <h2>如何停用統計</h2>
     <ul><li>安裝 Google 提供的 <a href="https://tools.google.com/dlpage/gaoptout?hl=zh-TW" target="_blank" rel="noopener">Google Analytics 停用瀏覽器外掛程式</a>。</li>
     <li>在瀏覽器設定中封鎖或清除 Cookie，或使用無痕模式。停用後仍可正常瀏覽本站全部內容。</li></ul>
-    <h2>四、其他第三方服務</h2>
+    <h2>其他第三方服務</h2>
     <ul><li><b>字型</b>：本站使用 Google Fonts 顯示字型，您的瀏覽器會向 Google 伺服器下載字型檔。</li>
     <li><b>廣告與外部連結</b>：本站廣告與贊助內容為圖片或文字連結，不使用廣告追蹤程式。點擊後會前往廣告主、LINE、Facebook、YouTube、TikTok 等網站，這些網站依各自的隱私權政策處理您的資料。</li>
     <li><b>毛哥說 LINE 官方帳號自動回覆</b>：您傳給毛哥說 LINE 官方帳號的文字或位置訊息，由 LINE 轉送到本站主機，只用來查詢並回覆清酒資訊與附近店家。本站主機不記錄、不儲存訊息內容、位置或 LINE 使用者識別碼；位置只用來計算與店家的距離。LINE 平台本身依 <a href="https://line.me/zh-hant/terms/policy/" target="_blank" rel="noopener">LINE 隱私權政策</a>處理您的資料。</li>
     <li><b>酒類資料</b>：酒造、銘柄、排名與風味資料來自 <a href="https://sakenowa.com" target="_blank" rel="noopener">Sakenowa 資料計畫</a>，於本站建置時取得，瀏覽時不會將您的資料傳給 Sakenowa。</li></ul>
-    <h2>五、酒類資訊與未成年</h2>
-    <p>本站為日本酒資訊網站。未滿 18 歲請勿飲酒。禁止酒駕，飲酒過量，有害健康。</p>
-    <h2>六、您的權利與聯絡方式</h2>
-    <p>依個人資料保護法，您可以就本站處理的個人資料請求查詢、閱覽、更正或刪除。對本政策有任何疑問，請使用<a href="${U('contact')}?t=privacy">聯絡頁</a>，或來信：${okMail(c.email) ? `<a href="mailto:${esc(c.email)}?subject=${encodeURIComponent('杉玉錄 隱私權詢問')}">${esc(c.email)}</a>` : '本站社群帳號'}。</p>
-    <h2>七、政策修訂</h2>
-    <p>本政策如有修訂，將公布於本頁。最後更新：2026 年 12 月 26 日。</p>
+    <h2>聯絡方式</h2>
+    <p>對本說明有任何疑問，請使用<a href="${U('contact')}?t=privacy">聯絡頁</a>，或來信：${okMail(c.email) ? `<a href="mailto:${esc(c.email)}?subject=${encodeURIComponent('杉玉錄 隱私權詢問')}">${esc(c.email)}</a>` : '本站社群帳號'}。</p>
+    <h2>修訂</h2>
+    <p>本說明如有修訂，會直接更新於本頁，不另行通知。最後更新：2026 年 12 月 26 日。</p>
+    <p>禁止酒駕，飲酒過量有害健康，未滿十八歲禁止飲酒。</p>
   </div></section>`;
 }
 function pageTerms() {
@@ -629,7 +638,7 @@ function pageTerms() {
     <h2>六、廣告與外部連結</h2>
     <p>本站含廣告與外部網站連結，相關商品或服務由廣告主或該網站負責。</p>
     <h2>七、隱私權</h2>
-    <p>個人資料的處理方式請見<a href="${U('privacy')}">隱私權政策</a>。</p>
+    <p>個人資料的處理方式請見<a href="${U('privacy')}">隱私權說明</a>。</p>
     <h2>八、條款修訂與聯絡</h2>
     <p>本條款如有修訂，將公布於本頁。問題請聯絡：${mail}。最後更新：2026 年 12 月 24 日。</p>
   </div></section>`;
@@ -1078,7 +1087,7 @@ function pageShops() {
     ${groups.length ? `<nav class="city-nav" aria-label="依縣市">${groups.map(([c, l]) => `<a href="#c-${encodeURIComponent(c)}">${esc(c)}<span>${l.length}</span></a>`).join('')}</nav>
       ${groups.map(([c, l]) => `<h2 class="city-h" id="c-${encodeURIComponent(c)}">${esc(c)}</h2><ul class="shops wide">${l.map(s => shopCard(s, { brands: true, noImg: true })).join('')}</ul>`).join('')}`
     : '<div class="empty"><h3>店家資料整理中</h3><p>即將上線。</p></div>'}
-    <p class="buy-f" style="margin-top:28px">店家資訊僅供參考，實際庫存與價格請以店家為準。店家想刊登，請使用<a href="${U('join')}">店家登錄</a>（免費）；店家可隨時要求更正或下架，請${okMail((ADS.contact || {}).email) ? `來信 <a href="mailto:${esc(ADS.contact.email)}?subject=${encodeURIComponent('杉玉錄 店家資料更正／下架')}">${esc(ADS.contact.email)}</a>` : `<a href="${U('advertise')}">聯絡我們</a>`}。依法未滿 18 歲不得購買酒類。</p>
+    <p class="buy-f" style="margin-top:28px">店家資訊僅供參考，實際庫存與價格請以店家為準。店家想刊登，請使用<a href="${U('join')}">店家登錄</a>（免費）；店家可隨時要求更正或下架，請<a href="${U('contact')}?t=shop">聯絡我們</a>。依法未滿 18 歲不得購買酒類。</p>
   </div></section>`;
 }
 function extLinks(b, bw) {
@@ -1271,64 +1280,82 @@ function pageLookup() {
     <p class="muted" style="font-size:13px;margin-top:18px">店家想自己提供有賣的酒？請他們使用 <a href="${U('join')}">店家登錄</a>。</p>
   </div></section>`;
 }
+// 申請表的類型（和 hosting/inc/inbox.php 的 JOIN_TYPES 相同）
+const JOIN_TYPES = ['酒舖/專賣店', '餐廳/居酒屋', '清酒吧', '百貨/量販酒區', '其他'];
 function pageJoin() {
-  const opt = (l, d) => l.map(x => `<option${x === d ? ' selected' : ''}>${x}</option>`).join('');
-  return `<section class="band"><div class="wrap doc">
-    <div class="ph"><div><h1>店家登錄</h1><p class="lede">您的店有賣日本酒嗎？填寫以下資料並選出店內販售的銘柄，送出後經杉玉錄確認，就會出現在「台灣哪裡買」與各銘柄頁面。免費刊登。</p></div></div>
+  const opt = l => '<option value="">請選擇</option>' + l.map(x => `<option>${x}</option>`).join('');
+  return `<section class="band"><div class="wrap doc" id="joinpage">
+    <div class="ph"><div><h1>店家免費刊登說明</h1><p class="lede">您的店有賣清酒嗎？歡迎免費登錄杉玉錄，讓找酒的人找得到您。</p></div><button type="button" class="btn-join" id="join-go">直接填寫申請表</button></div>
+    <h2>免費刊登包含什麼</h2>
+    <ul><li>在您販售的銘柄頁面「台灣哪裡買」區塊中，列出您的店名與基本資訊。</li><li>在附近店家查詢中被搜尋到。</li></ul>
+    <p>免費刊登為基本列名，排序依站方規則安排，不保證特定位置。</p>
+    <h2>付費版位（另計）</h2>
+    <p>希望排在更前面的店家，可以洽談付費版位：付費店家會優先排序，並標示「贊助」字樣，讓讀者清楚分辨。版位洽談請用<a href="${U('contact')}?t=ad">聯絡表單</a>選「廣告與版位合作」。</p>
+    ${shopPlansHtml('想讓店家排在前面？')}
+    <h2>申請與審核</h2>
+    <ul><li>填寫申請表單後，我們會人工審核，確認資料無誤後才會刊登，不會自動上架。</li><li>審核通過或需要補充資料時，我們會用您填寫的聯絡方式與您聯繫。</li><li>同一家店請勿重複申請；資料有變動請用<a href="${U('contact')}?t=shop">聯絡表單</a>告知，我們會協助更新。</li></ul>
+    <h2>資料正確性</h2>
+    <p>刊登資料由店家提供，實際庫存與售價以店家現場為準。杉玉錄不販售酒類商品，也不保證各店庫存狀況；前往購買前，建議先向店家確認。</p>
+    <h2>下架</h2>
+    <p>店家可隨時透過<a href="${U('contact')}?t=shop">聯絡表單</a>要求更新或下架刊登資料，我們確認身分後會儘速處理。</p>
+    <h2 id="join-form">店家刊登申請表</h2>
     <form class="join" id="join" novalidate>
-      <h2 class="join-h">店家資訊<small>以下資料審核後會公開刊登</small></h2>
+      <h3 class="join-h">店家資訊<small>以下資料審核後會公開刊登</small></h3>
       <label>店名 *<input name="name" required maxlength="60" autocomplete="organization"></label>
-      <div class="join-2"><label>類型<select name="type">${opt(SHOP_TYPES, '酒舖')}</select></label><label>縣市<select name="city">${opt(TW_CITIES, '臺北市')}</select></label></div>
+      <div class="join-2"><label>類型 *<select name="type" required>${opt(JOIN_TYPES)}</select></label><label>縣市 *<select name="city" required>${opt(TW_CITIES)}</select></label></div>
       <label>地址<small class="join-tip">店面地址會公開；住家或個人工作室請只選縣市、不要填地址</small><input name="address" maxlength="120" autocomplete="off"></label>
-      <div class="join-2"><label>網站／粉絲頁／購物網址<input name="url" type="url" placeholder="https://" maxlength="300"></label><label>店家電話<small class="join-tip">會公開，請填店家市話或公司電話，勿填個人手機</small><input name="phone" maxlength="30" inputmode="tel" autocomplete="off"></label></div>
+      <div class="join-2"><label>網站或社群連結<input name="url" type="url" placeholder="https://" maxlength="300"></label><label>店家電話<small class="join-tip">會公開，請填店家市話或公司電話，勿填個人手機</small><input name="phone" maxlength="30" inputmode="tel" autocomplete="off"></label></div>
+      <label>店家簡介（一句話）<input name="intro" maxlength="100"></label>
       <label>備註（營業時間、可試飲、有冷藏櫃…）<input name="note" maxlength="120"></label>
-      ${pickerHtml('店內有賣的日本酒', '搜尋酒名並點選，可多選。找不到的酒請寫在下方「其他」。')}
+      ${pickerHtml('想刊登的銘柄', '搜尋店內有賣的酒並點選，可多選。找不到的酒請寫在下方「其他」。')}
       <label>其他有賣的酒（找不到的請寫這裡）<textarea name="others" rows="2" maxlength="500"></textarea></label>
-      <h2 class="join-h">聯絡人<small>不公開，只用於確認店家資訊</small></h2>
-      <div class="join-2"><label>聯絡人 *<input name="contact" required maxlength="30" autocomplete="name"></label><label>聯絡電話或 Email *<input name="reach" required maxlength="80" autocomplete="off"></label></div>
-      <details class="pdpa" open><summary>個人資料蒐集告知</summary>
-        <ol><li><b>蒐集者</b>：杉玉錄（毛哥說）。</li>
-        <li><b>目的</b>：審核、刊登與更新店家資訊，以及就登錄內容與您聯繫確認。</li>
-        <li><b>類別</b>：聯絡人姓名、電話或 Email；店家名稱、地址、電話、網址等營業資訊。</li>
-        <li><b>期間、地區、對象與方式</b>：聯絡人資料在審核與聯繫確認期間保存，不會刊登或提供給第三方；店家資訊於刊登期間公開在本站。資料經由您選擇的 Email 或 LINE 傳送，僅由杉玉錄管理者處理。</li>
-        <li><b>您的權利</b>：依個人資料保護法第 3 條，您可以請求查詢、閱覽、製給複本、補充、更正、停止蒐集處理利用或刪除，也可以隨時要求下架店家資訊，請來信 ${okMail((ADS.contact || {}).email) ? esc(ADS.contact.email) : '本站社群帳號'}。</li>
-        <li><b>不提供的影響</b>：您可以自由選擇是否提供，但若未提供聯絡資料，我們將無法確認並刊登店家資訊。</li></ol>
-        <p>本頁表單不會把資料存到網站或第三方伺服器；按下按鈕後，內容只會在您自己的 Email 或 LINE 中開啟，由您確認後送出。詳見<a href="${U('privacy')}">隱私權政策</a>。</p></details>
+      <h3 class="join-h">聯絡人<small>不公開，只用於審核與聯繫</small></h3>
+      <label>聯絡人 *<input name="contact" required maxlength="50" autocomplete="name"></label>
+      <p class="form-note">聯絡電話、Email、LINE ID 請至少填一項。</p>
+      <div class="join-2"><label>聯絡電話<input name="tel" maxlength="30" inputmode="tel" autocomplete="tel"></label><label>Email<input name="email" type="email" maxlength="120" autocomplete="email"></label></div>
+      <label>LINE ID<small class="join-tip">請填 ID，不是顯示名稱</small><input name="line" maxlength="50" autocomplete="off"></label>
+      <div class="trap" hidden aria-hidden="true"><label>請留白<input name="website" tabindex="-1" autocomplete="off"></label></div>
       <label class="join-ck"><input type="checkbox" name="owner"> 我是這家店的負責人，或已取得店家同意代為登錄 *</label>
-      <label class="join-ck"><input type="checkbox" name="agree"> 我已閱讀上方個人資料蒐集告知，並同意依此處理 *</label>
-      <p class="muted" style="font-size:13px">網站僅提供店家資訊，不代售酒類；依法未滿 18 歲不得購買酒類。</p>
-      ${shopPlansHtml('想讓店家排在前面？')}
+      <label class="join-ck"><input type="checkbox" name="agree"> 我同意杉玉錄刊登上述店家資料，並確認資料正確；實際庫存與售價以本店為準。 *</label>
+      ${FORM_NOTE()}
       <p class="join-err" id="join-err" role="alert"></p>
-      <div class="adv-cta" id="join-send"></div>
+      <div data-form hidden><button type="submit" class="btn-gold">送出申請</button></div>
+      <div id="join-alt" hidden><p class="form-note">也可以改用下面的方式，把內容寄給我們：</p><div class="adv-cta" id="join-send"></div></div>
+      ${RC_NOTE}
     </form>
+    <p>禁止酒駕，飲酒過量有害健康，未滿十八歲禁止飲酒。</p>
   </div></section>`;
 }
 function bindJoin() {
   const f = document.getElementById('join'); if (!f) return;
-  f.onsubmit = e => e.preventDefault(); // 網頁的內容安全政策不允許行內事件，改在這裡攔下送出
   let ids = [], sel = new Map();
-  const text = () => {
-    // 去掉控制字元並把換行改成「、」，避免在內容裡偽造其他欄位
-    const v = k => (f.elements[k]?.value || '').replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069]+/g, '、').replace(/、{2,}/g, '、').replace(/^、|、$/g, '').trim();
-    return ['【杉玉錄 店家登錄】', `店名：${v('name')}`, `類型：${v('type')}`, `縣市：${v('city')}`, `地址：${v('address')}`, `網址：${v('url')}`, `電話：${v('phone')}`, `備註：${v('note')}`,
-      `有賣的銘柄編號：${ids.join(',')}`, `（${ids.map(i => Z(sel.get(i))).join('、')}）`, `其他有賣的酒：${v('others')}`, '', `聯絡人：${v('contact')}`, `聯絡方式：${v('reach')}`].join('\n');
-  };
+  // 去掉控制字元並把換行改成「、」，避免在內容裡偽造其他欄位
+  const v = k => (f.elements[k]?.value || '').replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069]+/g, '、').replace(/、{2,}/g, '、').replace(/^、|、$/g, '').trim();
+  const text = () => ['【杉玉錄 店家登錄】', `店名：${v('name')}`, `類型：${v('type')}`, `縣市：${v('city')}`, `地址：${v('address')}`, `網址：${v('url')}`, `電話：${v('phone')}`, `簡介：${v('intro')}`, `備註：${v('note')}`,
+    `有賣的銘柄編號：${ids.join(',')}`, `（${ids.map(i => Z(sel.get(i))).join('、')}）`, `其他有賣的酒：${v('others')}`, '', `聯絡人：${v('contact')}`, `聯絡方式：${[v('tel'), v('email'), v('line') && 'LINE ' + v('line')].filter(Boolean).join('／')}`].join('\n');
+  const err = document.getElementById('join-err'), badTel = s => s && !/^[\d+\-() #轉]{6,30}$/.test(s);
   const check = () => {
-    const miss = ['name', 'contact', 'reach'].filter(k => !(f.elements[k].value || '').trim());
-    const url = (f.elements.url.value || '').trim();
-    const err = miss.length ? '請填寫有 * 的欄位。' : !f.elements.owner.checked ? '請確認您是店家負責人或已取得店家同意。' : !f.elements.agree.checked ? '請勾選同意個人資料蒐集告知。' : url && !/^https:\/\//.test(url) ? '網址請填 https:// 開頭。' : !ids.length && !(f.elements.others.value || '').trim() ? '請至少選一支有賣的酒。' : '';
-    document.getElementById('join-err').textContent = err; return !err;
+    err.textContent = !v('name') ? '請填寫店名。' : !v('type') ? '請選擇類型。' : !v('city') ? '請選擇縣市。' : v('url') && !/^https:\/\/[^\s<>"]+$/.test(v('url')) ? '網址請填 https:// 開頭。' : badTel(v('phone')) ? '店家電話格式不正確。'
+      : !ids.length && !v('others') ? '請至少選一支有賣的酒，或寫在「其他有賣的酒」。' : !v('contact') ? '請填寫聯絡人。' : !v('tel') && !v('email') && !v('line') ? '聯絡電話、Email、LINE ID 請至少填一項，我們才能與您聯繫。'
+      : badTel(v('tel')) ? '聯絡電話格式不正確。' : v('email') && !okMail(v('email')) ? 'Email 格式不正確。' : !f.elements.owner.checked ? '請確認您是店家負責人或已取得店家同意。' : !f.elements.agree.checked ? '請勾選同意刊登聲明。' : '';
+    return !err.textContent;
   };
-  const c = ADS.contact || {}, L = SITE.line || {};
+  const c = ADS.contact || {}, L = SITE.line || {}, alt = document.getElementById('join-alt');
   document.getElementById('join-send').innerHTML = [
-    okMail(c.email) ? '<button type="button" class="btn-gold" id="join-mail">用 Email 寄出</button>' : '',
+    okMail(c.email) ? '<button type="button" class="btn-ghost" id="join-mail">用 Email 寄出</button>' : '',
     '<button type="button" class="btn-ghost" id="join-copy">複製內容</button>',
     L.addFriendUrl ? `<a class="btn-line" href="${esc(L.addFriendUrl)}" target="_blank" rel="noopener">開啟 LINE 貼上傳送</a>` : '',
   ].join('');
   const mail = document.getElementById('join-mail');
-  if (mail) mail.onclick = () => { if (check()) location.href = `mailto:${c.email}?subject=${encodeURIComponent('杉玉錄 店家登錄：' + f.elements.name.value.trim())}&body=${encodeURIComponent(text())}`; };
+  if (mail) mail.onclick = () => { if (check()) location.href = `mailto:${c.email}?subject=${encodeURIComponent('杉玉錄 店家登錄：' + v('name'))}&body=${encodeURIComponent(text())}`; };
   document.getElementById('join-copy').onclick = e => { if (check()) copyText(text(), e.target); };
+  document.getElementById('join-go').onclick = () => { window.scrollTo(0, document.getElementById('join-form').getBoundingClientRect().top + window.scrollY - (document.querySelector('header.top')?.offsetHeight || 0) - 16); f.elements.name.focus({ preventScroll: true }); };
   bindPicker((i, s) => { ids = i; sel = s; });
+  if (window.__SSR__) return;
+  formCfg().then(x => { if (!x.ready) alt.hidden = false; }); // 表單還沒開放或連不上：保留 Email、LINE
+  bindForm(f, err, { form: 'join', box: 'joinpage', check, onFail: () => { alt.hidden = false; },
+    data: () => ({ shop: v('name'), type: v('type'), city: v('city'), address: v('address'), phone: v('phone'), url: v('url'), intro: v('intro'), note: v('note'), others: v('others'), brands: ids.slice(0, 100), name: v('contact'), tel: v('tel'), email: v('email'), line: v('line'), owner: f.elements.owner.checked, agree: f.elements.agree.checked }),
+    thanks: '您的刊登申請已經送出，我們會人工審核，通過或需要補充資料時會主動與您聯繫，請留意您填寫的聯絡方式。' });
 }
 const notFound = () => `<section class="band"><div class="wrap"><h1>找不到這一頁</h1><p><a href="${U()}">回到首頁</a></p></div></section>`;
 

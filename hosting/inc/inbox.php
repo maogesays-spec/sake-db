@@ -2,13 +2,19 @@
 // 聯絡訊息：資料表、輸入檢查、reCAPTCHA、隱碼、通知信。姓名、聯絡方式、內文、備註一律加密後才寫入資料庫
 declare(strict_types=1);
 require_once __DIR__ . '/secure.php';
+require_once __DIR__ . '/source.php';
 
 const MSG_SQL = "CREATE TABLE IF NOT EXISTS messages (id INT NOT NULL AUTO_INCREMENT PRIMARY KEY, uid CHAR(32) NOT NULL UNIQUE, at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, kind VARCHAR(10) NOT NULL, status VARCHAR(10) NOT NULL DEFAULT 'new', topic VARCHAR(20) NOT NULL DEFAULT '', source_page VARCHAR(200) NOT NULL DEFAULT '', checked VARCHAR(10) NOT NULL DEFAULT '', score DECIMAL(3,2) NULL, data_enc MEDIUMTEXT NOT NULL, note_enc TEXT NULL, handled_by VARCHAR(100) NOT NULL DEFAULT '', handled_at DATETIME NULL, KEY (status, kind), KEY (at)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci";
 const RATE_SQL = 'CREATE TABLE IF NOT EXISTS form_rate (id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY, at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, ip_hash CHAR(64) NOT NULL, KEY (ip_hash, at), KEY (at)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci';
 const MSG_KINDS = ['contact' => '一般聯絡', 'ad' => '廣告合作', 'shop' => '店家刊登'];
-const MSG_STATUS = ['new' => '未讀', 'replied' => '已回覆', 'done' => '已處理', 'spam' => '垃圾'];
+const MSG_STATUS = ['new' => '未讀', 'replied' => '已回覆', 'done' => '已處理', 'rejected' => '未通過', 'spam' => '垃圾']; // 未通過只用在店家刊登
 // 主旨（和 app.js 的 TOPICS 相同）：[名稱, 表單種類]
 const MSG_TOPICS = ['opinion' => ['意見與建議', 'contact'], 'fix' => ['資料勘誤', 'contact'], 'coop' => ['合作洽談', 'contact'], 'ad' => ['廣告與版位合作', 'ad'], 'shop' => ['店家資料更正或下架', 'contact'], 'privacy' => ['個人資料查詢或刪除', 'contact'], 'other' => ['其他', 'contact']];
+// 店家申請的類型（和 app.js 的 JOIN_TYPES 相同）→ 建立店家時預選的網站類型；空白＝由管理者選
+const JOIN_TYPES = ['酒舖/專賣店' => '酒舖', '餐廳/居酒屋' => '餐廳・居酒屋', '清酒吧' => '餐廳・居酒屋', '百貨/量販酒區' => '酒舖', '其他' => ''];
+const JOIN_SOURCE = '店家申請 #'; // shops.source＝這個字＋訊息編號，用來避免同一份申請建立兩次
+// 不公開的店家手機：加密後放在這裡，shops.phone 留空
+const PRIVATE_SQL = 'CREATE TABLE IF NOT EXISTS shop_private (shop_id INT NOT NULL PRIMARY KEY, phone_enc VARCHAR(255) NOT NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci';
 const MSG_CHECKED = ['ok' => '通過', 'low' => '分數偏低，自動歸到垃圾', 'trap' => '疑似自動程式，自動歸到垃圾', 'down' => '未驗證（當時連不上 Google）'];
 const FORM_PER_HOUR = 8;      // 同一個 IP 每小時
 const FORM_ALL_PER_HOUR = 200; // 全站每小時，避免被灌爆
@@ -39,6 +45,29 @@ function read_contact(array $x): array {
   elseif (ulen($d['line']) > 50) $e = 'LINE ID 請在 50 字以內。';
   elseif (ulen($d['body']) < 5 || ulen($d['body']) > 2000) $e = '內容請填 5–2000 字。';
   return [$e, $t === '' ? '' : MSG_TOPICS[$t][1], $t, $d];
+}
+// 檢查店家刊登申請。回傳格式同上。name／email／line／tel 是聯絡人，不公開；其他是店家資料
+function read_join(array $x): array {
+  $d = ['shop' => clean_text($x['shop'] ?? ''), 'type' => clean_text($x['type'] ?? ''), 'city' => clean_text($x['city'] ?? ''), 'address' => clean_text($x['address'] ?? ''), 'phone' => clean_text($x['phone'] ?? ''), 'url' => clean_text($x['url'] ?? ''), 'intro' => clean_text($x['intro'] ?? ''), 'note' => clean_text($x['note'] ?? ''), 'others' => clean_text($x['others'] ?? ''),
+    'name' => clean_text($x['name'] ?? ''), 'tel' => clean_text($x['tel'] ?? ''), 'email' => clean_text($x['email'] ?? ''), 'line' => clean_text($x['line'] ?? '')];
+  $ids = is_array($x['brands'] ?? null) ? array_values(array_unique(array_filter($x['brands'], function ($v) { return is_int($v) && $v > 0; }))) : []; $d['brands'] = array_slice($ids, 0, 100);
+  $tel = function (string $s): bool { return $s === '' || preg_match('/^[\d+\-() #轉]{6,30}$/u', $s) === 1; };
+  $e = '';
+  if ($d['shop'] === '' || ulen($d['shop']) > 60) $e = '請填寫店名（60 字以內）。';
+  elseif (!isset(JOIN_TYPES[$d['type']])) $e = '請選擇類型。';
+  elseif (!in_array($d['city'], TW_CITIES, true)) $e = '請選擇縣市。';
+  elseif (ulen($d['address']) > 120) $e = '地址請在 120 字以內。';
+  elseif (!$tel($d['phone'])) $e = '店家電話格式不正確。';
+  elseif ($d['url'] !== '' && (strlen($d['url']) > 300 || !preg_match('#^https://[^\s<>"]+$#', $d['url']))) $e = '網址請填 https:// 開頭。';
+  elseif (ulen($d['intro']) > 100 || ulen($d['note']) > 120 || ulen($d['others']) > 500) $e = '簡介、備註或其他酒款太長了，請縮短一點。';
+  elseif (!$d['brands'] && $d['others'] === '') $e = '請至少選一支有賣的酒，或寫在「其他有賣的酒」。';
+  elseif ($d['name'] === '' || ulen($d['name']) > 50) $e = '請填寫聯絡人（50 字以內）。';
+  elseif ($d['tel'] === '' && $d['email'] === '' && $d['line'] === '') $e = '聯絡電話、Email、LINE ID 請至少填一項，我們才能與您聯繫。';
+  elseif (!$tel($d['tel'])) $e = '聯絡電話格式不正確。';
+  elseif ($d['email'] !== '' && (strlen($d['email']) > 120 || !filter_var($d['email'], FILTER_VALIDATE_EMAIL))) $e = 'Email 格式不正確。';
+  elseif (ulen($d['line']) > 50) $e = 'LINE ID 請在 50 字以內。';
+  elseif (($x['owner'] ?? null) !== true || ($x['agree'] ?? null) !== true) $e = '請勾選兩項確認。';
+  return [$e, 'shop', 'join', $d];
 }
 function source_page($v): string { return is_string($v) && preg_match('#^/[A-Za-z0-9/_-]{0,190}$#', $v) ? $v : ''; }
 
@@ -113,10 +142,34 @@ function msg_notify(PDO $db, int $id, string $kind): void {
 // ---- 隱碼 ----
 function mask_name(string $s): string { $n = ulen($s); return $n === 0 ? '' : ($n === 1 ? '＊' : mb_substr($s, 0, 1, 'UTF-8') . str_repeat('＊', max(1, min(4, $n - 2))) . ($n > 2 ? mb_substr($s, -1, 1, 'UTF-8') : '')); }
 function mask_email(string $s): string { $p = strrpos($s, '@'); return $p === false ? '' : substr($s, 0, $p > 2 ? 2 : 1) . '＊＊＊' . substr($s, $p); }
+// 電話只留最後 3 碼（和隱私權說明寫的一致）
+function mask_phone(string $s): string { $n = (string)preg_replace('/\D/', '', $s); return $n === '' ? '' : (strlen($n) < 6 ? '＊＊＊' : '＊＊＊＊-＊＊＊-' . substr($n, -3)); }
+// 地址只留縣市與行政區
+function mask_address(string $a, string $city = ''): string {
+  if ($a === '') return ''; $a = str_replace('台', '臺', (string)preg_replace('/^[\d\s-]+/', '', $a));
+  if (preg_match('/^(\D{2}[縣市])/u', $a, $m) && in_array($m[1], TW_CITIES, true)) { $city = $m[1]; $a = mb_substr($a, 3, null, 'UTF-8'); }
+  return $city . (preg_match('/^\s*(平鎮區|左鎮區|前鎮區|新市區|[^\d\s]{1,3}?[區鄉鎮市])/u', $a, $m) ? $m[1] : '') . '＊＊＊';
+}
 function mask_id(string $s): string { return $s === '' ? '' : mb_substr($s, 0, ulen($s) > 2 ? 2 : 1, 'UTF-8') . '＊＊＊'; }
 // 內文預覽：先遮掉本人填的姓名與聯絡方式、任何 Email 和 6 位以上的號碼，再取前 20 字
 function mask_text(string $s, array $own, int $n = 20): string {
   foreach ($own as $o) if (ulen((string)$o) > 1) $s = str_ireplace((string)$o, '＊＊＊', $s);
   $s = (string)preg_replace(['/[^\s@，。、：]+@[^\s@，。、]+/u', '/[+(（]?\d(?:[\s().（）-]*\d){5,}/u', '/\s+/u'], ['＊＊＊', '＊＊＊', ' '], $s);
   return mb_substr($s, 0, $n, 'UTF-8') . (ulen($s) > $n ? '…' : '');
+}
+
+// ---- 店家不公開的手機 ----
+function phone_key(string $s): string { $n = (string)preg_replace('/\D/', '', mb_convert_kana($s, 'as', 'UTF-8')); return strpos($n, '886') === 0 ? '0' . ltrim(substr($n, 3), '0') : $n; }
+function is_mobile(string $s): bool { return preg_match('/^09\d{8}/', phone_key($s)) === 1; }
+function private_phone(PDO $db, int $id): string { $q = $db->prepare('SELECT phone_enc FROM shop_private WHERE shop_id = ?'); $q->execute([$id]); $v = $q->fetchColumn(); return is_string($v) ? dec($v, 'shop-phone:' . $id) : ''; }
+function private_phone_set(PDO $db, int $id, string $phone): void {
+  if ($phone === '') { $db->prepare('DELETE FROM shop_private WHERE shop_id = ?')->execute([$id]); return; }
+  $e = enc($phone, 'shop-phone:' . $id); if (dec($e, 'shop-phone:' . $id) !== $phone) throw new RuntimeException('encrypt_check');
+  $db->prepare('INSERT INTO shop_private (shop_id, phone_enc) VALUES (?, ?) ON DUPLICATE KEY UPDATE phone_enc = VALUES(phone_enc)')->execute([$id, $e]);
+}
+// 存店家電話：公開的放 shops.phone；不公開的加密，shops.phone 留空。沒有加密金鑰時維持原本做法（公開頁面一樣不會顯示）
+function shop_phone_save(PDO $db, int $id, string $phone, bool $public): void {
+  $hide = !$public && $phone !== '' && data_key_ready();
+  $db->prepare('UPDATE shops SET phone = ?, phone_public = ? WHERE id = ?')->execute([$hide ? '' : $phone, $public ? 1 : 0, $id]);
+  private_phone_set($db, $id, $hide ? $phone : '');
 }

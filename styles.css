@@ -468,7 +468,7 @@ a.sp-link:hover{border-color:var(--ink)}
 .foot-links a{margin-left:14px}
 /* 聯絡表單。reCAPTCHA 標誌改用表單下方的文字說明（Google 允許的作法），避免擋住飲酒警語條 */
 .grecaptcha-badge{visibility:hidden}
-.join[hidden],[data-form][hidden]{display:none!important}
+.join[hidden],[data-form][hidden],#join-alt[hidden]{display:none!important}
 .trap,.trap[hidden]{display:none}
 .adv-cta button{display:inline-flex;align-items:center;min-height:46px;padding:10px 20px;border-radius:999px;border:1px solid var(--rule);background:transparent;color:var(--ink);font:inherit;font-weight:700;font-size:15px;cursor:pointer}
 .form-note{font-size:13px;color:var(--mute)}
@@ -560,6 +560,7 @@ body.luxe .mv-dn{color:#90b8e0;background:rgba(144,184,224,.12)}
 .btn-join{align-self:end;display:inline-flex;align-items:center;min-height:44px;padding:8px 18px;border-radius:999px;background:var(--ink);color:var(--bg);font-weight:700;text-decoration:none;white-space:nowrap}
 .join .pk-l{font:800 18px/1.3 var(--mincho)}
 
+button.btn-join{border:0;font:inherit;font-weight:700;cursor:pointer}
 .join-h{margin:14px 0 0;font:800 20px/1.3 var(--mincho);display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px}
 .join-h small{font:500 13px/1.4 var(--sans,inherit);color:var(--mute)}
 .join-tip{display:block;font-weight:500;font-size:12px;color:var(--mute)}
