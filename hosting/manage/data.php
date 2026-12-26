@@ -60,7 +60,7 @@ function upload_image(string $k): ?string { // 沒有選檔案回 null
   return UPLOAD_URL . $name;
 }
 function upload_html(string $c, string $v): string {
-  return (preg_match(HTTPS_RE, $v) ? '<img class="pv" src="' . h($v) . '" alt="目前的圖片">' : '')
+  return ($v !== '' && img_ok($v) ? '<img class="pv" src="' . h(preg_match(HTTPS_RE, $v) ? $v : '/' . $v) . '" alt="目前的圖片">' : '')
     . '<label>上傳圖片（JPG、PNG、WebP，上限 ' . mb_text(upload_max()) . '；儲存後會取代上面的網址）<input type="file" name="' . h($c) . '_file" accept="image/jpeg,image/png,image/webp" data-max="' . upload_max() . '"></label>';
 }
 // 讀表單並檢查；失敗丟 DomainException
@@ -220,4 +220,47 @@ function guide_page(PDO $db, string $me, string $csrf, bool $isPost): void {
   $b = '<p><a href="?p=guide&amp;id=new">＋ 新增文章</a></p><table><tr><th>標題<th>狀態<th>網址<th>編號</tr>';
   foreach ($db->query('SELECT id, title, status, slug FROM guides ORDER BY date_text DESC') as $r) $b .= '<tr><td><a href="?p=guide&amp;id=' . h($r['id']) . '">' . h($r['title']) . '</a><td>' . ($r['status'] === 'published' ? '發布' : '草稿') . '<td>' . h($r['slug']) . '<td>' . h($r['id']) . '</tr>';
   page('專欄', $b . '</table>');
+}
+
+// ---- 網站設定：社群、LINE、GA。存成一筆 JSON，格式和 data/site.json 相同 ----
+const SOCIALS = ['facebook' => 'Facebook 粉絲專頁', 'instagram' => 'Instagram', 'youtube' => 'YouTube', 'tiktok' => 'TikTok', 'threads' => 'Threads'];
+function site_page(PDO $db, string $me, string $csrf, bool $isPost): void {
+  require_once dirname(__DIR__) . '/inc/export.php'; $db->exec(SETTINGS_SQL);
+  // 還沒存過時，帶入網站現在的設定
+  $raw = $db->query("SELECT v FROM settings WHERE k = 'site'")->fetchColumn();
+  if (!is_string($raw)) $raw = (string)@file_get_contents(dirname(__DIR__) . '/data/site.json');
+  $cur = json_decode($raw, true);
+  if (!is_array($cur) || !preg_match('#^https://[a-z0-9.-]+/$#', (string)($cur['siteUrl'] ?? ''))) fail('讀不到目前的網站設定，為了安全先不開放修改。', 503);
+  $v = ['gaId' => (string)($cur['gaId'] ?? ''), 'showMaogeScore' => ($cur['showMaogeScore'] ?? false) === true, 'addFriendUrl' => (string)($cur['line']['addFriendUrl'] ?? ''), 'lineId' => (string)($cur['line']['id'] ?? ''), 'qr' => ltrim((string)($cur['line']['qrImage'] ?? ''), '/')];
+  foreach (SOCIALS as $k => $l) $v[$k] = (string)($cur['social'][$k] ?? '');
+  $err = '';
+  if ($isPost) {
+    if (post('do') !== 'site_save') go('p=site', '沒有這個動作。');
+    foreach (array_merge(['gaId', 'addFriendUrl', 'lineId', 'qr'], array_keys(SOCIALS)) as $k) $v[$k] = post($k, 500);
+    $v['showMaogeScore'] = isset($_POST['showMaogeScore']); $v['qr'] = ltrim($v['qr'], '/');
+    try {
+      foreach (SOCIALS as $k => $l) if ($v[$k] !== '' && !preg_match('#^https://[^\s"\'<>]+$#', $v[$k])) throw new DomainException("「{$l}」請填 https:// 開頭的完整網址");
+      if ($v['addFriendUrl'] !== '' && !preg_match('#^https://(lin\.ee|line\.me|page\.line\.me)/[^\s"\'<>]+$#', $v['addFriendUrl'])) throw new DomainException('「加入好友連結」請填 LINE 官方的連結，例如 https://lin.ee/…');
+      if ($v['lineId'] !== '' && !preg_match('/^@[A-Za-z0-9._-]{1,30}$/', $v['lineId'])) throw new DomainException('「官方帳號 ID」請填 @ 開頭的 ID');
+      if ($v['gaId'] !== '' && !preg_match('/^G-[A-Z0-9]{4,15}$/', $v['gaId'])) throw new DomainException('「Google Analytics ID」格式是 G- 加英數字');
+      if (($up = upload_image('qr_file')) !== null) $v['qr'] = $up;
+      if (!img_ok($v['qr'])) throw new DomainException('「QR code 圖片」請填 https:// 網址或 data/uploads/檔名');
+      $n = $cur; $n['gaId'] = $v['gaId']; $n['showMaogeScore'] = $v['showMaogeScore']; $n['social'] = [];
+      foreach (SOCIALS as $k => $l) $n['social'][$k] = $v[$k];
+      $n['line'] = ['addFriendUrl' => $v['addFriendUrl'], 'id' => $v['lineId'], 'qrImage' => $v['qr']];
+      $j = json_encode($n, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+      $db->beginTransaction();
+      $db->prepare("INSERT INTO settings (k, v) VALUES ('site', ?) ON DUPLICATE KEY UPDATE v = ?")->execute([$j, $j]);
+      audit_any($db, $me, '修改網站設定', 'settings:site', $cur, $n); $db->commit();
+    } catch (DomainException $e) { $err = '沒有儲存：' . $e->getMessage() . '。'; }
+    catch (Throwable $e) { if ($db->inTransaction()) $db->rollBack(); $err = '沒有儲存：資料庫發生錯誤。'; }
+    if ($err === '') go('p=site', '已儲存。網站約 1 小時內自動更新。');
+  }
+  $in = function (string $k, string $label, string $ph) use ($v): string { return '<label>' . h($label) . '<input name="' . $k . '" value="' . h($v[$k]) . '" placeholder="' . h($ph) . '" maxlength="500"></label>'; };
+  $b = ($err !== '' ? '<p class="msg bad">' . h($err) . '</p>' : '') . '<form method="post" enctype="multipart/form-data" class="card">' . $csrf . '<h2>毛哥說社群</h2><p>空白的項目不會顯示在網站上。</p>';
+  foreach (SOCIALS as $k => $l) $b .= $in($k, $l, 'https://');
+  $b .= '<h2>LINE 官方帳號</h2>' . $in('addFriendUrl', '加入好友連結', 'https://lin.ee/…') . $in('lineId', '官方帳號 ID', '@') . $in('qr', 'QR code 圖片網址（上傳後自動填入）', 'https://') . upload_html('qr', $v['qr'])
+    . '<h2>其他</h2>' . $in('gaId', 'Google Analytics ID', 'G-') . '<label class="c"><input type="checkbox" name="showMaogeScore"' . ($v['showMaogeScore'] ? ' checked' : '') . '> 顯示毛哥評分（關閉時，網站與 API 都不顯示分數，已填的分數會保留）</label>'
+    . '<p>正式網址：' . h($cur['siteUrl']) . '（固定，不能在這裡修改）</p><button name="do" value="site_save" class="ok">儲存</button></form>';
+  page('網站設定', $b);
 }
