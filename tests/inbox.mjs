@@ -63,6 +63,7 @@ try {
   await a.go('/manage/?p=inbox'); t('沒啟用驗證碼不能看，連隱碼都不行', a.has('要先啟用手機驗證碼') && !a.has('王＊明'), a.html);
   config(DK + RC); await a.go('/manage/'); const s = secretOf(a); await settle(); await a.go('/manage/', { do: 'otp_bind', code: code(s) }); await a.go('/manage/');
   t('導覽列顯示未讀數', a.has('聯絡訊息 <span class="badge">1</span>'), a.html);
+  { const v = [...a.html.matchAll(/\/manage\/admin\.(?:css|js)\?v=[0-9a-f]{10}/g)].map(x => x[0]); const ok = await Promise.all(v.map(async x => (await fetch(URL0 + x)).status)); t('樣式與程式檔網址帶版本號', v.length === 2 && ok.join() === '200,200', v + ' ' + ok); }
   const clear = () => !['王小明', 'isabella', 'sakelover', '345'].some(x => a.has(x));
   await a.go('/manage/?p=inbox'); t('列表只有隱碼', a.has('王＊明') && a.has('is＊＊＊@example.com') && a.has('sa＊＊＊') && clear(), a.html); t('內文預覽 20 字以內', /m=\d+">([^<]+)<\/a>/.test(a.html) && [...a.html.match(/m=\d+">([^<]+)<\/a>/)[1]].length <= 21, a.html);
   await a.go('/manage/?p=inbox&m=' + id); t('詳情頁預設隱碼，也沒有複製按鈕', a.has('王＊明') && clear() && !a.has('data-copy'), a.html);
