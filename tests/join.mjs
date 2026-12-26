@@ -9,7 +9,7 @@ config(`  'data_key' => '${randomBytes(32).toString('hex')}',\n  'recaptcha_site
 const P = { form: 'join', shop: '測試酒舖', type: '清酒吧', city: '臺北市', address: '台北市大安區測試路1號', phone: '02-2345-6789', url: 'https://shop.example.com/', intro: '專賣純米酒', note: '週一公休', others: '某某酒', brands: [101, 999999], name: '陳大文', tel: '0987-654-321', email: 'chenboss@example.com', line: 'chenline77', owner: true, agree: true, source: '/brand/101/', token: 'tok' };
 const send = async (x = {}) => { sql('DROP TABLE IF EXISTS form_rate'); const r = await fetch(URL0 + '/form/', { method: 'POST', headers: { origin: URL0, 'content-type': 'application/json' }, body: JSON.stringify({ ...P, ...x }) }); const s = await r.text(); let j = {}; try { j = JSON.parse(s); } catch { } return { status: r.status, text: s, ...j }; };
 const count = (tb, w = '1=1') => sql(`SELECT COUNT(*) FROM ${tb} WHERE ${w}`), last = () => sql('SELECT MAX(id) FROM messages');
-sql("INSERT INTO areas VALUES (1, 0, 'a', 'a'); INSERT INTO breweries VALUES (1, 0, 1, 'b', '測試酒造'); INSERT INTO brands VALUES (101, 0, 1, 'c', '測試銘柄'), (102, 1, 1, 'd', '第二銘柄')");
+sql("INSERT INTO areas VALUES (1, 0, 'a', 'a'); INSERT INTO breweries VALUES (1, 0, 1, 'b', '測試酒造'); INSERT INTO brands VALUES (101, 0, 1, 'c', '測試銘柄'), (102, 1, 1, 'd', '第二銘柄'); INSERT INTO rankings (ym, area_id, seq, rank_no, score, brand_id) VALUES ('202612', -1, 0, 1, 1, 101); INSERT INTO ranking_areas (ym, area_id, seq) VALUES ('202612', 1, 0)");
 // 現有店家：一家公開市話、一家不公開手機（還沒加密）、一家公開手機
 sql("INSERT INTO shops (seq, review_status, enabled, name, type, city, address, address_key, phone, phone_public, reviewed_by) VALUES (0, 'approved', 1, '老店', '酒舖', '臺北市', '臺北市信義區甲路1號', '台北市信義區甲路1號', '02-1111-2222', 1, 'x'), (1, 'approved', 1, '手機店', '酒舖', '臺中市', '臺中市西區乙路1號', '台中市西區乙路1號', '0911-222-333', 0, 'x'), (2, 'approved', 1, '公開手機店', '酒舖', '臺中市', '臺中市北區丙路1號', '台中市北區丙路1號', '0922-333-444', 1, 'x'); INSERT INTO shop_suggestions (shop_id, field, current_value, proposed_value, reason) VALUES (2, 'phone', '0911-222-333', '0911-222-999', '不同')");
 
@@ -63,7 +63,7 @@ try {
   const g = sql('SELECT id FROM shop_suggestions'); await a.go('/manage/?shop=2', { do: 'suggest', id: '2', sid: g, accept: '1' }); t('採用新手機會加密', count('shop_private', 'shop_id = 2') === '1' && sql('SELECT phone FROM shops WHERE id = 2') === '', a.html);
   sql("INSERT INTO audit_log (username, action, target, before_json) VALUES ('x', '舊紀錄', 'shop:2', '{\"phone\":\"0911-222-333\"}')"); await a.go('/manage/?p=log'); t('操作紀錄沒有完整手機', a.has('由申請建立店家') && !/09\d\d-?\d{3}-?\d{3}/.test(a.html) && !a.has('陳大文'), a.html);
   await a.go('/manage/?p=backup'); await a.go('/manage/?p=backup', { do: 'dl_backup' }); t('備份有加密的手機', a.has('INSERT INTO `shop_private`') && a.has('CREATE TABLE IF NOT EXISTS shop_private') && !a.has('陳大文') && !a.has('0933-444'), a.html);
-  await a.go('/manage/?p=backup'); await a.go('/manage/?p=backup', { do: 'dl_site' }); t('網站資料沒有不公開的手機', !a.has('0911') && !a.has('0933') && !a.has('店家申請 #'), a.html);
+  await a.go('/manage/?p=backup'); await a.go('/manage/?p=backup', { do: 'dl_site' }); t('網站資料沒有不公開的手機', a.has('sakego-export-1') && a.has('公開手機店') && !a.has('0911') && !a.has('0933') && !a.has('店家申請 #'), a.html);
   srv.noWarnings();
 } finally { srv.stop(); goog.close(); }
 finish();
