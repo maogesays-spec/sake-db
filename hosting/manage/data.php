@@ -62,7 +62,8 @@ function del_form(string $csrf, string $do, string $id): string {
 
 // ---- 得獎、銘柄補充、酒款 ----
 function data_page(PDO $db, string $me, string $csrf, bool $isPost): void {
-  $E = entities(); $e = is_string($_GET['e'] ?? null) && isset($E[$_GET['e']]) ? $_GET['e'] : 'awards'; $x = $E[$e]; $key = $x['key']; $base = 'p=data&e=' . $e;
+  $E = entities(); $e = 'awards'; foreach (array_keys($E) as $k) if ($k === ($_GET['e'] ?? null)) $e = $k; // 資料表名稱只取自程式內的清單
+  $x = $E[$e]; $key = $x['key']; $base = 'p=data&e=' . $e;
   $find = function (int $id) use ($db, $e, $key): ?array { $q = $db->prepare("SELECT * FROM `$e` WHERE `$key` = ?"); $q->execute([$id]); return $q->fetch() ?: null; };
   if ($isPost) {
     $id = (int)post('id', 10); $old = $id ? $find($id) : null; $do = post('do');
@@ -73,10 +74,11 @@ function data_page(PDO $db, string $me, string $csrf, bool $isPost): void {
         if ($old && isset($n[$key]) && (int)$n[$key] !== $id) throw new DomainException('編號不能修改');
         if (!$old && isset($n[$key]) && $find((int)$n[$key])) throw new DomainException('這個編號已經有資料了');
         $db->beginTransaction();
-        if ($old) { unset($n[$key]); $db->prepare("UPDATE `$e` SET " . implode(',', array_map(function ($c) { return "`$c` = ?"; }, array_keys($n))) . " WHERE `$key` = ?")->execute(array_merge(array_values($n), [$id])); }
+        $cols = []; $vals = []; foreach ($x['fields'] as $fd) if (!$old || $fd[0] !== $key) { $cols[] = $fd[0]; $vals[] = $n[$fd[0]]; } // 欄位名稱只取自 entities()
+        if ($old) { $vals[] = $id; $db->prepare("UPDATE `$e` SET `" . implode('` = ?, `', $cols) . "` = ? WHERE `$key` = ?")->execute($vals); }
         else {
-          $n['seq'] = (int)$db->query("SELECT COALESCE(MAX(seq), -1) + 1 FROM `$e`")->fetchColumn();
-          $db->prepare("INSERT INTO `$e` (`" . implode('`,`', array_keys($n)) . '`) VALUES (' . implode(',', array_fill(0, count($n), '?')) . ')')->execute(array_values($n));
+          $cols[] = 'seq'; $vals[] = (int)$db->query("SELECT COALESCE(MAX(seq), -1) + 1 FROM `$e`")->fetchColumn();
+          $db->prepare("INSERT INTO `$e` (`" . implode('`,`', $cols) . '`) VALUES (' . implode(',', array_fill(0, count($cols), '?')) . ')')->execute($vals);
           $id = isset($n[$key]) ? (int)$n[$key] : (int)$db->lastInsertId();
         }
         audit_any($db, $me, ($old ? '修改' : '新增') . $x['title'], $e . ':' . $id, $old, $find($id)); $db->commit();
@@ -103,6 +105,7 @@ function data_page(PDO $db, string $me, string $csrf, bool $isPost): void {
 }
 
 // ---- 專欄 ----
+const GUIDE_COLS = ['title', 'slug', 'category', 'status', 'publish_at', 'date_text', 'updated_text', 'summary', 'cover', 'cover_alt', 'body', 'ranking', 'seo_title', 'seo_description', 'author'];
 function guide_page(PDO $db, string $me, string $csrf, bool $isPost): void {
   $CAT = ['guide' => '指南', 'opinion' => '毛哥觀點', 'episode' => '集數延伸'];
   $list = function (string $t, string $c, string $id) use ($db): array { $q = $db->prepare("SELECT $c FROM $t WHERE guide_id = ? ORDER BY pos"); $q->execute([$id]); return $q->fetchAll(); };
@@ -137,8 +140,9 @@ function guide_page(PDO $db, string $me, string $csrf, bool $isPost): void {
         $fq = []; $Q = (array)($_POST['fq'] ?? []); $A = (array)($_POST['fa'] ?? []);
         foreach ($Q as $i => $v) { $v = is_string($v) ? mb_substr(trim($v), 0, 500, 'UTF-8') : ''; $a = is_string($A[$i] ?? null) ? str_replace("\r\n", "\n", trim($A[$i])) : ''; if (($v === '') !== ($a === '')) throw new DomainException('常見問題的問題和答案都要填'); if ($v !== '') $fq[] = [$v, mb_substr($a, 0, 10000, 'UTF-8')]; }
         $db->beginTransaction();
-        if ($old) $db->prepare('UPDATE guides SET ' . implode(',', array_map(function ($c) { return "$c = ?"; }, array_keys($n))) . ' WHERE id = ?')->execute(array_merge(array_values($n), [$id]));
-        else { $id = bin2hex(random_bytes(6)); $db->prepare('INSERT INTO guides (id,' . implode(',', array_keys($n)) . ') VALUES (?' . str_repeat(',?', count($n)) . ')')->execute(array_merge([$id], array_values($n))); }
+        $vals = []; foreach (GUIDE_COLS as $c) $vals[] = $n[$c];
+        if ($old) { $vals[] = $id; $db->prepare('UPDATE guides SET ' . implode(' = ?, ', GUIDE_COLS) . ' = ? WHERE id = ?')->execute($vals); }
+        else { $id = bin2hex(random_bytes(6)); $db->prepare('INSERT INTO guides (' . implode(',', GUIDE_COLS) . ', id) VALUES (' . str_repeat('?,', count(GUIDE_COLS)) . '?)')->execute(array_merge($vals, [$id])); }
         foreach (['guide_faqs', 'guide_brands', 'guide_related'] as $t) $db->prepare("DELETE FROM $t WHERE guide_id = ?")->execute([$id]);
         foreach ($fq as $i => $f) $db->prepare('INSERT INTO guide_faqs (guide_id, pos, q, a) VALUES (?,?,?,?)')->execute([$id, $i, $f[0], $f[1]]);
         foreach ($bs as $i => $b) $db->prepare('INSERT INTO guide_brands (guide_id, pos, brand_id) VALUES (?,?,?)')->execute([$id, $i, $b]);

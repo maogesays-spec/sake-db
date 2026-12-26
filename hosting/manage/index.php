@@ -232,7 +232,7 @@ if (isset($_GET['shop'])) {
     . '<label>電話<input name="phone" value="' . h($s['phone']) . '"></label><label class="c"><input type="checkbox" name="phone_public"' . ($s['phone_public'] ? ' checked' : '') . '> 公開電話（手機請先取得店家同意）</label><label>網址<input name="url" value="' . h($s['url']) . '"></label><label>備註<textarea name="note" rows="3">' . h($s['note']) . '</textarea></label>'
     . '<label>座標（緯度, 經度；空白就不會出現在「附近店家」）<input name="geo" value="' . h($s['geo_text']) . '" placeholder="24.123456, 120.123456"></label><label>銘柄編號（用逗號分開）<input name="brands" value="' . h($ids) . '"></label><label>電話確認日期<input type="date" name="verified" value="' . h($s['last_verified_at']) . '"></label>'
     . ($s['review_lock'] !== '' ? '<label class="c"><input type="checkbox" name="unlock"> 已用電話確認地址，解除鎖定</label>' : '') . '<button name="do" value="save" class="ok">儲存</button></form>';
-  if ($ids !== '') { $q = $db->query('SELECT id, zh FROM brands WHERE id IN (' . implode(',', array_map('intval', explode(',', $ids))) . ')'); $l = []; foreach ($q as $r) $l[] = $r['zh'] . '（' . $r['id'] . '）'; $b .= '<p>目前銘柄：' . h(implode('、', $l)) . '</p>'; }
+  if ($ids !== '') { $q = $db->prepare('SELECT b.id, b.zh FROM shop_brands sb JOIN brands b ON b.id = sb.brand_id WHERE sb.shop_id = ? ORDER BY sb.pos'); $q->execute([$id]); $l = []; foreach ($q as $r) $l[] = $r['zh'] . '（' . $r['id'] . '）'; $b .= '<p>目前銘柄：' . h(implode('、', $l)) . '</p>'; }
   $bq = is_string($_GET['bq'] ?? null) ? mb_substr(trim($_GET['bq']), 0, 40, 'UTF-8') : '';
   $b .= '<form class="bar"><input type="hidden" name="shop" value="' . $id . '"><input name="bq" value="' . h($bq) . '" placeholder="查銘柄編號，例如 西條鶴" aria-label="查銘柄編號"><button>查詢</button></form>';
   if ($bq !== '') {
@@ -249,8 +249,8 @@ if (isset($_GET['shop'])) {
 // ---- 列表 ----
 $T = ['pending' => ['待審核', "s.review_status = 'pending'"], 'live' => ['公開中・尚未審核', "s.review_status = 'approved' AND s.reviewed_by = ''"], 'approved' => ['已通過', "s.review_status = 'approved' AND s.reviewed_by <> ''"], 'rejected' => ['已退回', "s.review_status = 'rejected'"], 'all' => ['全部', '1=1']];
 $F = ['' => ['不篩選', '1=1'], 'geo' => ['缺座標', "s.geo_text = ''"], 'mobile' => ['手機號碼', "s.phone LIKE '09%'"], 'nophone' => ['沒有電話', "s.phone = ''"], 'mid' => ['信心中', "s.confidence IN ('中', 'medium')"], 'geosug' => ['有座標建議', "EXISTS (SELECT 1 FROM shop_suggestions x WHERE x.shop_id = s.id AND x.field = 'geo' AND x.status = 'open')"], 'diff' => ['有差異要選', "EXISTS (SELECT 1 FROM shop_suggestions x WHERE x.shop_id = s.id AND x.status = 'open')"], 'lock' => ['鎖住', "s.review_lock <> ''"]];
-$t = is_string($_GET['t'] ?? null) && isset($T[$_GET['t']]) ? $_GET['t'] : 'pending';
-$f = is_string($_GET['f'] ?? null) && isset($F[$_GET['f']]) ? $_GET['f'] : '';
+$t = 'pending'; foreach (array_keys($T) as $k) if ($k === ($_GET['t'] ?? null)) $t = $k; // 篩選條件只取自上面的清單
+$f = ''; foreach (array_keys($F) as $k) if ($k === ($_GET['f'] ?? null)) $f = $k;
 $b = '<div class="tabs">';
 foreach ($T as $k => $v) $b .= '<a href="?t=' . $k . '"' . ($k === $t ? ' class="on"' : '') . '>' . h($v[0]) . ' ' . (int)$db->query('SELECT COUNT(*) FROM shops s WHERE ' . $v[1])->fetchColumn() . '</a>';
 $b .= '</div><div class="tabs small">';
