@@ -2,6 +2,7 @@
 import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { join } from 'node:path';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { ROOT, URL0, sql, setup, pass, config, t, Browser, code, wrong, settle, login, secretOf, codesOf, fresh, serve, finish } from './lib.mjs';
 
 config('');
@@ -29,6 +30,14 @@ try {
     await a.go('/manage/?p=site', { ...f, adsenseId: 'ca-' + ID }); t('AdSense ID 可儲存，統一成 pub-', a.has('已儲存') && site().adsenseId === ID, a.html);
     t('其他設定不受影響', site().siteUrl === before.siteUrl && JSON.stringify([site().social, site().line, site().gaId]) === JSON.stringify([before.social, before.line, before.gaId]));
     await a.go('/manage/?p=site', { ...f, adsenseId: '' }); t('AdSense ID 可清空', a.has('已儲存') && site().adsenseId === '', a.html); }
+  // 2b. 廣告試驗頁：沒有 ID 時不存在；有 ID 時每次換 nonce，網址參數不會被原樣輸出
+  { const F = join(ROOT, 'data', 'site.json'), old = readFileSync(F, 'utf8'), get = async q => { const r = await fetch(URL0 + '/form/adtest.php' + q); return { s: r.status, h: r.headers, b: await r.text() }; };
+    t('沒有 AdSense ID 時試驗頁不存在', (await get('')).s === 404);
+    try { writeFileSync(F, JSON.stringify({ ...JSON.parse(old), adsenseId: 'pub-' + '1'.repeat(16) }));
+      const [x, y, z, w] = await Promise.all([get(''), get(''), get('?enforce=1&slot=1234567890'), get('?slot=%22%3E%3Cscript%3E')]), H = 'content-security-policy', nn = r => (r.h.get(H + '-report-only') || r.h.get(H) || '').match(/'nonce-([^']+)'/)?.[1];
+      t('試驗頁預設只回報', x.s === 200 && !x.h.get(H) && !!nn(x)); t('每次換 nonce', nn(x) !== nn(y)); t('頁面 nonce 和標頭相同', [x, y, z].every(r => { const a = [...r.b.matchAll(/<script nonce="([^"]+)"/g)]; return a.length === 3 && a.every(m => m[1] === nn(r)); }));
+      t('阻擋模式與測試廣告', !!z.h.get(H) && z.b.includes('data-ad-slot="1234567890"') && z.b.includes('data-adtest="on"')); t('不正確的參數不輸出', w.s === 200 && !w.b.includes('"><script>') && !w.b.includes('<ins')); t('試驗頁不收錄、不暫存', x.h.get('x-robots-tag')?.includes('noindex') && x.h.get('cache-control') === 'no-store');
+    } finally { writeFileSync(F, old); } }
   // 3. 放入金鑰：馬上要求綁定
   config('  ' + line); const u = spawnSync('php', [join(ROOT, 'tests', 'unit.php')], { encoding: 'utf8' }); console.log(u.stdout + u.stderr); t('加密與驗證碼單元測試', u.status === 0);
   await a.go('/manage/?p=backup'); t('已登入的人也要先綁定', a.title() === '綁定手機驗證碼', a.html);
