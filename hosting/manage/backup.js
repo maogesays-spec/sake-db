@@ -1,6 +1,7 @@
 // 備份鑰匙：在這台電腦的瀏覽器裡產生。私鑰只存成檔案，不會送到主機；送出的只有公鑰
 const $ = id => document.getElementById(id), S = crypto.subtle, RSA = { name: 'RSA-OAEP', hash: 'SHA-1' };
 const b64 = b => btoa(String.fromCharCode(...new Uint8Array(b))), pem = (t, b) => `-----BEGIN ${t}-----\n${b64(b).match(/.{1,64}/g).join('\n')}\n-----END ${t}-----\n`;
+const unpem = (t, s) => Uint8Array.from(atob(s.match(new RegExp(`-----BEGIN ${t}-----([\\s\\S]+?)-----END ${t}-----`))[1].replace(/\s/g, '')), c => c.charCodeAt(0));
 const say = (m, bad) => { const p = $('bk-msg'); p.textContent = m; p.className = 'msg' + (bad ? ' bad' : ''); p.hidden = false; };
 $('bk-make')?.addEventListener('click', async e => {
   e.target.disabled = true; say('產生中，請稍候…');
@@ -15,8 +16,7 @@ $('bk-make')?.addEventListener('click', async e => {
 $('bk-file')?.addEventListener('change', async e => {
   $('bk-pub').value = ''; $('bk-save').disabled = true; const f = e.target.files[0]; if (!f) return;
   try {
-    const m = (await f.text()).match(/-----BEGIN PRIVATE KEY-----([\s\S]+?)-----END PRIVATE KEY-----/);
-    const j = await S.exportKey('jwk', await S.importKey('pkcs8', Uint8Array.from(atob(m[1].replace(/\s/g, '')), c => c.charCodeAt(0)), RSA, true, ['decrypt']));
+    const j = await S.exportKey('jwk', await S.importKey('pkcs8', unpem('PRIVATE KEY', await f.text()), RSA, true, ['decrypt']));
     $('bk-pub').value = pem('PUBLIC KEY', await S.exportKey('spki', await S.importKey('jwk', { kty: 'RSA', n: j.n, e: j.e }, RSA, true, ['encrypt'])));
     $('bk-save').disabled = false; say('檔案正確。請按「開始使用這組鑰匙」。');
   } catch { say('這不是備份私鑰檔案，請選第 1 步下載的 .pem 檔。', true); }
