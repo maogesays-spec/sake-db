@@ -80,6 +80,7 @@ GitHub Pages 不能自訂 HTTP 標頭，所以以下項目無法設定：`X-Fram
 - 個資：GA 會使用 Cookie 收集瀏覽行為，用途寫在 `/privacy/`。
 - 聯絡表單（`/contact/` → `/form/`）：設定檔有 `data_key`、`recaptcha_site_key`、`recaptcha_secret` 才開放。稱呼、聯絡方式、內文以 AES-256-GCM 加密後才存入 `messages`；後台預設隱碼，輸入手機驗證碼才顯示完整內容，查看與匯出都寫入 `audit_log`。防濫用：reCAPTCHA v3（伺服器端驗證）、隱藏欄位、同一 IP 每小時 8 次（只存雜湊，一天後刪除）。
 - 每日備份：每次用隨機的 AES-256-GCM 金鑰加密，再用 RSA-OAEP 公鑰包起來；主機沒有私鑰，也打不開自己的備份。備份放在公開目錄之外，不含管理員帳號與驗證碼密鑰。下載用的金鑰只存雜湊，只能讀加密檔，可隨時重新產生。
+- 主機通知 GitHub 用的 `github_token` 只放在設定檔，只有 `sake-db` 的 Actions 權限，不能讀寫程式碼或 Secrets；後台、紀錄與錯誤訊息都不顯示。
 - CSP 另外允許 `www.google.com/recaptcha/`、`www.gstatic.com/recaptcha/`，只在訪客開始填表時載入。
 
 ## 個人資料（店家登錄 /join/、店家資訊 /shops/）
