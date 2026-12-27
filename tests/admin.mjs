@@ -56,7 +56,7 @@ try {
   // 7. 備份、紀錄、金鑰遺失
   await c.go('/manage/?p=log'); t('操作紀錄有登入資料', ['綁定驗證碼', '驗證碼錯誤', '使用備援碼', '驗證碼鎖定 15 分鐘', '密碼錯誤', '登入'].every(x => c.has(x)), c.html);
   t('操作紀錄沒有密鑰', !c.has(rc[0]) && !c.has(pass));
-  await c.go('/manage/?p=backup'); await c.go('/manage/?p=backup', { do: 'dl_backup' }); t('備份可下載，不含登入密鑰', c.has('INSERT INTO `audit_log`') && !c.has('admin_otp') && !c.has('admin_recovery') && !c.has('password_hash'), c.html);
+  await c.go('/manage/?p=backup'); await c.go('/manage/?p=backup', { do: 'dl_backup' }); t('備份可下載，不含登入密鑰', c.has('INSERT INTO `audit_log`') && !c.has('INSERT INTO `admin_') && !c.has('INSERT INTO `login_') && !c.has('$2y$') && !c.has(sql('SELECT secret_enc FROM admin_otp LIMIT 1')), c.html);
   config(''); c = await login(); t('金鑰不見時不會退回只用密碼', c.status === 503 && c.has('data_key'), c.html);
   config(`  'data_key' => '${randomBytes(32).toString('hex')}',`); fresh(); c = await login(); await c.go('/manage/', { do: 'otp', code: code(s2) }); t('換成別的金鑰不能登入', c.status === 503, c.html);
   config('  ' + line); fresh(); await settle(); c = await login(); await c.go('/manage/', { do: 'otp', code: code(s2) }); t('放回原金鑰就恢復', c.title() === '店家審核', c.html);

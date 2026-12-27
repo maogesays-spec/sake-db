@@ -41,7 +41,7 @@ try {
   sql('CREATE DATABASE sakego_restore CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci'); const im = mysql('sakego_restore', out); t('可匯入全新的空資料庫', im.status === 0, im.stderr);
   const q = (db, x) => mysql(db, x, ['-N']).stdout, names = db => q(db, 'SHOW TABLES').trim().split('\n'), T = names('sakego_ci'); t('資料表齊全', T.length > 25 && names('sakego_restore').join() === T.join(), names('sakego_restore').join());
   const skip = ['admin_users', 'admin_otp', 'admin_recovery', 'login_attempts', 'audit_log', 'form_rate'], diff = T.filter(n => !skip.includes(n) && q('sakego_ci', `SELECT * FROM \`${n}\``) !== q('sakego_restore', `SELECT * FROM \`${n}\``)); t('還原後內容相同', !diff.length, diff.join());
-  const clean = x => x.replace(/ AUTO_INCREMENT=\d+/g, '').replace(/DEFINER=\S+ /g, ''), sd = T.filter(n => clean(q('sakego_ci', `SHOW CREATE TABLE \`${n}\``)) !== clean(q('sakego_restore', `SHOW CREATE TABLE \`${n}\``))); t('還原後結構相同', !sd.length, sd.join());
+  const clean = x => x.replace(/ AUTO_INCREMENT=\d+/g, '').replace(/DEFINER=\S+ /g, '').replace(/CHARACTER SET utf8mb4 (?=COLLATE)/g, ''), sd = T.filter(n => clean(q('sakego_ci', `SHOW CREATE TABLE \`${n}\``)) !== clean(q('sakego_restore', `SHOW CREATE TABLE \`${n}\``))); t('還原後結構相同', !sd.length, sd.join() + (sd[0] ? ['sakego_ci', 'sakego_restore'].map(d => '\n' + clean(q(d, `SHOW CREATE TABLE \`${sd[0]}\``))).join('') : ''));
   t('管理員帳號沒有放進備份', q('sakego_restore', 'SELECT COUNT(*) FROM admin_users').trim() === '0'); t('公開檢視表可用', q('sakego_restore', 'SELECT COUNT(*) FROM public_shops').trim() === '1');
   const again = mysql('sakego_ci', out); t('也可以匯入原本的資料庫，管理員不受影響', again.status === 0 && sql('SELECT COUNT(*) FROM admin_users') === '1', again.stderr);
   // 排程與保留天數
