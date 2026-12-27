@@ -22,7 +22,7 @@ document.addEventListener('securitypolicyviolation', e => log('違反 ' + e.effe
 </script>
 <script nonce="<?= $n ?>" async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-<?= $pub ?>" crossorigin="anonymous" id="lib"></script>
 <?php if ($slot !== ''): ?>
-<ins class="adsbygoogle" style="display:block;min-height:90px" data-ad-client="ca-<?= $pub ?>" data-ad-slot="<?= $slot ?>" data-ad-format="auto" data-adtest="on"></ins>
+<ins class="adsbygoogle" style="display:block;min-height:90px" data-ad-client="ca-<?= $pub ?>" data-ad-slot="<?= htmlentities($slot) ?>" data-ad-format="auto" data-adtest="on"></ins>
 <?php endif ?>
 <script nonce="<?= $n ?>">
 const lib = document.getElementById('lib'), ad = document.querySelector('ins');
