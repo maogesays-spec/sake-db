@@ -37,7 +37,8 @@ jobs:
         run: |
           detect-secrets scan --all-files --exclude-files 'node_modules|package-lock\.json|data/.*\.json|admin/vendor' . > secrets.json
           python3 -c "import json,sys;d=json.load(open('secrets.json'))['results'];n=sum(len(v) for v in d.values());[print('發現:',k,[x['type'] for x in v]) for k,v in d.items()];print('目前檔案發現',n,'筆');sys.exit(1 if n else 0)"
-          if git log -p --all -- . ':!admin/vendor' ':!package-lock.json' | grep -nE '(ghp_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{40,}|AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY-----|sk-[A-Za-z0-9]{32,})'; then
+          # 私鑰開頭後面緊接左括號的，是後台備份用來「辨識私鑰檔」的程式寫法，不是金鑰；真的私鑰後面是換行、\n 或內容，照樣會抓到
+          if git log -p --all -- . ':!admin/vendor' ':!package-lock.json' | grep -nE '(ghp_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{40,}|AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY-----([^(]|$)|sk-[A-Za-z0-9]{32,})'; then
             echo "git 歷史中發現疑似金鑰"; exit 1
           fi
           echo "git 歷史未發現金鑰"
