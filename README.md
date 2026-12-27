@@ -240,6 +240,12 @@ node scripts/check-warnings.cjs http://localhost:4173/
 - 打開：`hosting/manage/backup-open.html` 可離線使用，解出的 SQL 可匯入原資料庫，也可匯入全新的空資料庫（之後要重新建立管理員）。
 - 測試：`tests/backup.mjs` 會實際加密、解開、還原到空資料庫並逐表比對。
 
+## 網站自動更新
+
+- 主機的 Cron 每 10 分鐘執行 `hosting/inc/notify-run.php`：資料庫版本和 `data/db-rev.txt` 不同時，請 GitHub 執行 `db-watch.yml`，由它決定是否重新發布。同一份變動 30 分鐘內只通知一次。
+- 設定檔 `github_token`：Fine-grained token，只選 `sake-db`、權限只給 Actions（Read and write）。沒有設定或失效時，仍有 GitHub 自己的排程當備援。
+- 狀態與手動通知：後台「備份與匯出」→「網站自動更新」。
+
 ## 上架開關與起訖日期（店家、所有廣告）
 
 - 店家與每一則廣告（輪播、側欄、橫幅、贊助卡片）都有「上架」開關與「開始日期」「結束日期」（台灣日期，含當天）。

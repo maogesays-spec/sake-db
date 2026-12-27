@@ -2,9 +2,9 @@
 // 後台「備份與匯出」：每日加密備份的設定與下載，以及手動下載
 declare(strict_types=1);
 
-function bk_cron(): string { // 用和網站相同版本的 PHP
+function bk_cron(string $file = 'backup-run.php'): string { // 用和網站相同版本的 PHP
   $php = PHP_BINDIR . '/php'; if (!@is_executable($php)) $php = '/usr/local/bin/php';
-  return $php . ' -q ' . dirname(__DIR__) . '/inc/backup-run.php';
+  return $php . ' -q ' . dirname(__DIR__) . '/inc/' . $file;
 }
 function bk_send(string $name, string $data): void {
   header('Content-Type: application/octet-stream'); header('Content-Disposition: attachment; filename="' . $name . '"'); header('Content-Length: ' . strlen($data)); echo $data; exit;
@@ -34,6 +34,11 @@ function backup_page(PDO $db, string $me, string $csrf, bool $isPost): void {
       sec_audit($db, $me, '產生備份連線檔'); $host = (string)preg_replace('/[^A-Za-z0-9.:-]/', '', (string)($_SERVER['HTTP_HOST'] ?? ''));
       bk_send('sakego-backup-link.txt', 'https://' . $host . "/manage/backup-files.php\r\n" . $x . "\r\n");
     }
+    if ($do === 'gh_now') {
+      try { $r = notify_site($db, true); } catch (Throwable $e) { $r = '檢查失敗'; }
+      if ($r !== 'sent') go('p=backup', '沒有通知：' . ($r === 'off' ? '設定檔沒有 github_token，或格式不對' : $r) . '。');
+      sec_audit($db, $me, '通知網站更新'); go('p=backup', '已通知 GitHub。資料有變動時，網站會在幾分鐘內更新。');
+    }
     if ($do === 'bk_get') { $n = post('f', 60); foreach (bk_files() as $f) if ($f['name'] === $n) bk_send($f['name'], (string)file_get_contents(bk_dir() . '/' . $f['name'])); }
     go('p=backup', '沒有執行任何動作。');
   }
@@ -52,6 +57,11 @@ function backup_page(PDO $db, string $me, string $csrf, bool $isPost): void {
       . '<h2>打開備份</h2><p><a href="/manage/backup-open.html" download="杉玉錄備份解密工具.html">下載解密工具</a>，和私鑰放在一起。網站壞掉時也能用。</p>'
       . '<details><summary>更換鑰匙</summary><p>更換後，新的備份改用新私鑰；舊的備份仍要用舊私鑰才打得開。</p>' . $key . '</details>';
   }
-  page('備份與匯出', $b . '</div><form method="post" class="card">' . $csrf . '<h2>手動下載資料庫備份（沒有加密）</h2><p>包含所有資料、審核結果和操作紀錄，不含管理員帳號和驗證碼；聯絡訊息和不公開的店家手機以加密狀態備份，要有原本的 data_key 才打得開。檔案內有未公開店家的資料，請不要外傳。</p><button name="do" value="dl_backup">下載資料庫備份</button><p>還原方式：在 phpMyAdmin 選這個資料庫 → 匯入備份檔。匯入後，現有資料會被備份內容取代。</p></form>'
+  $n = nt_state(); $run = (int)($n['run'] ?? 0); $live = $run > time() - 2400; $err = (string)($n['err'] ?? '');
+  $w = '<div class="card"><h2>網站自動更新</h2><p>主機每 10 分鐘檢查一次，資料有變動就通知 GitHub 重新產生網站。沒有設定時，改由 GitHub 自己檢查，常會晚好幾小時。</p>'
+    . (gh_token() === '' ? '<p class="msg">還沒設定：設定檔需要 <code>github_token</code>。</p>' : ($err !== '' ? '<p class="msg bad">上次通知失敗：' . h($err) . '</p>' : '<p class="msg' . ($live ? '">正常。上次檢查：' . h($t($run)) : ' bad">主機排程沒有在執行，請到 cPanel 新增下面這一筆。') . '</p>')
+      . (!empty($n['exp']) ? '<p>GitHub 金鑰到期日：' . h($n['exp']) . '。到期前請換新的。</p>' : ''))
+    . '<p>cPanel →「Cron 工作」：分鐘 <code>*/10</code>，其他填 *，指令貼這一行：</p><p><code>' . h(bk_cron('notify-run.php')) . '</code></p><form method="post">' . $csrf . '<button name="do" value="gh_now">現在通知一次</button></form></div>';
+  page('備份與匯出', $b . '</div>' . $w . '<form method="post" class="card">' . $csrf . '<h2>手動下載資料庫備份（沒有加密）</h2><p>包含所有資料、審核結果和操作紀錄，不含管理員帳號和驗證碼；聯絡訊息和不公開的店家手機以加密狀態備份，要有原本的 data_key 才打得開。檔案內有未公開店家的資料，請不要外傳。</p><button name="do" value="dl_backup">下載資料庫備份</button><p>還原方式：在 phpMyAdmin 選這個資料庫 → 匯入備份檔。匯入後，現有資料會被備份內容取代。</p></form>'
     . '<form method="post" class="card">' . $csrf . '<h2>網站資料</h2><p>用來重建網站頁面，只包含已通過審核的店家和可公開的電話；專欄草稿也會包含在內。</p><button name="do" value="dl_site">下載網站資料</button></form><script type="module" src="/manage/backup.js?v=' . substr((string)md5_file(__DIR__ . '/backup.js'), 0, 10) . '"></script>');
 }
