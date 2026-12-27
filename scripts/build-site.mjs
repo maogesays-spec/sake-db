@@ -82,8 +82,9 @@ if (!SITE.siteUrl) console.warn('⚠ data/site.json 沒有設定 siteUrl（正�
 // 4. 要預先產生的頁面（只產生有實質內容、要讓搜尋引擎收錄的頁面；其他頁面由 404.html 的程式即時顯示並標記 noindex）
 const pages = [['', NaN], ['areas', NaN], ['ranking', NaN], ['awards', NaN], ['advertise', NaN], ['contact', NaN], ['privacy', NaN], ['terms', NaN], ['shops', NaN], ['lookup', NaN], ['join', NaN]];
 for (const a of D.areas) if ((IDX.brewByArea.get(a.id) || []).length) pages.push(['area', a.id]);
-for (const b of D.breweries) if ((IDX.brandByBrew.get(b.id) || []).length) pages.push(['brewery', b.id]);
-for (const b of D.brands) if (api.brandIndexable(b.id)) pages.push(['brand', b.id]);
+// 規則與 app.js 的 hasPage() 相同（沒有頁面的銘柄／酒造，頁面上也不會放連結）
+for (const b of D.breweries) if (api.hasPage('brewery', b.id)) pages.push(['brewery', b.id]);
+for (const b of D.brands) if (api.hasPage('brand', b.id)) pages.push(['brand', b.id]);
 for (const id of IDX.sake.keys()) pages.push(['sake', id]);
 pages.push(['guide', '']);
 for (const c of Object.keys(api.GCATS)) pages.push(['guide', 'category/' + c]);

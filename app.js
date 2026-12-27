@@ -254,6 +254,17 @@ function areaStrength() {
 }
 
 // ---------- 元件 ----------
+// 有獨立頁面的銘柄／酒造（與 scripts/build-site.mjs 產生頁面的規則相同）：沒有頁面的不放連結，避免 Google 抓到 404
+const hasPage = (k, id) => k === 'brand' ? IDX.brand.has(id) && brandIndexable(id) : k === 'brewery' ? (IDX.brandByBrew.get(id) || []).length > 0 : true;
+function unlinkMissing(root) {
+  for (const a of root.querySelectorAll('a[href]')) {
+    const m = (a.getAttribute('href') || '').slice(BASE.length).match(/^(brand|brewery)\/(\d+)\/$/);
+    if (!m || hasPage(m[1], Number(m[2]))) continue;
+    const sp = document.createElement('span');
+    if (a.className) sp.className = a.className;
+    sp.innerHTML = a.innerHTML; a.replaceWith(sp);
+  }
+}
 const brandLink = b => `<a href="${U('brand', b.id)}">${esc(Z(b))}</a>`;
 const brewName = id => esc(Z(IDX.brewery.get(id)) || '—');
 const areaName = id => esc(Z(IDX.area.get(id)) || '—');
@@ -1507,11 +1518,11 @@ function guideMeta(m, v, home) {
       publisher: { '@type': 'Organization', name: SITE_NAME, url: site, logo: { '@type': 'ImageObject', url: site + 'assets/logo.png' } },
       mainEntityOfPage: { '@type': 'WebPage', '@id': url }, url, articleSection: GCATS[g.category],
       speakable: { '@type': 'SpeakableSpecification', cssSelector: ['h1', '.g-sum'] },
-      ...(brands.length ? { mentions: brands.map(b => ({ '@type': 'Brand', name: Z(b), url: absUrl(U('brand', b.id)) })) } : {}) },
+      ...(brands.length ? { mentions: brands.map(b => ({ '@type': 'Brand', name: Z(b), ...(hasPage('brand', b.id) ? { url: absUrl(U('brand', b.id)) } : {}) })) } : {}) },
     crumbs([home, ['專欄', U('guide')], [GCATS[g.category], U('guide', 'category/' + g.category)], [g.title, m.path]]));
   if (g.faq.length) m.ld.push({ '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: g.faq.map(f => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: gText(f.aHtml) } })) });
   if (g.ranking && brands.length) m.ld.push({ '@context': 'https://schema.org', '@type': 'ItemList', name: g.title, itemListOrder: 'https://schema.org/ItemListOrderAscending', numberOfItems: brands.length,
-    itemListElement: brands.map((b, i) => ({ '@type': 'ListItem', position: i + 1, name: Z(b), url: absUrl(U('brand', b.id)) })) });
+    itemListElement: brands.map((b, i) => ({ '@type': 'ListItem', position: i + 1, name: Z(b), ...(hasPage('brand', b.id) ? { url: absUrl(U('brand', b.id)) } : {}) })) });
   return true;
 }
 // 銘柄頁：台灣參考價格帶與入手難度（不提供購買連結）
@@ -1573,6 +1584,7 @@ function route() {
   else if (k === '404') app.innerHTML = notFound();
   else { app.innerHTML = pageHome(); bindCarousel(); }
   showForms();
+  unlinkMissing(app);
   applyMeta(pageMeta(k === '404' ? '404' : k, v));
   const sns = document.getElementById('sns'); if (sns) sns.innerHTML = socialHtml();
   fitWarnings();
@@ -1605,7 +1617,7 @@ document.getElementById('q').addEventListener('input', e => { clearTimeout(qt); 
 
 if (window.__SSR__) {
   // 建置時（scripts/build-site.mjs）由 jsdom 呼叫，預先產生每一頁的 HTML
-  window.__SSR__({ load, index, route, pageMeta, brandIndexable, REGIONS, socialHtml, U, BASE, D, IDX, site: () => SITE, abs: absUrl, pathOf, cleanGuide, GCATS });
+  window.__SSR__({ load, index, route, pageMeta, brandIndexable, hasPage, REGIONS, socialHtml, U, BASE, D, IDX, site: () => SITE, abs: absUrl, pathOf, cleanGuide, GCATS });
 } else {
   // 舊網址（#brand-123、#areas）自動導向新網址
   const old = location.hash.match(/^#(area|brewery|brand)-(\d+)$/) || location.hash.match(/^#(areas|ranking|awards)$/);
