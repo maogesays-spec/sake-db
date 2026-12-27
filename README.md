@@ -232,6 +232,14 @@ node scripts/check-warnings.cjs http://localhost:4173/
 - 「📍 找離我最近的店」：瀏覽器同意定位後在本機計算距離（不傳主機、不記錄）；附近範圍內的付費店家優先。API：`/api/shops/nearby`。
 - 主機 Permissions-Policy 改為 `geolocation=(self)`（只允許本站使用定位）。
 
+## 每日加密備份
+
+- 主機的 Cron 每天執行 `hosting/inc/backup-run.php`：匯出資料庫 → gzip → 加密 → 存到網站資料夾上一層的 `sakego-backups/`，保留 7 天。失敗時不刪舊檔；超過 48 小時沒有新備份，後台選單會出現「!」。
+- 鑰匙：後台「備份與匯出」在瀏覽器產生 RSA-4096，私鑰只下載給管理者，主機只存公鑰。檔案格式寫在 `hosting/inc/backup.php` 開頭。
+- 取回：`/manage/backup-files.php`（Header `X-Backup-Key`），只給加密過的檔案；金鑰由後台「產生連線檔」取得，主機只存雜湊。
+- 打開：`hosting/manage/backup-open.html` 可離線使用，解出的 SQL 可匯入原資料庫，也可匯入全新的空資料庫（之後要重新建立管理員）。
+- 測試：`tests/backup.mjs` 會實際加密、解開、還原到空資料庫並逐表比對。
+
 ## 上架開關與起訖日期（店家、所有廣告）
 
 - 店家與每一則廣告（輪播、側欄、橫幅、贊助卡片）都有「上架」開關與「開始日期」「結束日期」（台灣日期，含當天）。

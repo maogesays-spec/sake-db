@@ -9,3 +9,6 @@ sakego-config.php
 *.sql
 !tests/schema.sql
 sakego-site-data-*.json
+sakego-backups/
+*.skbak
+*.pem
