@@ -62,7 +62,7 @@ try {
   await a.go('/manage/?shop=2', { ...F, phone: '0911-222-333' }); t('改回不公開會加密', sql('SELECT phone FROM shops WHERE id = 2') === '' && count('shop_private', 'shop_id = 2') === '1', a.html); await a.go('/manage/?shop=2', { ...F, phone_clear: 'on' }); t('可刪除手機', count('shop_private', 'shop_id = 2') === '0', a.html);
   const g = sql('SELECT id FROM shop_suggestions'); await a.go('/manage/?shop=2', { do: 'suggest', id: '2', sid: g, accept: '1' }); t('採用新手機會加密', count('shop_private', 'shop_id = 2') === '1' && sql('SELECT phone FROM shops WHERE id = 2') === '', a.html);
   sql("INSERT INTO audit_log (username, action, target, before_json) VALUES ('x', '舊紀錄', 'shop:2', '{\"phone\":\"0911-222-333\"}')"); await a.go('/manage/?p=log'); t('操作紀錄沒有完整手機', a.has('由申請建立店家') && !/09\d\d-?\d{3}-?\d{3}/.test(a.html) && !a.has('陳大文'), a.html);
-  await a.go('/manage/?p=backup'); await a.go('/manage/?p=backup', { do: 'dl_backup' }); t('備份有加密的手機', a.has('INSERT INTO `shop_private`') && a.has('CREATE TABLE IF NOT EXISTS shop_private') && !a.has('陳大文') && !a.has('0933-444'), a.html);
+  await a.go('/manage/?p=backup'); await a.go('/manage/?p=backup', { do: 'dl_backup' }); t('備份有加密的手機', a.has('INSERT INTO `shop_private`') && a.has('CREATE TABLE IF NOT EXISTS `shop_private`') && !a.has('陳大文') && !a.has('0933-444'), a.html);
   await a.go('/manage/?p=backup'); await a.go('/manage/?p=backup', { do: 'dl_site' }); t('網站資料沒有不公開的手機', a.has('sakego-export-1') && a.has('公開手機店') && !a.has('0911') && !a.has('0933') && !a.has('店家申請 #'), a.html);
   srv.noWarnings();
 } finally { srv.stop(); goog.close(); }

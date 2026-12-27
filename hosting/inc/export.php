@@ -81,10 +81,20 @@ function table_inserts(PDO $db, string $table, string $into): Generator {
   }
   if ($rows) yield "INSERT INTO `$into` ($cols) VALUES\n" . implode(",\n", $rows);
 }
+// 資料表結構：備份可以匯入全新的空資料庫；已經有的資料表不會動。管理員帳號只有結構，沒有內容
+function schema_sql(PDO $db): string {
+  $o = $v = '';
+  foreach ($db->query('SHOW FULL TABLES')->fetchAll(PDO::FETCH_NUM) as [$n, $type]) {
+    if ($type !== 'VIEW') { $o .= preg_replace(['/^CREATE TABLE /', '/ AUTO_INCREMENT=\d+/'], ['CREATE TABLE IF NOT EXISTS ', ''], (string)$db->query("SHOW CREATE TABLE `$n`")->fetch(PDO::FETCH_NUM)[1]) . ";\n"; continue; }
+    try { $v .= preg_replace('/^CREATE .*?VIEW /', 'CREATE OR REPLACE SQL SECURITY INVOKER VIEW ', (string)$db->query("SHOW CREATE VIEW `$n`")->fetch(PDO::FETCH_NUM)[1], 1) . ";\n"; }
+    catch (PDOException $e) { $v .= "-- 沒有權限讀取檢視表 $n\n"; }
+  }
+  return $o . $v;
+}
 // 還原方式：在 phpMyAdmin 選同一個資料庫 → 匯入這個檔案（會用備份內容取代現有資料；管理員帳號不受影響）
 function backup_sql(PDO $db): string {
-  $o = "-- 杉玉錄資料庫備份 " . gmdate('Y-m-d H:i:s') . " UTC\n-- 匯入後會用備份內容取代現有資料（管理員帳號不含在內）\nSET NAMES utf8mb4;\nSET FOREIGN_KEY_CHECKS=0;\n" . SETTINGS_SQL . ";\n" . MSG_SQL . ";\n" . PRIVATE_SQL . ";\nSTART TRANSACTION;\n";
   $db->exec(SETTINGS_SQL); $db->exec(MSG_SQL); $db->exec(PRIVATE_SQL);
+  $o = "-- 杉玉錄資料庫備份 " . gmdate('Y-m-d H:i:s') . " UTC\n-- 匯入後會用備份內容取代現有資料（管理員帳號不含在內）\nSET NAMES utf8mb4;\nSET FOREIGN_KEY_CHECKS=0;\n" . schema_sql($db) . "START TRANSACTION;\n";
   $db->beginTransaction();
   try {
     foreach (array_reverse(BACKUP_TABLES) as $t) $o .= "DELETE FROM `$t`;\n";

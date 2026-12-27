@@ -89,7 +89,7 @@ try {
   await a.go('/manage/?p=inbox'); await a.go('/manage/?p=inbox', { do: 'notify', email: 'x' }); t('通知信箱格式檢查', a.has('沒有儲存'), a.html); await a.go('/manage/?p=inbox', { do: 'notify', email: 'new@example.com' }); t('通知信箱可儲存', a.has('已儲存通知信箱') && a.has('new@example.com'), a.html);
   sql('UPDATE messages SET at = at - INTERVAL 13 MONTH WHERE id = ' + id); await a.go('/manage/?p=inbox', { do: 'purge' }); t('沒勾選不刪除到期資料', a.has('請先勾選確認') && count() === '2', a.html);
   await a.go('/manage/?p=inbox', { do: 'purge', sure: 'on' }); t('只刪除到期的', a.has('已刪除 1 筆') && count() === '1' && count('id = ' + id) === '0', a.html);
-  await a.go('/manage/?p=backup'); await a.go('/manage/?p=backup', { do: 'dl_backup' }); t('備份包含訊息，但仍是加密', a.has('INSERT INTO `messages`') && a.has('CREATE TABLE IF NOT EXISTS messages') && !a.has('HYPERLINK') && !a.has('isabella'), a.html);
+  await a.go('/manage/?p=backup'); await a.go('/manage/?p=backup', { do: 'dl_backup' }); t('備份包含訊息，但仍是加密', a.has('INSERT INTO `messages`') && a.has('CREATE TABLE IF NOT EXISTS `messages`') && !a.has('HYPERLINK') && !a.has('isabella'), a.html);
   const id2 = sql('SELECT MAX(id) FROM messages'); await a.go('/manage/?p=inbox&m=' + id2); await a.go('/manage/?p=inbox&m=' + id2, { do: 'msg_delete' }); t('沒勾選不刪除', count() === '1'); await a.go('/manage/?p=inbox&m=' + id2, { do: 'msg_delete', sure: 'on' }); t('可刪除單筆', count() === '0' && a.has('已刪除第'), a.html);
   await a.go('/manage/?p=log'); t('操作紀錄頁沒有個資', a.has('刪除到期訊息') && clear() && !a.has('HYPERLINK'), a.html);
   const b = await login(); await b.go('/manage/?p=inbox'); t('驗證前不能開收件匣', b.title() === '輸入驗證碼', b.html);

@@ -2,6 +2,7 @@
 // 杉玉錄後台
 declare(strict_types=1);
 require dirname(__DIR__) . '/inc/source.php';
+require dirname(__DIR__) . '/inc/backup.php';
 
 header('Content-Type: text/html; charset=utf-8');
 header('Cache-Control: no-store');
@@ -23,7 +24,7 @@ function page(string $title, string $body, bool $nav = true): void {
   $ver = function (string $f): string { return '/manage/' . $f . '?v=' . substr((string)md5_file(__DIR__ . '/' . $f), 0, 10); }; // 檔案一更新網址就跟著變，避免 Cloudflare 與瀏覽器繼續用舊檔
   echo '<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' . h($title) . '｜杉玉錄後台</title><link rel="stylesheet" href="' . $ver('admin.css') . '"><script src="' . $ver('admin.js') . '" defer></script></head><body>'
     . '<div class="test">正式網站：儲存後，網站約 1 小時內自動更新；API 與 LINE 的店家資料立即更新</div>'
-    . ($nav ? '<nav><a href="/manage/">店家審核</a><a href="/manage/?p=slots">哪裡買排序</a><a href="/manage/?p=inbox">聯絡訊息' . (($GLOBALS['UNREAD'] ?? 0) > 0 ? ' <span class="badge">' . (int)$GLOBALS['UNREAD'] . '</span>' : '') . '</a><a href="/manage/?p=data&amp;e=awards">得獎</a><a href="/manage/?p=data&amp;e=brand_extras">銘柄補充</a><a href="/manage/?p=data&amp;e=sakes">酒款評分</a><a href="/manage/?p=guide">專欄</a><a href="/manage/?p=ads">廣告</a><a href="/manage/?p=plans">店家方案</a><a href="/manage/?p=site">網站設定</a><a href="/manage/?p=backup">備份與匯出</a><a href="/manage/?p=log">操作紀錄</a><a href="/manage/?p=security">登入安全</a><form method="post"><input type="hidden" name="csrf" value="' . h($_SESSION['csrf']) . '"><button name="do" value="logout">登出</button></form></nav>' : '')
+    . ($nav ? '<nav><a href="/manage/">店家審核</a><a href="/manage/?p=slots">哪裡買排序</a><a href="/manage/?p=inbox">聯絡訊息' . (($GLOBALS['UNREAD'] ?? 0) > 0 ? ' <span class="badge">' . (int)$GLOBALS['UNREAD'] . '</span>' : '') . '</a><a href="/manage/?p=data&amp;e=awards">得獎</a><a href="/manage/?p=data&amp;e=brand_extras">銘柄補充</a><a href="/manage/?p=data&amp;e=sakes">酒款評分</a><a href="/manage/?p=guide">專欄</a><a href="/manage/?p=ads">廣告</a><a href="/manage/?p=plans">店家方案</a><a href="/manage/?p=site">網站設定</a><a href="/manage/?p=backup">備份與匯出' . (bk_late() ? ' <span class="badge">!</span>' : '') . '</a><a href="/manage/?p=log">操作紀錄</a><a href="/manage/?p=security">登入安全</a><form method="post"><input type="hidden" name="csrf" value="' . h($_SESSION['csrf']) . '"><button name="do" value="logout">登出</button></form></nav>' : '')
     . '<main>' . ($nav && empty($_SESSION['otp']) ? '<p class="msg bad">尚未啟用手機驗證碼。<a href="/manage/?p=security">現在設定</a></p>' : '') . '<h1>' . h($title) . '</h1>' . ($m !== '' ? '<p class="msg" role="status">' . h($m) . '</p>' : '') . $body . '</main></body></html>';
   exit;
 }
@@ -100,18 +101,7 @@ if ($p === 'data' || $p === 'guide' || $p === 'site' || $p === 'ads' || $p === '
 if ($p === 'inbox') { require_once dirname(__DIR__) . '/inc/export.php'; inbox_page($db, $me, $csrf, $isPost); }
 if ($p === 'security') security_page($db, $me, $csrf, $isPost);
 if ($p === 'slots') { require __DIR__ . '/slots.php'; slots_page($db, $me, $csrf, $isPost); }
-if ($p === 'backup') {
-  if ($isPost) {
-    require_once dirname(__DIR__) . '/inc/export.php'; @ini_set('memory_limit', '256M');
-    $site = post('do') === 'dl_site';
-    try { $out = $site ? export_json($db) : backup_sql($db); } catch (Throwable $e) { go('p=backup', '產生檔案失敗，沒有下載。'); }
-    header('Content-Type: application/octet-stream');
-    header('Content-Disposition: attachment; filename="' . ($site ? 'sakego-site-data-' : 'sakego-db-backup-') . gmdate('Ymd-His', time() + 8 * 3600) . ($site ? '.json"' : '.sql"'));
-    header('Content-Length: ' . strlen($out)); echo $out; exit;
-  }
-  page('備份與匯出', '<form method="post" class="card">' . $csrf . '<h2>資料庫備份</h2><p>包含所有資料、審核結果和操作紀錄，不含管理員帳號和驗證碼；聯絡訊息和不公開的店家手機以加密狀態備份，要有原本的 data_key 才打得開。檔案內有未公開店家的資料，請不要外傳。</p><button name="do" value="dl_backup" class="ok">下載資料庫備份</button><p>還原方式：在 phpMyAdmin 選這個資料庫 → 匯入備份檔。匯入後，現有資料會被備份內容取代。</p></form>'
-    . '<form method="post" class="card">' . $csrf . '<h2>網站資料</h2><p>用來重建網站頁面，只包含已通過審核的店家和可公開的電話；專欄草稿也會包含在內。</p><button name="do" value="dl_site" class="ok">下載網站資料</button></form>');
-}
+if ($p === 'backup') { require __DIR__ . '/backup.php'; backup_page($db, $me, $csrf, $isPost); }
 
 // ---- 動作 ----
 if ($isPost) {

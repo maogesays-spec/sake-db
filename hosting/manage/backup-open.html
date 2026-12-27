@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>杉玉錄備份解密工具</title>
+<style>body{font:17px/1.7 system-ui,"Microsoft JhengHei",sans-serif;max-width:640px;margin:0 auto;padding:24px;color:#222;background:#f6f5f1}main{background:#fff;padding:20px;border-radius:8px;display:grid;gap:16px}label{display:grid;gap:6px}button{font:inherit;padding:10px;min-height:44px;background:#1f5f3a;color:#fff;border:0;border-radius:6px;cursor:pointer}button:disabled{opacity:.4}input{font:inherit;max-width:100%}#msg{margin:0;font-weight:700}h1{font-size:24px;margin:0}p{margin:0}</style></head>
+<body><main><h1>杉玉錄備份解密工具</h1>
+<p>全部在這台電腦上處理，不會上傳任何檔案，沒有網路也能用。</p>
+<label>1. 備份檔（.skbak）<input type="file" id="bak" accept=".skbak"></label>
+<label>2. 私鑰檔（.pem）<input type="file" id="key" accept=".pem"></label>
+<button id="go">解開並下載 SQL 檔</button><p id="msg" role="status"></p>
+<p>還原：在 phpMyAdmin 選資料庫 → 匯入這個 SQL 檔。匯入後，現有資料會被備份內容取代。解開的檔案含有未公開資料，用完請刪除。</p></main>
+<script>
+async function openBackup(buf, pemText) {
+  const S = crypto.subtle, u = new Uint8Array(buf), un64 = s => Uint8Array.from(atob(s.replace(/\s/g, '')), c => c.charCodeAt(0)), no = m => { throw new Error(m); };
+  const a = u.indexOf(10), b = u.indexOf(10, a + 1), txt = (x, y) => new TextDecoder().decode(u.subarray(x, y));
+  if (a !== 15 || b < 0 || txt(0, a) !== 'SAKEGO-BACKUP-1') no('這不是杉玉錄的加密備份檔。');
+  const h = JSON.parse(txt(a + 1, b)), m = pemText.match(/-----BEGIN PRIVATE KEY-----([\s\S]+?)-----END PRIVATE KEY-----/) || no('這不是私鑰檔。');
+  let raw, z;
+  try { raw = await S.decrypt({ name: 'RSA-OAEP' }, await S.importKey('pkcs8', un64(m[1]), { name: 'RSA-OAEP', hash: 'SHA-1' }, false, ['decrypt']), un64(h.key)); } catch { no('這把私鑰打不開這個備份，請換成當時的私鑰。'); }
+  try { z = await S.decrypt({ name: 'AES-GCM', iv: un64(h.iv), additionalData: u.subarray(0, b + 1) }, await S.importKey('raw', raw, 'AES-GCM', false, ['decrypt']), u.subarray(b + 1)); } catch { no('備份檔不完整或被改過，請換另一天的備份。'); }
+  return new Response(new Blob([z]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+}
+document.getElementById('go').addEventListener('click', async e => {
+  const f = document.getElementById('bak').files[0], k = document.getElementById('key').files[0], msg = document.getElementById('msg');
+  if (!f || !k) { msg.textContent = '請先選好兩個檔案。'; return; }
+  e.target.disabled = true; msg.textContent = '處理中…';
+  try {
+    const out = await openBackup(await f.arrayBuffer(), await k.text()), a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([out])); a.download = f.name.replace(/\.skbak$/, '') + '.sql'; a.click(); msg.textContent = '完成，SQL 檔已下載。';
+  } catch (x) { msg.textContent = x.message || '打不開，請改用最新版的 Chrome 或 Edge。'; }
+  e.target.disabled = false;
+});
+</script></body></html>
