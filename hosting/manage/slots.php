@@ -44,7 +44,7 @@ function slots_page(PDO $db, string $me, string $csrf, bool $isPost): void {
         $db->commit();
       } catch (DomainException $e) { $db->rollBack(); go('p=slots&b=' . $bid, '沒有儲存：' . $e->getMessage()); }
       catch (Throwable $e) { $db->rollBack(); go('p=slots&b=' . $bid, '沒有儲存：資料庫發生錯誤，順序維持原狀。'); }
-      go('p=slots&b=' . $bid, $before === $after ? '沒有變動。' : '已儲存。API 與 LINE 已經更新，網站頁面約 1 小時內更新。');
+      go('p=slots&b=' . $bid, $before === $after ? '沒有變動。' : '已儲存。API 與 LINE 已經更新，網站頁面' . site_eta() . '更新。');
     }
     $list = slot_shops($db, $bid); $n = 0;
     $b = '<p><a href="?p=slots">← 回銘柄列表</a>｜' . h($br['wz'] ?? '') . '｜<a href="/brand/' . $bid . '/" target="_blank" rel="noopener">看網站上的銘柄頁</a></p>';

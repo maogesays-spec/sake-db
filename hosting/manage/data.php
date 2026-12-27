@@ -259,7 +259,7 @@ function site_page(PDO $db, string $me, string $csrf, bool $isPost): void {
       setting_save($db, $me, 'site', '修改網站設定', $cur, $n);
     } catch (DomainException $e) { $err = '沒有儲存：' . $e->getMessage() . '。'; }
     catch (Throwable $e) { if ($db->inTransaction()) $db->rollBack(); $err = '沒有儲存：資料庫發生錯誤。'; }
-    if ($err === '') go('p=site', '已儲存。網站約 1 小時內自動更新。');
+    if ($err === '') go('p=site', '已儲存。網站' . site_eta() . '自動更新。');
   }
   $in = function (string $k, string $label, string $ph) use ($v): string { return '<label>' . h($label) . '<input name="' . $k . '" value="' . h($v[$k]) . '" placeholder="' . h($ph) . '" maxlength="500"></label>'; };
   $b = ($err !== '' ? '<p class="msg bad">' . h($err) . '</p>' : '') . '<form method="post" enctype="multipart/form-data" class="card">' . $csrf . '<h2>毛哥說社群</h2><p>空白的項目不會顯示在網站上。</p>';
@@ -334,7 +334,7 @@ function ads_page(PDO $db, string $me, string $csrf, bool $isPost): void {
       } else throw new DomainException('沒有這個動作');
     } catch (DomainException $e) { $err = '沒有儲存：' . $e->getMessage() . '。'; }
     catch (Throwable $e) { if ($db->inTransaction()) $db->rollBack(); $err = '沒有儲存：資料庫發生錯誤。'; }
-    if ($err === '') go($base, '已儲存。網站約 1 小時內自動更新。');
+    if ($err === '') go($base, '已儲存。網站' . site_eta() . '自動更新。');
   }
   $msg = $err !== '' ? '<p class="msg bad">' . h($err) . '</p>' : '';
   $tabs = '<div class="tabs">'; foreach (AD_SLOTS as $k => $x) $tabs .= '<a href="?p=ads&amp;s=' . $k . '"' . ($k === $slot ? ' class="on"' : '') . '>' . $x[0] . ' ' . count($cur[$k]) . '</a>'; $tabs .= '</div>';
@@ -387,7 +387,7 @@ function plans_page(PDO $db, string $me, string $csrf, bool $isPost): void {
       setting_save($db, $me, 'shop-plans', '修改店家方案', $cur, ['show' => $v['show'], 'boostKm' => (int)$v['boostKm'], 'note' => $v['note'], 'plans' => $rows]);
     } catch (DomainException $e) { $err = '沒有儲存：' . $e->getMessage() . '。'; }
     catch (Throwable $e) { if ($db->inTransaction()) $db->rollBack(); $err = '沒有儲存：資料庫發生錯誤。'; }
-    if ($err === '') go('p=plans', '已儲存。網站約 1 小時內自動更新。');
+    if ($err === '') go('p=plans', '已儲存。網站' . site_eta() . '自動更新。');
   }
   $b = ($err !== '' ? '<p class="msg bad">' . h($err) . '</p>' : '') . '<form method="post" class="card">' . $csrf
     . '<label class="c"><input type="checkbox" name="show"' . ($v['show'] ? ' checked' : '') . '> 在「廣告合作」與「店家登錄」頁顯示方案與價格</label>'
