@@ -239,21 +239,24 @@ function setting_save(PDO $db, string $me, string $k, string $action, $before, a
 function site_page(PDO $db, string $me, string $csrf, bool $isPost): void {
   $cur = json_decode(setting_raw($db, 'site'), true);
   if (!is_array($cur) || !preg_match('#^https://[a-z0-9.-]+/$#', (string)($cur['siteUrl'] ?? ''))) fail('讀不到目前的網站設定，為了安全先不開放修改。', 503);
-  $v = ['gaId' => (string)($cur['gaId'] ?? ''), 'showMaogeScore' => ($cur['showMaogeScore'] ?? false) === true, 'addFriendUrl' => (string)($cur['line']['addFriendUrl'] ?? ''), 'lineId' => (string)($cur['line']['id'] ?? ''), 'qr' => ltrim((string)($cur['line']['qrImage'] ?? ''), '/')];
+  $v = ['gaId' => (string)($cur['gaId'] ?? ''), 'adsenseId' => (string)($cur['adsenseId'] ?? ''), 'showMaogeScore' => ($cur['showMaogeScore'] ?? false) === true, 'addFriendUrl' => (string)($cur['line']['addFriendUrl'] ?? ''), 'lineId' => (string)($cur['line']['id'] ?? ''), 'qr' => ltrim((string)($cur['line']['qrImage'] ?? ''), '/')];
   foreach (SOCIALS as $k => $l) $v[$k] = (string)($cur['social'][$k] ?? '');
   $err = '';
   if ($isPost) {
     if (post('do') !== 'site_save') go('p=site', '沒有這個動作。');
-    foreach (array_merge(['gaId', 'addFriendUrl', 'lineId', 'qr'], array_keys(SOCIALS)) as $k) $v[$k] = post($k, 500);
+    foreach (array_merge(['gaId', 'adsenseId', 'addFriendUrl', 'lineId', 'qr'], array_keys(SOCIALS)) as $k) $v[$k] = post($k, 500);
     $v['showMaogeScore'] = isset($_POST['showMaogeScore']); $v['qr'] = ltrim($v['qr'], '/');
     try {
       foreach (SOCIALS as $k => $l) if ($v[$k] !== '' && !preg_match('#^https://[^\s"\'<>]+$#', $v[$k])) throw new DomainException("「{$l}」請填 https:// 開頭的完整網址");
       if ($v['addFriendUrl'] !== '' && !preg_match('#^https://(lin\.ee|line\.me|page\.line\.me)/[^\s"\'<>]+$#', $v['addFriendUrl'])) throw new DomainException('「加入好友連結」請填 LINE 官方的連結，例如 https://lin.ee/…');
       if ($v['lineId'] !== '' && !preg_match('/^@[A-Za-z0-9._-]{1,30}$/', $v['lineId'])) throw new DomainException('「官方帳號 ID」請填 @ 開頭的 ID');
       if ($v['gaId'] !== '' && !preg_match('/^G-[A-Z0-9]{4,15}$/', $v['gaId'])) throw new DomainException('「Google Analytics ID」格式是 G- 加英數字');
+      // Google 有時顯示 ca-pub-…，兩種都接受，統一存成 pub-…
+      $v['adsenseId'] = preg_replace('/^ca-/', '', $v['adsenseId']);
+      if ($v['adsenseId'] !== '' && !preg_match('/^pub-[0-9]{16}$/D', $v['adsenseId'])) throw new DomainException('「AdSense 發布商 ID」格式是 pub- 加 16 個數字');
       if (($up = upload_image('qr_file')) !== null) $v['qr'] = $up;
       if (!img_ok($v['qr'])) throw new DomainException('「QR code 圖片」請填 https:// 網址或 data/uploads/檔名');
-      $n = $cur; $n['gaId'] = $v['gaId']; $n['showMaogeScore'] = $v['showMaogeScore']; $n['social'] = [];
+      $n = $cur; $n['gaId'] = $v['gaId']; $n['adsenseId'] = $v['adsenseId']; $n['showMaogeScore'] = $v['showMaogeScore']; $n['social'] = [];
       foreach (SOCIALS as $k => $l) $n['social'][$k] = $v[$k];
       $n['line'] = ['addFriendUrl' => $v['addFriendUrl'], 'id' => $v['lineId'], 'qrImage' => $v['qr']];
       setting_save($db, $me, 'site', '修改網站設定', $cur, $n);
@@ -266,6 +269,7 @@ function site_page(PDO $db, string $me, string $csrf, bool $isPost): void {
   foreach (SOCIALS as $k => $l) $b .= $in($k, $l, 'https://');
   $b .= '<h2>LINE 官方帳號</h2>' . $in('addFriendUrl', '加入好友連結', 'https://lin.ee/…') . $in('lineId', '官方帳號 ID', '@') . $in('qr', 'QR code 圖片網址（上傳後自動填入）', 'https://') . upload_html('qr', $v['qr'])
     . '<h2>其他</h2>' . $in('gaId', 'Google Analytics ID', 'G-') . '<label class="c"><input type="checkbox" name="showMaogeScore"' . ($v['showMaogeScore'] ? ' checked' : '') . '> 顯示毛哥評分（關閉時，網站與 API 都不顯示分數，已填的分數會保留）</label>'
+    . $in('adsenseId', 'AdSense 發布商 ID（選填）', 'pub-') . '<p>填好後會產生 ads.txt，並在網頁加上 Google 的驗證標籤，用來申請 AdSense；目前不會顯示 Google 廣告。</p>'
     . '<p>正式網址：' . h($cur['siteUrl']) . '（固定，不能在這裡修改）</p><button name="do" value="site_save" class="ok">儲存</button></form>';
   page('網站設定', $b);
 }
