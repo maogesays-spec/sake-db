@@ -25,6 +25,8 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 // JSON-LD 放在 <script> 裡：把 < 轉義，避免資料中的 </script> 跳出
 const ld = o => `<script type="application/ld+json">${JSON.stringify(o).replace(/</g, '\\u003c')}</script>`;
 const t0 = Date.now();
+// AdSense 發布商 ID（後台「網站設定」）：只用來產生 ads.txt 與驗證標籤，不載入廣告程式
+const PUB = await readFile(join(ROOT, 'data', 'site.json'), 'utf8').then(x => /^pub-\d{16}$/.exec(JSON.parse(x).adsenseId ?? '')?.[0] ?? '');
 
 // 1. 複製靜態檔案
 await rm(OUT, { recursive: true, force: true });
@@ -113,6 +115,7 @@ function render(k, v, pathOverride) {
     img ? `<meta name="twitter:image" content="${esc(img)}">` : '',
     // Google Analytics：只放在正式網站（遠振），GitHub 備份網站不追蹤
     SITE.gaId && !NOINDEX ? `<script src="${BASE}assets/ga.js?v=${HASH.ga}" data-ga="${esc(SITE.gaId)}"${SITE.siteUrl ? ` data-host="${esc(new URL(SITE.siteUrl).hostname.replace(/^www\./, ''))}"` : ''}></script>` : '',
+    PUB && !NOINDEX ? `<meta name="google-adsense-account" content="ca-${PUB}">` : '',
     ...m.ld.map(o => ld(JSON.parse(JSON.stringify(o)))),
   ].filter(Boolean).join('\n');
   return template
@@ -149,6 +152,7 @@ if (SITE.siteUrl && !NOINDEX) {
     ...['OAI-SearchBot', 'ChatGPT-User', 'PerplexityBot', 'Perplexity-User', 'ClaudeBot', 'Claude-SearchBot', 'Claude-User', 'Google-Extended', 'Applebot-Extended', 'Bingbot', 'Meta-ExternalFetcher', 'Meta-WebIndexer', 'GPTBot', 'CCBot', 'Googlebot'].flatMap(b => [`User-agent: ${b}`, 'Allow: /', `Disallow: ${BASE}admin/`, `Disallow: ${BASE}search/`, `Disallow: ${BASE}api/`, `Disallow: ${BASE}guide/preview/`, '']),
     `Sitemap: ${SITE.siteUrl}sitemap.xml`, '',
   ].join('\n'));
+  if (PUB) await writeFile(join(OUT, 'ads.txt'), `google.com, ${PUB}, DIRECT, f08c47fec0942fa0\n`);
   // IndexNow：金鑰檔＋各頁內容指紋（部署後由 scripts/indexnow.mjs 比對上一版，只通知有更新的頁面）
   await writeFile(join(OUT, INDEXNOW_KEY + '.txt'), INDEXNOW_KEY);
   await writeFile(join(OUT, 'indexnow-pages.json'), JSON.stringify({ siteUrl: SITE.siteUrl, key: INDEXNOW_KEY, pages: hashes }));

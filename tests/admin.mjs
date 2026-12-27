@@ -23,6 +23,12 @@ try {
   await a.go('/manage/?p=site'); t('網站設定頁可開', a.title().includes('網站設定'), a.html);
   { const f = {}; for (const m of a.html.matchAll(/<input(?![^>]*type="(?:hidden|file)")[^>]*>/g)) { const n = m[0].match(/name="([^"]+)"/)?.[1]; if (n && (!/type="checkbox"/.test(m[0]) || / checked/.test(m[0]))) f[n] = (m[0].match(/value="([^"]*)"/)?.[1] ?? 'on').replaceAll('&amp;', '&'); }
     const v = [...a.html.matchAll(/<button name="do" value="([^"]+)"/g)].map(m => m[1]).filter(x => x !== 'logout').at(-1); await a.go('/manage/?p=site', { ...f, do: v }); t('網站設定原樣可儲存', a.has('已儲存'), a.html); }
+  { const ID = 'pub-' + '1'.repeat(16), site = () => JSON.parse(Buffer.from(sql("SELECT HEX(v) FROM settings WHERE k = 'site'"), 'hex').toString());
+    const before = site(), f = { do: 'site_save', gaId: before.gaId || '', addFriendUrl: before.line.addFriendUrl, lineId: before.line.id, qr: before.line.qrImage, ...before.social };
+    await a.go('/manage/?p=site', { ...f, adsenseId: 'pub-123' }); t('AdSense ID 格式錯誤不儲存', a.has('沒有儲存') && !site().adsenseId, a.html);
+    await a.go('/manage/?p=site', { ...f, adsenseId: 'ca-' + ID }); t('AdSense ID 可儲存，統一成 pub-', a.has('已儲存') && site().adsenseId === ID, a.html);
+    t('其他設定不受影響', site().siteUrl === before.siteUrl && JSON.stringify([site().social, site().line, site().gaId]) === JSON.stringify([before.social, before.line, before.gaId]));
+    await a.go('/manage/?p=site', { ...f, adsenseId: '' }); t('AdSense ID 可清空', a.has('已儲存') && site().adsenseId === '', a.html); }
   // 3. 放入金鑰：馬上要求綁定
   config('  ' + line); const u = spawnSync('php', [join(ROOT, 'tests', 'unit.php')], { encoding: 'utf8' }); console.log(u.stdout + u.stderr); t('加密與驗證碼單元測試', u.status === 0);
   await a.go('/manage/?p=backup'); t('已登入的人也要先綁定', a.title() === '綁定手機驗證碼', a.html);

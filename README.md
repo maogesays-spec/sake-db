@@ -155,6 +155,12 @@ node scripts/check-warnings.cjs http://localhost:4173/
 - 站內換頁靠 GA4「加強型評估」的「根據瀏覽器記錄事件的網頁變更」記錄，請保持勾選。
 - CSP 只額外允許 `www.googletagmanager.com`（script、connect）、`*.google-analytics.com`、`*.analytics.google.com`（connect）。
 
+## Google AdSense（準備中，還沒載入廣告）
+
+- 發布商 ID 在後台「網站設定」填寫（`adsenseId`，`pub-` 加 16 個數字），不要寫進 repo。
+- 有填時，正式網站會產生 `ads.txt` 與 `google-adsense-account` 驗證標籤；清空後，下次發布就移除。
+- 廣告程式需要先調整 CSP，試驗通過後才會加入。
+
 ## 廣告擴充（多則輪播、指定投放、贊助卡片）
 
 | 欄位（data/ads.json） | 位置 | 說明 |
