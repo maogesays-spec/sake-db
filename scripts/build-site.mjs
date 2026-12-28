@@ -32,6 +32,8 @@ const PUB = await readFile(join(ROOT, 'data', 'site.json'), 'utf8').then(x => /^
 await rm(OUT, { recursive: true, force: true });
 await mkdir(OUT, { recursive: true });
 for (const f of ['app.js', 'styles.css', 'assets', 'data', 'admin']) await cp(join(ROOT, f), join(OUT, f), { recursive: true });
+// 掃條碼查酒：手機沒有內建條碼辨識時才載入（版本固定在 package.json，從本站提供，不連外部網站）
+await cp(join(ROOT, 'node_modules/@zxing/library/umd/index.min.js'), join(OUT, 'assets/vendor/zxing.min.js'));
 
 // 1b. 專欄／指南：後台的 Markdown → 已過濾的 HTML、WebP、分享圖、舊網址轉址（見 build-guides.mjs）
 const G = await buildGuides({ ROOT, OUT, BASE, live: !NOINDEX });
@@ -80,7 +82,7 @@ const SITE = api.site(), { D, IDX, U } = api;
 if (!SITE.siteUrl) console.warn('⚠ data/site.json 沒有設定 siteUrl（正式網址）：不產生 canonical、og:url、sitemap');
 
 // 4. 要預先產生的頁面（只產生有實質內容、要讓搜尋引擎收錄的頁面；其他頁面由 404.html 的程式即時顯示並標記 noindex）
-const pages = [['', NaN], ['areas', NaN], ['ranking', NaN], ['awards', NaN], ['advertise', NaN], ['contact', NaN], ['privacy', NaN], ['terms', NaN], ['shops', NaN], ['lookup', NaN], ['join', NaN]];
+const pages = [['', NaN], ['areas', NaN], ['ranking', NaN], ['awards', NaN], ['advertise', NaN], ['contact', NaN], ['privacy', NaN], ['terms', NaN], ['shops', NaN], ['lookup', NaN], ['join', NaN], ['scan', NaN]];
 for (const a of D.areas) if ((IDX.brewByArea.get(a.id) || []).length) pages.push(['area', a.id]);
 // 規則與 app.js 的 hasPage() 相同（沒有頁面的銘柄／酒造，頁面上也不會放連結）
 for (const b of D.breweries) if (api.hasPage('brewery', b.id)) pages.push(['brewery', b.id]);

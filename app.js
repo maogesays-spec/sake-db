@@ -191,6 +191,7 @@ function index() {
   // 酒款（後台「網站設定」關閉毛哥評分時，全站與 API 都不顯示分數）
   if (!SITE.showMaogeScore) for (const s of D.sakes) s.score = null;
   IDX.sake = new Map(D.sakes.filter(s => IDX.brand.has(s.brandId)).map(s => [s.id, s]));
+  IDX.sakeByJan = new Map(); for (const s of IDX.sake.values()) if (s.jan) { IDX.sakeByJan.set(s.jan, s); if (s.jan.length === 12) IDX.sakeByJan.set('0' + s.jan, s); }
   IDX.sakesByBrand = new Map();
   for (const s of IDX.sake.values()) { if (!IDX.sakesByBrand.has(s.brandId)) IDX.sakesByBrand.set(s.brandId, []); IDX.sakesByBrand.get(s.brandId).push(s); }
   for (const l of IDX.sakesByBrand.values()) l.sort((x, y) => (y.score ?? -1) - (x.score ?? -1));
@@ -446,6 +447,9 @@ function pageMeta(k, v) {
       review: { '@type': 'Review', reviewRating: { '@type': 'Rating', ratingValue: s.score, bestRating: 100, worstRating: 0 }, author: { '@type': 'Organization', name: '毛哥說' }, ...(s.notes ? { reviewBody: cut(s.notes, 300) } : {}), ...(s.date ? { datePublished: s.date } : {}) } });
   } else if (k === 'terms') {
     m.title = `服務條款｜${SITE_NAME}`; m.desc = '杉玉錄網站與 API 的服務條款：資料來源、飲酒警語、API 使用規範與智慧財產權。';
+  } else if (k === 'scan') {
+    m.title = `掃條碼查酒｜${SITE_NAME}`;
+    m.desc = '在店裡拿起一瓶日本酒，用手機掃酒瓶背面的條碼，就能看到毛哥說的品飲評價、精米步合與得獎紀錄。';
   } else if (k === 'lookup' || k === 'join') {
     m.title = `${k === 'lookup' ? '銘柄編號查詢' : '店家免費刊登'}｜${SITE_NAME}`;
     m.desc = k === 'lookup' ? '查詢日本酒銘柄在杉玉錄的編號。' : '台灣日本酒店家免費刊登：說明、審核方式與申請表，填寫店家資料並選出店內販售的銘柄。';
@@ -611,6 +615,8 @@ function pagePrivacy() {
     <p>您可以隨時透過本站<a href="${U('contact')}?t=privacy">聯絡表單</a>，要求查詢、更正或刪除您提供給我們的個人資料，我們會在確認身分後處理。店家也可以透過<a href="${U('contact')}?t=shop">表單</a>要求更新或下架已刊登的店家資料。是否提供資料由您自由決定；沒有留下聯絡方式時，我們無法回覆或審核刊登。</p>
     <h2>定位：找離我最近的店</h2>
     <p>只有您按下按鈕並在瀏覽器同意後才會取得位置。位置只在您的裝置上計算與店家的距離，不會傳送到本站主機、不會記錄到 Google Analytics，也不會儲存在瀏覽器中，關閉或重新整理頁面就會清除。</p>
+    <h2>相機：掃條碼查酒</h2>
+    <p>只有您在「掃條碼查酒」頁按下按鈕並在瀏覽器同意後才會開啟相機。條碼在您的手機上辨識，相機畫面不會上傳、錄影或儲存；離開頁面或掃到條碼後相機立即關閉。Google Analytics 只記錄「有沒有查到酒款」，不記錄條碼數字。</p>
     <h2>網站流量統計（Google Analytics）</h2>
     <p>聯絡表單與店家刊登申請頁不載入 Google Analytics。</p>
     ${ga ? `<p>本站使用 Google Analytics 4 了解網站使用情形，例如：瀏覽了哪些頁面、停留時間、使用的裝置與瀏覽器、約略所在地區（國家或城市層級）、從哪個網站或搜尋連過來。</p>
@@ -629,7 +635,7 @@ function pagePrivacy() {
     <h2>聯絡方式</h2>
     <p>對本說明有任何疑問，請使用<a href="${U('contact')}?t=privacy">聯絡頁</a>，或來信：${okMail(c.email) ? `<a href="mailto:${esc(c.email)}?subject=${encodeURIComponent('杉玉錄 隱私權詢問')}">${esc(c.email)}</a>` : '本站社群帳號'}。</p>
     <h2>修訂</h2>
-    <p>本說明如有修訂，會直接更新於本頁，不另行通知。最後更新：2026 年 12 月 27 日。</p>
+    <p>本說明如有修訂，會直接更新於本頁，不另行通知。最後更新：2026 年 12 月 28 日。</p>
     <p>禁止酒駕，飲酒過量有害健康，未滿十八歲禁止飲酒。</p>
   </div></section>`;
 }
@@ -1296,6 +1302,72 @@ function bindPicker(onChange) {
   document.getElementById('pk-clear').onclick = () => { sel.clear(); draw(); };
   draw();
 }
+// ---- 掃條碼查酒：相機畫面只在手機上辨識，不上傳；手機沒有內建辨識功能時才載入 ZXing（本站自己的檔案）----
+let SCAN = null;
+function stopScan() { if (!SCAN) return; SCAN.on = false; clearTimeout(SCAN.t); SCAN.stream?.getTracks().forEach(x => x.stop()); SCAN = null; }
+const janCount = () => [...IDX.sake.values()].filter(s => s.jan).length;
+function pageScan() {
+  const n = janCount();
+  return `<section class="band"><div class="wrap doc scan">
+    <div class="ph"><div><h1>掃條碼查酒</h1><p class="lede">在店裡拿起一瓶酒，掃酒瓶背面的條碼，就能看到毛哥說的評價。</p></div></div>
+    <div class="scan-box">
+      <div class="scan-cam" id="scan-cam" hidden><video id="scan-v" playsinline muted></video><span class="scan-aim" aria-hidden="true"></span></div>
+      <p class="scan-go"><button type="button" class="btn" id="scan-start">開啟相機掃條碼</button></p>
+      <p class="scan-st" id="scan-st" role="status"></p>
+      <form class="scan-in" id="scan-form"><label for="scan-num">或輸入條碼下方的數字</label><span><input id="scan-num" inputmode="numeric" autocomplete="off" maxlength="20" placeholder="例 4901234567894"><button class="btn" type="submit">查詢</button></span></form>
+      <div id="scan-out" aria-live="polite"></div>
+    </div>
+    <p class="muted" style="font-size:13px">相機畫面只在你的手機上辨識，不會上傳或儲存。目前收錄 ${n} 支有條碼的酒款，毛哥評過的酒會陸續補上。</p>
+  </div></section>`;
+}
+function scanResult(code) {
+  const out = document.getElementById('scan-out'); if (!out) return;
+  const v = String(code).replace(/[\s-]/g, '');
+  if (!janOk(v)) { out.innerHTML = `<p class="scan-msg bad">「${esc(v)}」不是正確的條碼數字，請再對一次（通常是 13 位數）。</p>`; return; }
+  const s = IDX.sakeByJan.get(v) || IDX.sakeByJan.get(v.replace(/^0(?=\d{12}$)/, ''));
+  ga('scan_lookup', { found: s ? 1 : 0 });
+  if (s) { out.innerHTML = `<p class="scan-msg ok">找到了：條碼 ${esc(v)}</p><div class="sks one">${sakeCard(s)}</div>`; const a = out.querySelector('a[href]'); a?.focus(); return; }
+  out.innerHTML = `<p class="scan-msg">條碼 ${esc(v)}：毛哥還沒評過這支酒。</p><p>可以用<a href="${U('search')}">銘柄搜尋</a>找這個牌子的介紹、排名和台灣哪裡買；想看毛哥評這支酒，歡迎到 LINE 或粉絲頁跟毛哥說。</p>`;
+}
+async function zxing() {
+  if (window.ZXing) return window.ZXing;
+  await new Promise((ok, no) => { const el = document.createElement('script'); el.src = BASE + 'assets/vendor/zxing.min.js'; el.onload = ok; el.onerror = no; document.head.append(el); });
+  return window.ZXing;
+}
+function bindScan() {
+  const st = document.getElementById('scan-st'), btn = document.getElementById('scan-start'), cam = document.getElementById('scan-cam'), vid = document.getElementById('scan-v');
+  const q = new URLSearchParams(location.search).get('jan'); if (q) { document.getElementById('scan-num').value = q; scanResult(q); }
+  document.getElementById('scan-form').addEventListener('submit', e => { e.preventDefault(); stopScan(); cam.hidden = true; btn.hidden = false; scanResult(document.getElementById('scan-num').value); });
+  btn.addEventListener('click', async () => {
+    if (!navigator.mediaDevices?.getUserMedia) { st.textContent = '這個瀏覽器不能使用相機，請直接輸入條碼數字。'; return; }
+    stopScan(); const me = SCAN = { on: true }; st.textContent = '正在開啟相機…'; document.getElementById('scan-out').innerHTML = '';
+    try {
+      me.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+      if (!me.on) { me.stream.getTracks().forEach(x => x.stop()); return; }
+      vid.srcObject = me.stream; cam.hidden = false; btn.hidden = true; await vid.play();
+      let read;
+      const fmts = ['ean_13', 'ean_8', 'upc_a'];
+      if ('BarcodeDetector' in window && (await BarcodeDetector.getSupportedFormats()).includes('ean_13')) { const d = new BarcodeDetector({ formats: fmts }); read = async () => (await d.detect(vid))[0]?.rawValue; }
+      else {
+        const Z = await zxing(), r = new Z.MultiFormatReader(), h = new Map();
+        h.set(Z.DecodeHintType.POSSIBLE_FORMATS, [Z.BarcodeFormat.EAN_13, Z.BarcodeFormat.EAN_8, Z.BarcodeFormat.UPC_A]); h.set(Z.DecodeHintType.TRY_HARDER, true); r.setHints(h);
+        const cv = document.createElement('canvas'), cx = cv.getContext('2d', { willReadFrequently: true });
+        read = async () => { const w = vid.videoWidth, hh = vid.videoHeight; if (!w) return; const sh = Math.round(hh * 0.5); cv.width = w; cv.height = sh; cx.drawImage(vid, 0, (hh - sh) / 2, w, sh, 0, 0, w, sh);
+          try { return r.decode(new Z.BinaryBitmap(new Z.HybridBinarizer(new Z.HTMLCanvasElementLuminanceSource(cv)))).getText(); } catch { return; } };
+      }
+      st.textContent = '把條碼放進框裡，對準後會自動辨識。'; let last = '';
+      const tick = async () => {
+        if (!me.on) return; let v; try { v = await read(); } catch { }
+        if (v && janOk(v)) { if (v === last) { stopScan(); cam.hidden = true; btn.hidden = false; btn.textContent = '再掃一瓶'; st.textContent = ''; navigator.vibrate?.(60); document.getElementById('scan-num').value = v; scanResult(v); return; } last = v; }
+        if (me.on) me.t = setTimeout(tick, 120);
+      };
+      tick();
+    } catch (e) {
+      stopScan(); cam.hidden = true; btn.hidden = false;
+      st.textContent = e?.name === 'NotAllowedError' ? '沒有相機權限：請在瀏覽器設定允許本網站使用相機，或直接輸入條碼數字。' : '相機無法開啟，請直接輸入條碼數字。';
+    }
+  });
+}
 function pageLookup() {
   return `<section class="band"><div class="wrap doc">
     <div class="ph"><div><h1>銘柄編號查詢</h1><p class="lede">後台填「銘柄編號」用：搜尋酒名，點選要的銘柄（可多選），按「複製編號」，再貼到後台欄位。</p></div></div>
@@ -1547,7 +1619,7 @@ function parsePath() {
   return [k, v != null && /^\d+$/.test(v) ? +v : NaN];
 }
 function go(href, replace) { history[replace ? 'replaceState' : 'pushState'](null, '', href); route(); }
-const ROUTES = ['', 'areas', 'area', 'brewery', 'brand', 'sake', 'ranking', 'awards', 'search', 'privacy', 'terms', 'advertise', 'contact', 'shops', 'lookup', 'join', 'guide'];
+const ROUTES = ['', 'areas', 'area', 'brewery', 'brand', 'sake', 'ranking', 'awards', 'search', 'privacy', 'terms', 'advertise', 'contact', 'shops', 'lookup', 'join', 'guide', 'scan'];
 // 預先產生的頁面（有 canonical、不是 noindex）：第一次載入時若瀏覽器端資料讀取失敗或不完整，
 // 保留伺服器產生的內容與 meta，不改成「找不到這一頁」（避免 Google 轉譯時因資料檔失敗而判成 noindex）
 const SSR_OK = !window.__SSR__ && !!document.querySelector('link[rel="canonical"]') && !/noindex/.test(document.querySelector('meta[name="robots"]')?.content || '');
@@ -1570,7 +1642,7 @@ function route() {
   else if (k === 'brand') { const b = IDX.brand.get(v), bw = b && IDX.brewery.get(b.breweryId); CTX = { brandId: v, breweryId: bw?.id, areaId: bw?.areaId }; }
   else if (k === 'brewery') CTX = { breweryId: v, areaId: IDX.brewery.get(v)?.areaId };
   else if (k === 'area') CTX = { areaId: v };
-  clearInterval(carTimer);
+  clearInterval(carTimer); stopScan();
   if (k === 'areas') { app.innerHTML = pageAreas(); nav = 'areas'; bindAtlas(); }
   else if (k === 'area') { app.innerHTML = withRail(pageArea(v)); nav = 'areas'; }
   else if (k === 'brewery') app.innerHTML = withRail(pageBrewery(v));
@@ -1583,6 +1655,7 @@ function route() {
   else if (k === 'guide') { const r = guideResolve(v); app.innerHTML = guidePage(r); nav = 'guide'; if (r.type === 'article') ga('guide_view', { slug: r.g.slug, category: r.g.category }); }
   else if (k === 'terms') app.innerHTML = pageTerms();
   else if (k === 'lookup') { app.innerHTML = pageLookup(); bindPicker(); }
+  else if (k === 'scan') { app.innerHTML = pageScan(); nav = 'scan'; bindScan(); }
   else if (k === 'join') { app.innerHTML = pageJoin(); nav = 'shops'; bindJoin(); }
   else if (k === 'privacy') app.innerHTML = pagePrivacy();
   else if (k === 'advertise') app.innerHTML = pageAdvertise();
