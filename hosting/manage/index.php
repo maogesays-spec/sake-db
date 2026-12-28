@@ -103,7 +103,7 @@ if ($p === 'brands') {
   $bq = is_string($_GET['q'] ?? null) ? mb_substr(trim($_GET['q']), 0, 40, 'UTF-8') : '';
   $ids = is_string($_GET['ids'] ?? null) ? array_slice(array_values(array_unique(array_filter(array_map('intval', preg_split('/[,，、\s]+/u', $_GET['ids'], -1, PREG_SPLIT_NO_EMPTY) ?: [])))), 0, 50) : [];
   $sel = 'SELECT b.id, b.zh, b.name, w.zh wz, a.zh az FROM brands b JOIN breweries w ON w.id = b.brewery_id JOIN areas a ON a.id = w.area_id WHERE b.seq IS NOT NULL AND ';
-  if ($ids) { $q = $db->prepare($sel . 'b.id IN (' . implode(',', array_fill(0, count($ids), '?')) . ')'); $q->execute($ids); }
+  if ($ids) { $q = $db->prepare($sel . 'FIND_IN_SET(b.id, ?)'); $q->execute([implode(',', $ids)]); } // SQL 固定，編號（已轉整數）以參數傳入
   elseif ($bq !== '') {
     $e = addcslashes($bq, '%_\\'); $like = '%' . $e . '%'; $pre = $e . '%';
     $q = $db->prepare($sel . '(b.zh LIKE ? OR b.name LIKE ? OR w.zh LIKE ? OR w.name LIKE ? OR b.id = ?) ORDER BY (b.zh = ? OR b.name = ?) DESC, (b.zh LIKE ? OR b.name LIKE ?) DESC, CHAR_LENGTH(b.zh), b.id LIMIT 12');
