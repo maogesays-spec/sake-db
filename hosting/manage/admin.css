@@ -15,3 +15,8 @@ input,select,textarea,button{font:inherit;padding:8px;border:1px solid #aaa;bord
 @media(max-width:700px){.kv th{display:block;width:auto;border:0;padding:6px 8px 0}}
 .num{width:90px}.n1{font-weight:700;font-size:18px}
 .qr{width:240px;height:240px;background:#fff}code{font-size:17px;word-break:break-all}
+.bp{display:grid;gap:6px;margin:-4px 0 4px;padding:10px;background:#f3f6f1;border:1px dashed #9bb5a3;border-radius:8px}.bp input{width:100%}
+.bp-list{list-style:none;margin:0;padding:0;background:#fff;border:1px solid #ccc;border-radius:6px;max-height:320px;overflow:auto}.bp-list li{border-bottom:1px solid #eee}.bp-list li:last-child{border:0}
+.bp-list button{width:100%;text-align:left;border:0;border-radius:0;min-height:44px;background:#fff}.bp-list button:hover,.bp-list button:focus{background:#e3efe7}.bp-list .none{padding:10px;color:#666}
+.bp-now{margin:0;display:flex;flex-wrap:wrap;gap:6px;font-size:14px;color:#444}.bp-chip{display:inline-flex;align-items:center;gap:6px;padding:2px 4px 2px 10px;background:#dcefe3;border-radius:14px}.bp-chip.bad{background:#f9d9d5}
+.bp-chip button{min-height:28px;padding:0 8px;border:0;background:transparent;font-size:16px;line-height:1}

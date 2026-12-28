@@ -5,9 +5,12 @@ const FILES = ['areas', 'breweries', 'brands', 'rankings', 'flavor-charts', 'fla
 const app = document.getElementById('app');
 // 網站根路徑：遠振是 /，GitHub Pages 是 /sake-db/（建置時寫進 <meta name="base-path">）
 const BASE = (() => { const v = document.querySelector('meta[name="base-path"]')?.content || '/'; return /^\/[\w\-/]*$/.test(v) ? v.replace(/\/?$/, '/') : '/'; })();
+const SAKE_ID = /^\d{6}-\d{3}$/;
+// JAN 條碼（EAN-8、UPC-A、EAN-13）：檢查碼正確才顯示
+const janOk = v => { if (!/^(\d{8}|\d{12}|\d{13})$/.test(v)) return false; const d = [...v].map(Number), c = d.pop(); const t = d.reverse().reduce((a, x, i) => a + x * (i % 2 ? 1 : 3), 0); return (10 - t % 10) % 10 === c; };
 const U = (k, id) => BASE + (k ? `${k}/` + (id != null ? `${id}/` : '') : '');
 // 每頁的網址（專欄的參數是文字：文章網址、category/分類、preview/編號）
-const pathOf = (k, v) => k === 'guide' ? U('guide') + (v ? v + '/' : '') : U(k || null, Number.isFinite(v) ? v : null);
+const pathOf = (k, v) => k === 'guide' ? U('guide') + (v ? v + '/' : '') : U(k || null, Number.isFinite(v) || (k === 'sake' && typeof v === 'string') ? v : null);
 const asset = p => /^data\//.test(p || '') ? BASE + p : p;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = n => Number(n).toLocaleString('zh-Hant');
@@ -134,11 +137,12 @@ async function load() {
     const j = await getJSON(BASE + 'data/sakes.json'), seen = new Set();
     for (const s of arr(j.items)) {
       if (!s || typeof s !== 'object') continue;
-      const id = num(s.id), score = num(s.score), polish = num(s.polish);
-      if (!Number.isInteger(id) || id <= 0 || seen.has(id) || !Number.isInteger(num(s.brandId)) || !str(s.name)) continue;
+      // 酒款編號：銘柄 6 位＋流水號 3 位（例 003338-001），前 6 位必須是所屬銘柄
+      const id = str(s.id), score = num(s.score), polish = num(s.polish);
+      if (!SAKE_ID.test(id) || seen.has(id) || !Number.isInteger(num(s.brandId)) || +id.slice(0, 6) !== num(s.brandId) || !str(s.name)) continue;
       seen.add(id);
       const video = str(s.video);
-      D.sakes.push({ id, brandId: num(s.brandId), name: str(s.name), grade: SAKE_GRADES.includes(str(s.grade)) ? str(s.grade) : '',
+      D.sakes.push({ id, brandId: num(s.brandId), name: str(s.name), jan: janOk(str(s.jan)) ? str(s.jan) : '', grade: SAKE_GRADES.includes(str(s.grade)) ? str(s.grade) : '',
         polish: Number.isFinite(polish) && polish > 0 && polish <= 100 ? polish : null, price: str(s.price),
         score: Number.isFinite(score) && score >= 0 && score <= 100 ? Math.round(score) : null, notes: str(s.notes), image: imgPath(s.image),
         video: /^https:\/\/(www\.|m\.)?(youtube\.com|youtu\.be|tiktok\.com|instagram\.com|facebook\.com|threads\.net)\//.test(video) ? video : '',
@@ -437,7 +441,7 @@ function pageMeta(k, v) {
     if (s.image) m.image = s.image;
     m.ld.push(crumbs([home, a && [Z(a), U('area', a.id)], bw && [Z(bw), U('brewery', bw.id)], [Z(b), U('brand', b.id)], [s.name, m.path]]));
     // 有評分＝評論（Product 搭配 review 符合 Google 規範，不需價格）
-    if (s.score != null) m.ld.push({ '@context': 'https://schema.org', '@type': 'Product', name: sakeName(s), category: s.grade ? `日本酒・${s.grade}` : '日本酒',
+    if (s.score != null) m.ld.push({ '@context': 'https://schema.org', '@type': 'Product', name: sakeName(s), category: s.grade ? `日本酒・${s.grade}` : '日本酒', ...(s.jan ? { [s.jan.length === 8 ? 'gtin8' : s.jan.length === 12 ? 'gtin12' : 'gtin13']: s.jan } : {}),
       brand: { '@type': 'Brand', name: Z(b) }, ...(s.image && absUrl(U()) ? { image: /^https:/.test(s.image) ? s.image : absUrl(U()) + s.image } : {}),
       review: { '@type': 'Review', reviewRating: { '@type': 'Rating', ratingValue: s.score, bestRating: 100, worstRating: 0 }, author: { '@type': 'Organization', name: '毛哥說' }, ...(s.notes ? { reviewBody: cut(s.notes, 300) } : {}), ...(s.date ? { datePublished: s.date } : {}) } });
   } else if (k === 'terms') {
@@ -1027,6 +1031,7 @@ function pageSake(id) {
       <div><h1>${esc(sakeName(s))}</h1><p class="lede">${[s.grade, bw && Z(bw), bw && Z(IDX.area.get(bw.areaId))].filter(Boolean).map(esc).join('・')}</p>
       <div class="facts">${s.score != null ? `<div class="sake-score"><b>${s.score}</b><span>毛哥評分／100${rank ? `・評分榜第 ${rank} 名` : ''}</span></div>` : ''}
         <div><b>${s.polish != null ? s.polish + '%' : '—'}</b><span>精米步合</span></div><div><b>${esc(s.price || '—')}</b><span>參考價格</span></div><div><b>${esc(s.date || '—')}</b><span>品飲日期</span></div></div>
+      <p class="muted" style="font-size:13px">酒款編號 ${esc(s.id)}${s.jan ? `　JAN 條碼 ${esc(s.jan)}` : ''}</p>
       ${s.notes ? `<h3>毛哥說品飲筆記</h3><div class="intro">${paras(s.notes)}</div>` : ''}
       ${s.video ? `<p><a class="btn-video" href="${esc(s.video)}" target="_blank" rel="noopener">▶ 看毛哥說的影片</a></p>` : ''}
       ${aw.length ? `<h3>得獎紀錄</h3><ul class="rank">${aw.map(a => `<li><span class="n" style="font-size:15px">${esc(a.year)}</span><span><span class="nm">${esc(a.competition)}</span><span class="sub">${esc(a.award)}・${esc(a.product)}</span></span></li>`).join('')}</ul>` : ''}
@@ -1538,6 +1543,7 @@ function parsePath() {
   p = p.startsWith(BASE) ? p.slice(BASE.length) : '';
   const segs = p.split('/').filter(Boolean), [k = '', v] = segs;
   if (k === 'guide') return [k, segs.slice(1).join('/')];
+  if (k === 'sake') return [k, v != null && SAKE_ID.test(v) ? v : NaN];
   return [k, v != null && /^\d+$/.test(v) ? +v : NaN];
 }
 function go(href, replace) { history[replace ? 'replaceState' : 'pushState'](null, '', href); route(); }
@@ -1552,7 +1558,7 @@ function route() {
   let [k, v] = parsePath();
   // 專欄：舊網址轉到新網址；找不到的文章顯示 404
   if (k === 'guide') { const r = guideResolve(v); if (r.redirect) { history.replaceState(null, '', r.redirect + location.hash); return route(); } if (!r.type) k = '404'; }
-  if (!ROUTES.includes(k) || (['area', 'brewery', 'brand', 'sake'].includes(k) && !Number.isFinite(v))) k = '404';
+  if (!ROUTES.includes(k) || (['area', 'brewery', 'brand'].includes(k) && !Number.isFinite(v)) || (k === 'sake' && typeof v !== 'string')) k = '404';
   if (k === '404' && first && SSR_OK) return;
   let nav = 'home';
   if (LAST && LAST !== location.pathname) FROM = LAST; LAST = location.pathname;

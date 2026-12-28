@@ -102,7 +102,7 @@ curl -H "X-API-Key: $SAKEGO_KEY" "https://www.sakego.com.tw/api/brands/search?q=
 
 ## 2. 銘柄完整資料　`GET /brands/{id}`
 
-銘柄、酒造、縣、風味標籤、風味圖、人氣排名、得獎紀錄、毛哥說評過的酒款（`maoge_reviews`）、適合配餐（依風味圖推算）、台灣哪裡買（`where_to_buy_tw`）。查不到回 `{"results": []}`。
+銘柄、酒造、縣、風味標籤、風味圖、人氣排名、得獎紀錄、毛哥說評過的酒款（`maoge_reviews`；每支酒款的 `id` 是字串，格式為銘柄 6 位＋流水號 3 位，例 `"003338-001"`，`jan` 為 JAN 條碼或 null）、適合配餐（依風味圖推算）、台灣哪裡買（`where_to_buy_tw`）。查不到回 `{"results": []}`。
 
 | 參數 | 說明 |
 |---|---|

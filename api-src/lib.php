@@ -38,7 +38,7 @@ function fold(string $s): string {
   foreach ($chars as $c) $o .= $D['fold'][$c] ?? $c;
   return (string)preg_replace('/[\s・·.\-_\'’"“”「」『』()（）［］\[\]【】、，,。!！?？~～]+/u', '', $o);
 }
-function url(string $k, int $id): string { global $D; return $D['site'] . $k . '/' . $id . '/'; }
+function url(string $k, $id): string { global $D; return $D['site'] . $k . '/' . (string)$id . '/'; } // 酒款編號是字串（例 003338-001）
 function place(int $breweryId): array {
   global $D;
   $w = $D['breweries'][$breweryId] ?? null;

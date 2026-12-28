@@ -35,7 +35,7 @@ function export_bundle(PDO $db): array {
 
   $F['awards'] = ['awards' => array_map('drop_empty', $all('SELECT competition, award, year, brand, product, brewery, prefecture, category, source, note, brand_zh, brewery_zh, brand_id AS brandId FROM awards ORDER BY seq'))];
   $F['brands-extra'] = ['items' => array_map('drop_empty', $all('SELECT brand_id AS brandId, image, image_credit AS imageCredit, description, source, tw_price AS twPrice, tw_avail AS twAvail FROM brand_extras ORDER BY seq'))];
-  $F['sakes'] = ['items' => array_map(function ($r) { return ['featured' => (bool)$r['featured']] + drop_empty($r); }, $all('SELECT id, brand_id AS brandId, name, grade, score, polish, price, tasted_on AS date, featured, notes, image, video FROM sakes ORDER BY seq'))];
+  $F['sakes'] = ['items' => array_map(function ($r) { return ['featured' => (bool)$r['featured']] + drop_empty($r); }, $all('SELECT id, brand_id AS brandId, name, ' . ($db->query("SHOW COLUMNS FROM sakes LIKE 'jan'")->fetch() ? 'jan, ' : '') . 'grade, score, polish, price, tasted_on AS date, featured, notes, image, video FROM sakes ORDER BY seq'))];
   // 店家只讀 public_shops：未審核、退回、鎖住的店和不公開的電話都不會輸出
   $b = $sl = [];
   foreach ($all('SELECT sb.* FROM shop_brands sb JOIN public_shops p ON p.id = sb.shop_id ORDER BY sb.shop_id, sb.pos') as $r) {

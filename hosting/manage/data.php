@@ -9,13 +9,14 @@ function entities(): array {
   return [
     'awards' => ['title' => '得獎紀錄', 'key' => 'id', 'order' => 'year DESC, seq', 'name' => ['year', 'competition', 'award', 'brand'], 'fields' => [
       ['year', '年份', 'int', true, [1900, 2100]], ['competition', '賽事', 'select', true, ['IWC', '全國新酒鑑評會', 'Kura Master', '全米日本酒歓評会', '其他']], ['award', '獎項', 'text', true, 200], ['brand', '銘柄（日文原名）', 'text', true, 200], ['brand_zh', '銘柄（繁體）', 'text', false, 200],
-      ['brewery', '酒造（日文原名）', 'text', false, 200], ['brewery_zh', '酒造（繁體）', 'text', false, 200], ['prefecture', '都道府縣（日文，例：山形県）', 'text', false, 50], ['brand_id', '銘柄編號（選填）', 'brand', false, null], ['product', '商品名', 'text', false, 300], ['category', '類別', 'text', false, 200],
+      ['brewery', '酒造（日文原名）', 'text', false, 200], ['brewery_zh', '酒造（繁體）', 'text', false, 200], ['prefecture', '都道府縣（日文，例：山形県）', 'text', false, 50], ['brand_id', '對應銘柄（選填，輸入名稱搜尋）', 'brand', false, null], ['product', '商品名', 'text', false, 300], ['category', '類別', 'text', false, 200],
       ['source', '來源網址（https://）', 'url', true, 500], ['note', '備註（會以紅字顯示）', 'text', false, 1000]]],
     'brand_extras' => ['title' => '銘柄補充', 'key' => 'brand_id', 'order' => 'seq', 'name' => ['brand_id', 'tw_price', 'tw_avail'], 'fields' => [
-      ['brand_id', '銘柄編號', 'brand', true, null], ['image', '酒標圖片網址（上傳後自動填入，也可自己貼 https:// 網址）', 'img', false, 500], ['image_credit', '圖片來源／授權', 'text', false, 300], ['description', '人工介紹', 'area', false, 60000], ['source', '介紹來源網址（https://）', 'url', false, 500],
+      ['brand_id', '銘柄（輸入中文或日文名稱，點選後自動填入編號）', 'brand', true, null], ['image', '酒標圖片網址（上傳後自動填入，也可自己貼 https:// 網址）', 'img', false, 500], ['image_credit', '圖片來源／授權', 'text', false, 300], ['description', '人工介紹', 'area', false, 60000], ['source', '介紹來源網址（https://）', 'url', false, 500],
       ['tw_price', '台灣參考價格帶（例 NT$1,500–2,500）', 'text', false, 100], ['tw_avail', '台灣入手難度', 'select', false, ['常見', '專賣店', '需預訂', '台灣少見']]]],
     'sakes' => ['title' => '酒款評分', 'key' => 'id', 'order' => 'seq', 'name' => ['id', 'name', 'score'], 'fields' => [
-      ['id', '酒款編號（會變成網址 /sake/編號/，存檔後不能改）', 'int', true, [1, 999999999]], ['brand_id', '所屬銘柄編號', 'brand', true, null], ['name', '酒款名', 'text', true, 200], ['grade', '特定名稱', 'select', false, ['純米大吟釀', '大吟釀', '純米吟釀', '吟釀', '特別純米', '純米', '特別本釀造', '本釀造', '普通酒', '其他']],
+      ['id', '酒款編號（存檔時自動產生：銘柄 6 位＋流水號 3 位，例 003338-001；會變成網址 /sake/編號/，之後不能改）', 'sakeid', false, null], ['brand_id', '所屬銘柄（輸入中文或日文名稱，點選後自動填入編號）', 'brand', true, null], ['name', '酒款名', 'text', true, 200],
+      ['jan', 'JAN 條碼（選填：酒瓶背面條碼下方的 8 或 13 位數字，同一支酒不同容量填一個即可）', 'jan', false, 30], ['grade', '特定名稱', 'select', false, ['純米大吟釀', '大吟釀', '純米吟釀', '吟釀', '特別純米', '純米', '特別本釀造', '本釀造', '普通酒', '其他']],
       ['score', '毛哥評分（0–100）', 'int', false, [0, 100]], ['polish', '精米步合（%）', 'int', false, [1, 100]], ['price', '參考價格', 'text', false, 100], ['tasted_on', '品飲日期（例 2026-12-24）', 'date', false, 10], ['featured', '代表酒款', 'bool', false, null], ['notes', '品飲筆記', 'area', false, 60000],
       ['image', '酒款照片網址（上傳後自動填入，也可自己貼 https:// 網址）', 'img', false, 500], ['video', '影片連結（https://）', 'url', false, 500]]],
   ];
@@ -69,6 +70,7 @@ function read_fields(PDO $db, array $fields): array {
   foreach ($fields as [$c, $label, $type, $req, $x]) {
     $label = preg_replace('/（.*$/u', '', $label);
     if ($type === 'bool') { $o[$c] = isset($_POST[$c]) ? 1 : 0; continue; }
+    if ($type === 'sakeid') continue; // 存檔時由 next_sake_id() 產生
     $v = $type === 'area' ? area($c, $x) : post($c, is_int($x) ? $x : 500);
     if ($v === '') { if ($req) throw new DomainException("「{$label}」不能空白"); $o[$c] = in_array($type, ['int', 'brand'], true) ? null : ''; continue; }
     if ($type === 'int' || $type === 'brand') {
@@ -80,6 +82,7 @@ function read_fields(PDO $db, array $fields): array {
     if ($type === 'select' && !in_array($v, $x, true)) throw new DomainException("「{$label}」選項不正確");
     if ($type === 'url' && !preg_match(HTTPS_RE, $v)) throw new DomainException("「{$label}」請填 https:// 開頭的網址");
     if ($type === 'img' && !img_ok($v)) throw new DomainException("「{$label}」請填 https:// 網址或 data/uploads/檔名");
+    if ($type === 'jan') { $v = (string)preg_replace('/[\s-]/', '', $v); if (!jan_ok($v)) throw new DomainException("「{$label}」要是 8、12 或 13 位數字，且最後一碼檢查碼要正確（請再對一次酒瓶上的數字）"); }
     if ($type === 'date' && !preg_match('/^\d{4}(-\d{2}){0,2}$/', $v)) throw new DomainException("「{$label}」格式例：2026-12-24");
     $o[$c] = $v;
   }
@@ -88,9 +91,10 @@ function read_fields(PDO $db, array $fields): array {
 function field_html(array $f, $v, bool $lock = false): string {
   [$c, $label, $type, $req, $x] = $f; $a = ' name="' . h($c) . '"' . ($req ? ' required' : '') . ($lock ? ' readonly' : '');
   if ($type === 'bool') return '<label class="c"><input type="checkbox" name="' . h($c) . '"' . ($v ? ' checked' : '') . '> ' . h($label) . '</label>';
+  if ($type === 'sakeid') return '<label>' . h($label) . '<input readonly value="' . h($v) . '" placeholder="儲存後自動產生"></label>';
   if ($type === 'area') return '<label>' . h($label) . '<textarea rows="8"' . $a . ">\n" . h($v) . '</textarea></label>';
   if ($type === 'select') { $o = $req ? '' : '<option value="">（不填）</option>'; foreach ($x as $y) $o .= '<option' . ($y === $v ? ' selected' : '') . '>' . h($y) . '</option>'; return '<label>' . h($label) . '<select' . $a . '>' . $o . '</select></label>'; }
-  return '<label>' . h($label) . '<input' . ($type === 'int' || $type === 'brand' ? ' inputmode="numeric"' : '') . $a . ' value="' . h($v) . '"></label>' . ($type === 'img' ? upload_html($c, (string)$v) : '');
+  return '<label>' . h($label) . '<input' . ($type === 'int' || $type === 'brand' || $type === 'jan' ? ' inputmode="numeric"' : '') . ($type === 'brand' ? ' data-brand="one"' : '') . $a . ' value="' . h($v) . '"></label>' . ($type === 'img' ? upload_html($c, (string)$v) : '');
 }
 function del_form(string $csrf, string $do, string $id): string {
   return '<form method="post" class="card diff">' . $csrf . '<input type="hidden" name="id" value="' . h($id) . '"><label class="c"><input type="checkbox" name="sure" required> 我確定要刪除這筆資料</label><button name="do" value="' . h($do) . '" class="no">刪除</button></form>';
@@ -100,28 +104,32 @@ function del_form(string $csrf, string $do, string $id): string {
 function data_page(PDO $db, string $me, string $csrf, bool $isPost): void {
   $E = entities(); $e = 'awards'; foreach (array_keys($E) as $k) if ($k === ($_GET['e'] ?? null)) $e = $k; // 資料表名稱只取自程式內的清單
   $x = $E[$e]; $key = $x['key']; $base = 'p=data&e=' . $e;
-  $find = function (int $id) use ($db, $e, $key): ?array { $q = $db->prepare("SELECT * FROM `$e` WHERE `$key` = ?"); $q->execute([$id]); return $q->fetch() ?: null; };
+  if ($e === 'sakes') sakes_ready($db);
+  // 編號：得獎是流水號、銘柄補充是銘柄編號、酒款是「003338-001」這種字串，一律當字串處理
+  $kid = function ($v): string { $v = is_string($v) || is_int($v) ? (string)$v : ''; return preg_match('/^\d{1,9}(-\d{3})?$/', $v) ? $v : ''; };
+  $find = function (string $id) use ($db, $e, $key): ?array { if ($id === '') return null; $q = $db->prepare("SELECT * FROM `$e` WHERE `$key` = ?"); $q->execute([$id]); return $q->fetch() ?: null; };
   if ($isPost) {
-    $id = (int)post('id', 10); $old = $id ? $find($id) : null; $do = post('do');
+    $id = $kid(post('id', 20)); $old = $find($id); $do = post('do');
     if ($do === 'data_save') {
       try {
-        if ($id && !$old) throw new DomainException('找不到這筆資料');
+        if ($id !== '' && !$old) throw new DomainException('找不到這筆資料');
         foreach ($x['fields'] as $fd) if ($fd[2] === 'img' && ($up = upload_image($fd[0] . '_file')) !== null) $_POST[$fd[0]] = $up;
         $n = read_fields($db, $x['fields']);
-        if ($old && isset($n[$key]) && (int)$n[$key] !== $id) throw new DomainException('編號不能修改');
-        if (!$old && isset($n[$key]) && $find((int)$n[$key])) throw new DomainException('這個編號已經有資料了');
+        if ($old && isset($n[$key]) && (string)$n[$key] !== $id) throw new DomainException('編號不能修改');
+        if (!$old && $e === 'sakes') $n['id'] = next_sake_id($db, (int)$n['brand_id']);
+        if (!$old && isset($n[$key]) && $find((string)$n[$key])) throw new DomainException('這個編號已經有資料了');
         $db->beginTransaction();
         $cols = []; $vals = []; foreach ($x['fields'] as $fd) if (!$old || $fd[0] !== $key) { $cols[] = $fd[0]; $vals[] = $n[$fd[0]]; } // 欄位名稱只取自 entities()
         if ($old) { $vals[] = $id; $db->prepare("UPDATE `$e` SET `" . implode('` = ?, `', $cols) . "` = ? WHERE `$key` = ?")->execute($vals); }
         else {
           $cols[] = 'seq'; $vals[] = (int)$db->query("SELECT COALESCE(MAX(seq), -1) + 1 FROM `$e`")->fetchColumn();
           $db->prepare("INSERT INTO `$e` (`" . implode('`,`', $cols) . '`) VALUES (' . implode(',', array_fill(0, count($cols), '?')) . ')')->execute($vals);
-          $id = isset($n[$key]) ? (int)$n[$key] : (int)$db->lastInsertId();
+          $id = isset($n[$key]) ? (string)$n[$key] : (string)$db->lastInsertId();
         }
         audit_any($db, $me, ($old ? '修改' : '新增') . $x['title'], $e . ':' . $id, $old, $find($id)); $db->commit();
       } catch (DomainException $er) { if ($db->inTransaction()) $db->rollBack(); $GLOBALS['form_error'] = '沒有儲存：' . $er->getMessage() . '。'; }
       catch (Throwable $er) { if ($db->inTransaction()) $db->rollBack(); $GLOBALS['form_error'] = '沒有儲存：資料庫發生錯誤。'; }
-      if (empty($GLOBALS['form_error'])) go($base . '&id=' . $id, '已儲存。');
+      if (empty($GLOBALS['form_error'])) go($base . '&id=' . rawurlencode($id), $e === 'sakes' && !$old ? '已儲存，酒款編號 ' . $id . '。' : '已儲存。');
     } elseif ($do === 'data_delete' && $old && isset($_POST['sure'])) {
       $db->beginTransaction();
       try { $db->prepare("DELETE FROM `$e` WHERE `$key` = ?")->execute([$id]); audit_any($db, $me, '刪除' . $x['title'], $e . ':' . $id, $old, null); $db->commit(); }
@@ -131,13 +139,13 @@ function data_page(PDO $db, string $me, string $csrf, bool $isPost): void {
   }
   $tabs = '<div class="tabs">'; foreach ($E as $k => $v) $tabs .= '<a href="?p=data&amp;e=' . $k . '"' . ($k === $e ? ' class="on"' : '') . '>' . h($v['title']) . ' ' . (int)$db->query("SELECT COUNT(*) FROM `$k`")->fetchColumn() . '</a>'; $tabs .= '</div>';
   if (isset($_GET['id'])) {
-    $new = $_GET['id'] === 'new'; $r = $new ? [] : $find((int)$_GET['id']); if ($r === null) fail('找不到這筆資料。', 404);
-    $err = $GLOBALS['form_error'] ?? ''; $b = $tabs . '<p><a href="?p=data&amp;e=' . $e . '">← 回列表</a></p>' . ($err ? '<p class="msg bad">' . h($err) . '</p>' : '') . '<form method="post" enctype="multipart/form-data" class="card">' . $csrf . '<input type="hidden" name="id" value="' . ($new ? 0 : (int)$r[$key]) . '">';
+    $new = $_GET['id'] === 'new'; $r = $new ? [] : $find($kid($_GET['id'])); if ($r === null) fail('找不到這筆資料。', 404);
+    $err = $GLOBALS['form_error'] ?? ''; $b = $tabs . '<p><a href="?p=data&amp;e=' . $e . '">← 回列表</a></p>' . ($err ? '<p class="msg bad">' . h($err) . '</p>' : '') . '<form method="post" enctype="multipart/form-data" class="card">' . $csrf . '<input type="hidden" name="id" value="' . ($new ? '' : h((string)$r[$key])) . '">';
     foreach ($x['fields'] as $f) { $v = $err ? ($f[2] === 'bool' ? isset($_POST[$f[0]]) : post($f[0], 60000)) : ($r[$f[0]] ?? ''); $b .= field_html($f, $v, !$new && $f[0] === $key); }
     page($x['title'] . ($new ? '：新增' : ''), $b . '<button name="do" value="data_save" class="ok">儲存</button></form>' . ($new ? '' : del_form($csrf, 'data_delete', (string)$r[$key])));
   }
   $b = $tabs . '<p><a href="?p=data&amp;e=' . $e . '&amp;id=new">＋ 新增</a></p><table>';
-  foreach ($db->query("SELECT * FROM `$e` ORDER BY " . $x['order']) as $r) $b .= '<tr><td><a href="?p=data&amp;e=' . $e . '&amp;id=' . (int)$r[$key] . '">' . h(implode('｜', array_filter(array_map(function ($c) use ($r) { return (string)$r[$c]; }, $x['name']), 'strlen'))) . '</a></tr>';
+  foreach ($db->query("SELECT * FROM `$e` ORDER BY " . $x['order']) as $r) $b .= '<tr><td><a href="?p=data&amp;e=' . $e . '&amp;id=' . h(rawurlencode((string)$r[$key])) . '">' . h(implode('｜', array_filter(array_map(function ($c) use ($r) { return (string)$r[$c]; }, $x['name']), 'strlen'))) . '</a></tr>';
   page($x['title'], $b . '</table>');
 }
 
@@ -214,7 +222,7 @@ function guide_page(PDO $db, string $me, string $csrf, bool $isPost): void {
       . $in('publish_at', '排程發布時間（選填，台灣時間）', 'datetime-local') . $in('date_text', '發布日期（空白＝現在）', 'datetime-local') . $in('updated_text', '最後更新日（沒有改這格，儲存時自動填現在）', 'datetime-local')
       . $ta('summary', '摘要（80–120 字）', 4) . $in('cover', '封面圖網址（上傳後自動填入，也可自己貼 https:// 網址）') . upload_html('cover', (string)$g['cover']) . $in('cover_alt', '封面圖說明') . $ta('body', '內文（Markdown；[[十四代]] 連到銘柄，單獨一行 [[榜單]] 產生榜單）', 24) . '<h2>常見問題</h2>';
     foreach (array_merge($g['faq'], [['q' => '', 'a' => ''], ['q' => '', 'a' => '']]) as $f) $b .= '<label>問題<input name="fq[]" value="' . h($f['q']) . '"></label><label>答案<textarea name="fa[]" rows="3">' . "\n" . h($f['a']) . '</textarea></label>';
-    $b .= $in('brands', '關聯銘柄編號（逗號分開，依榜單順序）') . '<label class="c"><input type="checkbox" name="ranking"' . ($g['ranking'] ? ' checked' : '') . '> 榜單型文章</label>' . $in('related', '延伸閱讀的文章編號（選填，逗號分開）') . $in('seo_title', 'SEO 標題（選填）') . $ta('seo_description', 'SEO 描述（選填）', 2) . $in('author', '作者') . '<button name="do" value="guide_save" class="ok">儲存</button></form>' . ($new ? '' : del_form($csrf, 'guide_delete', $g['id']));
+    $b .= $in('brands', '關聯銘柄（輸入名稱搜尋加入；編號用逗號分開，依榜單順序）', 'text', 'data-brand="many"') . '<label class="c"><input type="checkbox" name="ranking"' . ($g['ranking'] ? ' checked' : '') . '> 榜單型文章</label>' . $in('related', '延伸閱讀的文章編號（選填，逗號分開）') . $in('seo_title', 'SEO 標題（選填）') . $ta('seo_description', 'SEO 描述（選填）', 2) . $in('author', '作者') . '<button name="do" value="guide_save" class="ok">儲存</button></form>' . ($new ? '' : del_form($csrf, 'guide_delete', $g['id']));
     page($new ? '新增文章' : '編輯文章', $b);
   }
   $b = '<p><a href="?p=guide&amp;id=new">＋ 新增文章</a></p><table><tr><th>標題<th>狀態<th>網址<th>編號</tr>';
@@ -283,7 +291,7 @@ const AD_SLOTS = [
   'banner' => ['橫幅', '970×90，排名頁與得獎頁上方；多則時每次隨機顯示一則', false, false],
   'sponsors' => ['贊助卡片', '顯示在銘柄頁與酒造頁；圖片建議 600×600；多則時每次隨機顯示一則', true, true],
 ];
-const AD_IDS = ['areaIds' => '指定縣編號（選填，看網址 /area/15/）', 'breweryIds' => '指定酒造編號（選填，看網址 /brewery/123/）', 'brandIds' => '指定銘柄編號（選填，到 /lookup/ 查）'];
+const AD_IDS = ['areaIds' => '指定縣編號（選填，看網址 /area/15/）', 'breweryIds' => '指定酒造編號（選填，看網址 /brewery/123/）', 'brandIds' => '指定銘柄（選填，輸入名稱搜尋加入）'];
 function ad_state(array $a): string {
   $d = gmdate('Y-m-d', time() + 8 * 3600);
   if (($a['enabled'] ?? true) === false) return '已下架';
@@ -354,7 +362,7 @@ function ads_page(PDO $db, string $me, string $csrf, bool $isPost): void {
       . '<p>酒類廣告請在圖片內放入法定警語「禁止酒駕　飲酒過量，有害健康」：警語至少佔圖片 10%，文字至少佔警語區塊一半。</p>'
       . '<label>圖片網址（上傳後自動填入，也可自己貼 https:// 網址）<input name="image" value="' . h($img) . '"></label>' . upload_html('image', $img)
       . $in('href', '點擊連結（https://）', 'url', $sponsor ? 'required' : '') . $in('title', $sponsor ? '標題（例：在○○酒舖買得到）' : '標題（沒有圖片時顯示，也是圖片的替代文字）', 'text', $sponsor ? 'required' : '') . $in('text', '說明文字（選填）') . $in('cta', '按鈕文字（選填，例：前往購買）');
-    if ($target) foreach (AD_IDS as $k => $l) $b .= $in($k, $l . '，用逗號分開');
+    if ($target) foreach (AD_IDS as $k => $l) $b .= $in($k, $l . '，用逗號分開', 'text', $k === 'brandIds' ? 'data-brand="many"' : '');
     if ($target) $b .= '<p>三項都空白＝全站顯示。</p>';
     if ($sponsor) $b .= '<label class="c"><input type="checkbox" name="warn"' . $ck('warn') . '> 附上法定警語（酒類請保持勾選；酒器、餐廳等非酒類可取消）</label>';
     $b .= '<label>順序（1～' . $cnt . '）<input type="number" name="pos" min="1" max="' . $cnt . '" value="' . ($new ? $cnt : $i + 1) . '"></label><button name="do" value="ad_save" class="ok">儲存</button></form>';

@@ -22,3 +22,31 @@ function app_db(?array $c = null): PDO {
     PDO::ATTR_EMULATE_PREPARES => false, PDO::ATTR_TIMEOUT => 3,
   ]);
 }
+
+// ---- 酒款：編號＝銘柄 6 位＋流水號 3 位（例 003338-001，會變成網址 /sake/003338-001/），另有選填的 JAN 條碼 ----
+// 舊的資料表（編號是整數、沒有 JAN 欄位）第一次用到時自動更新；原有酒款依順序重新編號
+function sakes_ready(PDO $db): void {
+  static $done = false; if ($done) return;
+  $c = $db->query("SHOW COLUMNS FROM sakes LIKE 'id'")->fetch();
+  if ($c && stripos((string)$c['Type'], 'int') !== false) {
+    $rows = $db->query('SELECT id, brand_id FROM sakes ORDER BY seq')->fetchAll();
+    $db->exec('ALTER TABLE sakes MODIFY id VARCHAR(10) NOT NULL');
+    $n = [];
+    foreach ($rows as $r) { $b = (int)$r['brand_id']; $n[$b] = ($n[$b] ?? 0) + 1; $db->prepare('UPDATE sakes SET id = ? WHERE id = ?')->execute([sprintf('%06d-%03d', $b, $n[$b]), (string)$r['id']]); }
+  }
+  if (!$db->query("SHOW COLUMNS FROM sakes LIKE 'jan'")->fetch()) $db->exec("ALTER TABLE sakes ADD COLUMN jan VARCHAR(14) NOT NULL DEFAULT '' AFTER name");
+  $done = true;
+}
+// 這個銘柄的下一個酒款編號
+function next_sake_id(PDO $db, int $brand): string {
+  $q = $db->prepare('SELECT MAX(CAST(SUBSTRING(id, 8) AS UNSIGNED)) FROM sakes WHERE id LIKE ?'); $q->execute([sprintf('%06d-', $brand) . '%']);
+  $n = (int)$q->fetchColumn() + 1; if ($n > 999) throw new DomainException('這個銘柄的酒款已經有 999 支');
+  return sprintf('%06d-%03d', $brand, $n);
+}
+// JAN 條碼（EAN-8、UPC-A 12 碼、EAN-13）：位數與檢查碼都要正確
+function jan_ok(string $v): bool {
+  if (!preg_match('/^(\d{8}|\d{12}|\d{13})$/', $v)) return false;
+  $d = array_map('intval', str_split($v)); $c = array_pop($d); $t = 0;
+  foreach (array_reverse($d) as $i => $x) $t += $x * ($i % 2 ? 1 : 3);
+  return (10 - $t % 10) % 10 === $c;
+}

@@ -9,7 +9,7 @@ header('Cache-Control: no-store');
 header('X-Robots-Tag: noindex, nofollow');
 header('X-Content-Type-Options: nosniff');
 header('Referrer-Policy: same-origin');
-header("Content-Security-Policy: default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self' https:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
+header("Content-Security-Policy: default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self' https:; form-action 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'"); // connect-src：表單的銘柄搜尋
 ini_set('display_errors', '0');
 
 function h($s): string { return htmlspecialchars((string)$s, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); }
@@ -97,6 +97,21 @@ $LABEL = ['approved' => '通過', 'pending' => '待審核', 'rejected' => '退�
 
 // ---- 其他資料、備份 ----
 $p = is_string($_GET['p'] ?? null) ? $_GET['p'] : '';
+// 銘柄搜尋：表單「輸入名稱自動帶出編號」用（登入後才能用；只回公開的銘柄資料）
+if ($p === 'brands') {
+  header('Content-Type: application/json; charset=utf-8');
+  $bq = is_string($_GET['q'] ?? null) ? mb_substr(trim($_GET['q']), 0, 40, 'UTF-8') : '';
+  $ids = is_string($_GET['ids'] ?? null) ? array_slice(array_values(array_unique(array_filter(array_map('intval', preg_split('/[,，、\s]+/u', $_GET['ids'], -1, PREG_SPLIT_NO_EMPTY) ?: [])))), 0, 50) : [];
+  $sel = 'SELECT b.id, b.zh, b.name, w.zh wz, a.zh az FROM brands b JOIN breweries w ON w.id = b.brewery_id JOIN areas a ON a.id = w.area_id WHERE b.seq IS NOT NULL AND ';
+  if ($ids) { $q = $db->prepare($sel . 'b.id IN (' . implode(',', array_fill(0, count($ids), '?')) . ')'); $q->execute($ids); }
+  elseif ($bq !== '') {
+    $e = addcslashes($bq, '%_\\'); $like = '%' . $e . '%'; $pre = $e . '%';
+    $q = $db->prepare($sel . '(b.zh LIKE ? OR b.name LIKE ? OR w.zh LIKE ? OR w.name LIKE ? OR b.id = ?) ORDER BY (b.zh = ? OR b.name = ?) DESC, (b.zh LIKE ? OR b.name LIKE ?) DESC, CHAR_LENGTH(b.zh), b.id LIMIT 12');
+    $q->execute([$like, $like, $like, $like, ctype_digit($bq) ? (int)$bq : -1, $bq, $bq, $pre, $pre]);
+  } else { echo '[]'; exit; }
+  $o = []; foreach ($q as $r) $o[] = ['id' => (int)$r['id'], 'zh' => $r['zh'], 'name' => $r['name'], 'brewery' => $r['wz'], 'area' => $r['az']];
+  echo json_encode($o, JSON_UNESCAPED_UNICODE); exit;
+}
 if ($p === 'data' || $p === 'guide' || $p === 'site' || $p === 'ads' || $p === 'plans') { require __DIR__ . '/data.php'; if ($p === 'site') site_page($db, $me, $csrf, $isPost); if ($p === 'ads') ads_page($db, $me, $csrf, $isPost); if ($p === 'plans') plans_page($db, $me, $csrf, $isPost); if ($p === 'data') data_page($db, $me, $csrf, $isPost); guide_page($db, $me, $csrf, $isPost); }
 if ($p === 'inbox') { require_once dirname(__DIR__) . '/inc/export.php'; inbox_page($db, $me, $csrf, $isPost); }
 if ($p === 'security') security_page($db, $me, $csrf, $isPost);
@@ -239,7 +254,7 @@ if (isset($_GET['shop'])) {
   $ids = brand_ids($db, $id);
   $b .= '<form method="post" class="card">' . $csrf . '<input type="hidden" name="id" value="' . $id . '"><h2>店家資料</h2><label>店名<input name="name" required value="' . h($s['name']) . '"></label><label>類型<select name="type">' . $opt(SHOP_TYPES, $s['type']) . '</select></label><label>縣市<select name="city">' . $opt(TW_CITIES, $s['city']) . '</select></label><label>地址<input name="address" value="' . h($s['address']) . '"></label>'
     . ($priv !== '' ? '<label>電話（目前是不公開的手機 ' . h(mask_phone($priv)) . '；不更換就留空）<input name="phone" value="" autocomplete="off"></label><label class="c"><input type="checkbox" name="phone_clear"> 刪除這支手機</label>' : '<label>電話<input name="phone" value="' . h($s['phone']) . '"></label>') . '<label class="c"><input type="checkbox" name="phone_public"' . ($s['phone_public'] ? ' checked' : '') . '> 公開電話（手機請先取得店家同意）</label><label>網址<input name="url" value="' . h($s['url']) . '"></label><label>備註<textarea name="note" rows="3">' . h($s['note']) . '</textarea></label>'
-    . '<label>座標（緯度, 經度；空白就不會出現在「附近店家」）<input name="geo" value="' . h($s['geo_text']) . '" placeholder="24.123456, 120.123456"></label><label>銘柄編號（用逗號分開）<input name="brands" value="' . h($ids) . '"></label><label>電話確認日期<input type="date" name="verified" value="' . h($s['last_verified_at']) . '"></label>'
+    . '<label>座標（緯度, 經度；空白就不會出現在「附近店家」）<input name="geo" value="' . h($s['geo_text']) . '" placeholder="24.123456, 120.123456"></label><label>有賣的銘柄（輸入名稱搜尋加入；編號用逗號分開）<input name="brands" value="' . h($ids) . '" data-brand="many"></label><label>電話確認日期<input type="date" name="verified" value="' . h($s['last_verified_at']) . '"></label>'
     . ($s['review_lock'] !== '' ? '<label class="c"><input type="checkbox" name="unlock"> 已用電話確認地址，解除鎖定</label>' : '') . '<button name="do" value="save" class="ok">儲存</button></form>';
   if ($show !== '') $b .= '<p class="msg" data-reveal>不公開的手機：<b>' . h($show) . '</b> <button type="button" data-copy="' . h($show) . '">複製</button>　離開這頁或 5 分鐘後會自動隱藏。</p>';
   elseif ($priv !== '' && !empty($_SESSION['otp'])) $b .= '<form method="post" class="card">' . $csrf . '<input type="hidden" name="id" value="' . $id . '"><h2>顯示不公開的手機</h2><p>需要聯絡店家時才打開，每次查看都會留下紀錄。</p><label>手機 App 上的 6 位數字<input name="code" required inputmode="numeric" autocomplete="one-time-code" maxlength="8"></label><button name="do" value="phone_show" class="ok">顯示手機</button></form>';
