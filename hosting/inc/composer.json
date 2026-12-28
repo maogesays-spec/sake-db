@@ -1,0 +1,11 @@
+{
+  "name": "sakego/inc",
+  "description": "拍酒標辨識用的 Anthropic 官方 PHP SDK（部署時安裝到 inc/vendor，不進 repo）",
+  "type": "project",
+  "require": {
+    "php": ">=8.1",
+    "anthropic-ai/sdk": "1.25.0",
+    "guzzlehttp/guzzle": "^7.9"
+  },
+  "config": { "platform": { "php": "8.1.0" }, "optimize-autoloader": true, "sort-packages": true }
+}

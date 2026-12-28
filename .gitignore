@@ -12,3 +12,9 @@ sakego-site-data-*.json
 sakego-backups/
 *.skbak
 *.pem
+
+# 拍酒標辨識的 PHP SDK：部署時用 composer.lock 安裝
+hosting/inc/vendor/
+
+# 部署時才寫入的金鑰
+hosting/inc/ai-secret.php

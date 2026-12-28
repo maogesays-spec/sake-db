@@ -619,6 +619,9 @@ function pagePrivacy() {
     <p>只有您按下按鈕並在瀏覽器同意後才會取得位置。位置只在您的裝置上計算與店家的距離，不會傳送到本站主機、不會記錄到 Google Analytics，也不會儲存在瀏覽器中，關閉或重新整理頁面就會清除。</p>
     <h2>相機：掃條碼查酒</h2>
     <p>只有您在「掃條碼查酒」頁按下按鈕並在瀏覽器同意後才會開啟相機。條碼在您的手機上辨識，相機畫面不會上傳、錄影或儲存；離開頁面或掃到條碼後相機立即關閉。Google Analytics 只記錄「有沒有查到酒款」，不記錄條碼數字。</p>
+    <h2>拍酒標辨識（AI，測試中；開放時才提供）</h2>
+    <p>您在網站「掃條碼查酒」頁選擇照片，或在 LINE 官方帳號傳送照片時，該張照片會經由本站主機傳送給 Anthropic, PBC（美國）的 AI 服務辨識酒標文字（銘柄、酒造），再由本站比對杉玉錄的銘柄。網站上的照片會先在您的手機縮小再傳送。本站不儲存照片、不寫入紀錄；Anthropic 依其商業服務條款處理 API 資料，不用於訓練模型，並可能為安全與濫用監控保留一段期間。請勿拍攝含有個人資料的畫面（例如人臉、收據）。</p>
+    <p>為避免濫用，本站以 IP 位址或 LINE 帳號的單向雜湊值記錄「當天用了幾張」，不記錄 IP 或帳號本身，7 天後自動刪除。Google Analytics 只記錄「有沒有對到銘柄」。</p>
     <h2>網站流量統計（Google Analytics）</h2>
     <p>聯絡表單與店家刊登申請頁不載入 Google Analytics。</p>
     ${ga ? `<p>本站使用 Google Analytics 4 了解網站使用情形，例如：瀏覽了哪些頁面、停留時間、使用的裝置與瀏覽器、約略所在地區（國家或城市層級）、從哪個網站或搜尋連過來。</p>
@@ -1317,6 +1320,7 @@ function pageScan() {
       <div class="scan-cam" id="scan-cam" hidden><video id="scan-v" playsinline muted></video><span class="scan-aim" aria-hidden="true"></span></div>
       <p class="scan-go"><button type="button" class="btn" id="scan-start">開啟相機掃條碼</button></p>
       <p class="scan-st" id="scan-st" role="status"></p>
+      <div class="scan-photo" id="scan-photo" hidden><p class="scan-go"><label class="btn btn-ghost">📸 拍酒標辨識（測試中）<input type="file" id="scan-file" accept="image/jpeg,image/png,image/webp,image/*" capture="environment" class="sr"></label></p><p class="muted" style="font-size:13px;margin:6px 0 0">沒有條碼、或條碼查不到時，對準酒瓶正面的酒標拍照。照片會送到 AI（Anthropic）辨識銘柄，杉玉錄不存檔。</p></div>
       <form class="scan-in" id="scan-form"><label for="scan-num">或輸入條碼下方的數字</label><span><input id="scan-num" inputmode="numeric" autocomplete="off" maxlength="20" placeholder="例 4901234567894"><button class="btn" type="submit">查詢</button></span></form>
       <div id="scan-out" aria-live="polite"></div>
     </div>
@@ -1332,6 +1336,32 @@ function scanResult(code) {
   if (s) { out.innerHTML = `<p class="scan-msg ok">找到了：條碼 ${esc(v)}</p><div class="sks one">${sakeCard(s)}</div>`; const a = out.querySelector('a[href]'); a?.focus(); return; }
   out.innerHTML = `<p class="scan-msg">條碼 ${esc(v)}：毛哥還沒評過這支酒。</p><p>可以用<a href="${U('search')}">銘柄搜尋</a>找這個牌子的介紹、排名和台灣哪裡買；想看毛哥評這支酒，歡迎到 LINE 或粉絲頁跟毛哥說。</p>`;
 }
+// 拍酒標辨識：後台打開才顯示；照片先在手機上縮小（最長邊 1568 像素）再送出
+function labelResult(j) {
+  const out = document.getElementById('scan-out'); if (!out) return;
+  const r = j.read || {}, ms = j.matches || [];
+  if (!r.is_sake) { out.innerHTML = '<p class="scan-msg bad">這張看起來不是日本酒的酒標，換個角度、靠近酒標再拍一次。</p>'; return; }
+  const seen = [r.brand, r.brewery, r.grade].filter(Boolean).join('・');
+  const list = ms.map(m => { const t = `${esc(m.zh || m.ja)}${m.ja && m.ja !== m.zh ? `（${esc(m.ja)}）` : ''}<span class="muted">｜${esc(m.brewery)}・${esc(m.area)}</span>`; return `<li>${hasPage('brand', m.id) ? `<a href="${U('brand', m.id)}">${t}</a>` : t}</li>`; }).join('');
+  ga('label_scan', { found: ms.length ? 1 : 0 });
+  out.innerHTML = `<p class="scan-msg${ms.length ? ' ok' : ''}">AI 讀到：${esc(seen || '（看不清楚）')}</p>`
+    + (ms.length ? `<p>${ms.length > 1 ? '可能是這幾個銘柄：' : '對應的銘柄：'}</p><ul class="scan-hits">${list}</ul><p class="muted" style="font-size:13px">AI 辨識可能有誤，請以酒標為準。</p>`
+      : `<p>杉玉錄還沒有對應的銘柄。${r.brand ? `可以試試<a href="${U('search')}?q=${encodeURIComponent(r.brand)}">搜尋「${esc(r.brand)}」</a>。` : ''}</p>`);
+}
+async function labelSend(file) {
+  const st = document.getElementById('scan-st'), out = document.getElementById('scan-out');
+  st.textContent = 'AI 辨識中，大約 5～15 秒…'; out.innerHTML = '';
+  try {
+    const bmp = await createImageBitmap(file), k = Math.min(1, 1568 / Math.max(bmp.width, bmp.height));
+    const cv = document.createElement('canvas'); cv.width = Math.round(bmp.width * k); cv.height = Math.round(bmp.height * k); cv.getContext('2d').drawImage(bmp, 0, 0, cv.width, cv.height);
+    const blob = await new Promise(ok => cv.toBlob(ok, 'image/jpeg', 0.85));
+    const r = await fetch(BASE + 'form/label.php', { method: 'POST', headers: { 'Content-Type': 'image/jpeg' }, body: blob });
+    const j = await r.json().catch(() => ({}));
+    st.textContent = '';
+    if (!r.ok) { out.innerHTML = `<p class="scan-msg bad">${esc(j.error || '辨識暫時失敗，請再試一次。')}</p>`; return; }
+    labelResult(j);
+  } catch { st.textContent = ''; out.innerHTML = '<p class="scan-msg bad">照片讀不出來，請改用 JPG 照片再試一次。</p>'; }
+}
 async function zxing() {
   if (window.ZXing) return window.ZXing;
   await new Promise((ok, no) => { const el = document.createElement('script'); el.src = BASE + 'assets/vendor/zxing.min.js'; el.onload = ok; el.onerror = no; document.head.append(el); });
@@ -1342,6 +1372,8 @@ function bindScan() {
   // LINE 內建瀏覽器：有些手機不給相機權限，提供「用手機瀏覽器開啟」
   if (/\bLine\//i.test(navigator.userAgent)) { const u = new URL(location.href); u.searchParams.set('openExternalBrowser', '1'); const p = document.createElement('p'); p.className = 'scan-line'; p.innerHTML = `在 LINE 裡相機打不開？<a href="${esc(u.href)}">改用手機瀏覽器開啟</a>`; btn.parentElement.after(p); }
   const q = new URLSearchParams(location.search).get('jan'); if (q) { document.getElementById('scan-num').value = q; scanResult(q); }
+  fetch(BASE + 'form/label.php', { headers: { accept: 'application/json' } }).then(r => r.ok ? r.json() : {}).then(j => { const el = document.getElementById('scan-photo'); if (el && j.on === true) el.hidden = false; }).catch(() => {});
+  document.getElementById('scan-file').addEventListener('change', e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) { stopScan(); cam.hidden = true; btn.hidden = false; labelSend(f); } });
   document.getElementById('scan-form').addEventListener('submit', e => { e.preventDefault(); stopScan(); cam.hidden = true; btn.hidden = false; scanResult(document.getElementById('scan-num').value); });
   btn.addEventListener('click', async () => {
     if (!navigator.mediaDevices?.getUserMedia) { st.textContent = '這個瀏覽器不能使用相機，請直接輸入條碼數字。'; return; }

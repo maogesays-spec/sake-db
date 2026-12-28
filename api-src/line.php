@@ -105,6 +105,7 @@ function quick(): array {
   return ['items' => [
     ['type' => 'action', 'action' => ['type' => 'location', 'label' => '📍 找附近店家']],
     ...(scanOn() ? [['type' => 'action', 'action' => ['type' => 'uri', 'label' => '📷 掃條碼查酒', 'uri' => scanUrl()]]] : []),
+    ...(labelOn() !== null ? [['type' => 'action', 'action' => ['type' => 'camera', 'label' => '📸 拍酒標']]] : []),
     $m('🏆 排名', '排名'), $m('🔰 新手第一支', '新手第一支'), $m('🎁 送禮', '送禮'), $m('🍲 薑母鴨配什麼', '薑母鴨配什麼'),
   ]];
 }
@@ -189,7 +190,7 @@ function reply(string $text, bool $inGroup): ?string {
     if ($intro) return "杉玉錄還沒有這支，換個名字試試（中文、日文都可以），或打「排名」看熱門清酒。";
   }
   if ($inGroup) return null; // 群組裡聽不懂的話不回，避免洗版
-  return "嗨，我是毛哥說小幫手 🍶 你可以問我：\n・「排名」看本月熱門清酒\n・「薑母鴨配什麼」查配餐\n・直接打酒名，例如「十四代」「新政」\n・「新手第一支」「送禮」\n・「哪裡買」或傳送位置，找附近的日本酒店家\n" . (scanOn() ? "・「掃條碼」或直接傳條碼數字，查毛哥評過的酒\n" : '') . "\n杉玉錄👉 {$SITE}\n專欄👉 {$SITE}guide/";
+  return "嗨，我是毛哥說小幫手 🍶 你可以問我：\n・「排名」看本月熱門清酒\n・「薑母鴨配什麼」查配餐\n・直接打酒名，例如「十四代」「新政」\n・「新手第一支」「送禮」\n・「哪裡買」或傳送位置，找附近的日本酒店家\n" . (scanOn() ? "・「掃條碼」或直接傳條碼數字，查毛哥評過的酒\n" : '') . (labelOn() !== null ? "・傳酒標照片，AI 幫你認銘柄（測試中）\n" : '') . "\n杉玉錄👉 {$SITE}\n專欄👉 {$SITE}guide/";
 }
 function nearReply(float $lat, float $lng): string {
   global $SITE;
@@ -227,6 +228,32 @@ function lineReply(string $replyToken, string $text, string $token, string $base
     @file_get_contents($url, false, stream_context_create(['http' => ['method' => 'POST', 'header' => implode("\r\n", $headers), 'content' => $payload, 'timeout' => 8, 'ignore_errors' => true]]));
   }
 }
+// ---- 5. 拍酒標辨識（後台打開才會運作；照片不存檔）----
+function labelOn(): ?PDO {
+  global $inc; static $r = false; if ($r !== false) return $r;
+  if (!is_file($inc . 'label.php')) return $r = null;
+  try { require_once $inc . 'label.php'; $db = app_db(); return $r = label_ready($db)['ok'] ? $db : null; } catch (Throwable $e) { return $r = null; }
+}
+function lineImage(string $id, string $token, string $dataBase): string {
+  if (!preg_match('/^\d{1,30}$/', $id) || !function_exists('curl_init')) return '';
+  $c = curl_init($dataBase . '/v2/bot/message/' . $id . '/content');
+  curl_setopt_array($c, [CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $token], CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 15, CURLOPT_CONNECTTIMEOUT => 4, CURLOPT_MAXFILESIZE => LABEL_MAX_BYTES]);
+  $b = curl_exec($c); $ok = curl_getinfo($c, CURLINFO_RESPONSE_CODE) === 200; curl_close($c);
+  return $ok && is_string($b) && strlen($b) <= LABEL_MAX_BYTES ? $b : '';
+}
+function labelReply(PDO $db, string $userId, string $bytes): string {
+  global $SITE;
+  if ($bytes === '') return '這張照片太大或讀不到，請再傳一次（4 MB 以內）。';
+  $r = label_run($db, label_who('line', $userId), $bytes);
+  if (!$r['ok']) return $r['error'];
+  $x = $r['read'];
+  if (!$x['is_sake']) return "🤔 這張看起來不是日本酒的酒標。\n對準酒瓶正面的酒標再拍一次，或直接打酒名查詢。";
+  $seen = implode('・', array_filter([$x['brand'], $x['brewery'], $x['grade']], 'strlen'));
+  if (!$r['matches']) return "📸 AI 讀到：" . ($seen !== '' ? $seen : '（看不清楚）') . "\n杉玉錄還沒有對應的銘柄，可以直接打酒名查詢。\n\n" . $SITE . 'search/' . ($x['brand'] !== '' ? '?q=' . rawurlencode($x['brand']) : '');
+  $lines = [];
+  foreach ($r['matches'] as $i => $m) $lines[] = ($i + 1) . '. ' . ($m['zh'] !== '' ? $m['zh'] : $m['ja']) . '｜' . $m['brewery'] . '・' . $m['area'] . "\n" . url('brand', (int)$m['id']);
+  return "📸 AI 讀到：{$seen}\n\n" . (count($lines) > 1 ? "可能是這幾個銘柄：\n" : "對應的銘柄：\n") . implode("\n", $lines) . "\n\nAI 辨識可能有誤，請以酒標為準。";
+}
 // 測試用：只允許指向本機（正式主機的 line-secrets.php 沒有這個設定）
 $base = isset($S['api']) && preg_match('#^http://127\.0\.0\.1:\d{2,5}$#', (string)$S['api']) ? (string)$S['api'] : 'https://api.line.me';
 
@@ -238,6 +265,10 @@ foreach (array_slice($body['events'], 0, 10) as $ev) {
   $text = null;
   try {
     if (($m['type'] ?? '') === 'text' && is_string($m['text'] ?? null)) $text = reply($m['text'], $inGroup);
+    elseif (($m['type'] ?? '') === 'image' && !$inGroup && ($ev['source']['userId'] ?? '') !== '' && ($ldb = labelOn()) !== null) {
+      set_time_limit(70);
+      $text = labelReply($ldb, (string)$ev['source']['userId'], lineImage((string)($m['id'] ?? ''), $token, $base === 'https://api.line.me' ? 'https://api-data.line.me' : $base));
+    }
     elseif (($m['type'] ?? '') === 'location' && is_numeric($m['latitude'] ?? null) && is_numeric($m['longitude'] ?? null)) $text = nearReply((float)$m['latitude'], (float)$m['longitude']);
     else continue;
   } catch (Throwable $e) {

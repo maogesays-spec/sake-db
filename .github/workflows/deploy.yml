@@ -65,6 +65,10 @@ jobs:
           cp hosting/.htaccess _site_cpanel/.htaccess
           cp hosting/admin.htaccess _site_cpanel/admin/.htaccess
           # 新後台（只有遠振）
+          # 拍酒標辨識用的 Anthropic 官方 PHP SDK（版本鎖在 hosting/inc/composer.lock）
+          composer install --no-dev --no-interaction --no-progress --optimize-autoloader --working-dir=hosting/inc
+          # 只留 PHP 執行需要的檔案（其他語言版本、範例、說明文件不上傳，FTP 比較快）
+          (cd hosting/inc/vendor && W=standard-webhooks/standard-webhooks && find "$W" -mindepth 1 -maxdepth 1 ! -name libraries ! -name LICENSE ! -name composer.json -exec rm -rf {} + && find "$W/libraries" -mindepth 1 -maxdepth 1 ! -name php ! -name LICENSE -exec rm -rf {} + && rm -rf anthropic-ai/sdk/.github anthropic-ai/sdk/fixtures anthropic-ai/sdk/examples "$W/libraries/php/tests" psr/http-message/docs && find . -name '*.md' -delete)
           cp -r hosting/inc hosting/manage hosting/form _site_cpanel/
           # GitHub Pages：備份副本，全站標記不要收錄，正式網址指向遠振
           node scripts/build-site.mjs --base /sake-db/ --out _site --noindex
@@ -134,6 +138,16 @@ jobs:
             if (!/^[A-Za-z0-9+\/=._-]{40,600}$/.test(t)) { console.error("LINE_CHANNEL_ACCESS_TOKEN 格式不對"); process.exit(1); }
             require("fs").writeFileSync("_site_cpanel/api/_data/line-secrets.php", `<?php\nreturn [\x27secret\x27 => \x27${s}\x27, \x27token\x27 => \x27${t}\x27];\n`, { mode: 0o600 });
             console.log("已寫入 LINE 金鑰");'
+      - name: 寫入拍酒標辨識的 Anthropic API 金鑰（只寫在上傳主機的檔案裡；inc 資料夾網路上讀不到）
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          if [ -z "$ANTHROPIC_API_KEY" ]; then echo "尚未設定 ANTHROPIC_API_KEY，拍酒標辨識維持不能用"; exit 0; fi
+          node -e '
+            const k = process.env.ANTHROPIC_API_KEY.trim();
+            if (!/^[A-Za-z0-9_-]{20,300}$/.test(k)) { console.error("ANTHROPIC_API_KEY 格式不對"); process.exit(1); }
+            require("fs").writeFileSync("_site_cpanel/inc/ai-secret.php", `<?php\nreturn [\x27key\x27 => \x27${k}\x27];\n`, { mode: 0o600 });
+            console.log("已寫入 Anthropic API 金鑰");'
       # 網頁網址帶有樣式檔的版本號：網頁先到、樣式檔後到時，Cloudflare 會把舊樣式存在新版本號底下好幾小時
       # 所以先單獨上傳這兩個檔案（有自己的紀錄檔，不影響下一步）；失敗也會繼續，下一步仍會完整上傳
       - name: 準備先上傳的樣式與程式檔

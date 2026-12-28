@@ -251,6 +251,7 @@ function site_page(PDO $db, string $me, string $csrf, bool $isPost): void {
   foreach (SOCIALS as $k => $l) $v[$k] = (string)($cur['social'][$k] ?? '');
   $err = '';
   if ($isPost) {
+    if (post('do') === 'label_save') label_save($db, $me);
     if (post('do') !== 'site_save') go('p=site', '沒有這個動作。');
     foreach (array_merge(['gaId', 'adsenseId', 'addFriendUrl', 'lineId', 'qr'], array_keys(SOCIALS)) as $k) $v[$k] = post($k, 500);
     $v['showMaogeScore'] = isset($_POST['showMaogeScore']); $v['scanEnabled'] = isset($_POST['scanEnabled']); $v['qr'] = ltrim($v['qr'], '/');
@@ -280,7 +281,7 @@ function site_page(PDO $db, string $me, string $csrf, bool $isPost): void {
     . '<label class="c"><input type="checkbox" name="scanEnabled"' . ($v['scanEnabled'] ? ' checked' : '') . '> 開放「掃條碼查酒」（關閉時，網站拿掉「掃碼」選單、掃條碼頁顯示暫停中，LINE 不再提供掃條碼；已填的 JAN 條碼會保留）</label>'
     . $in('adsenseId', 'AdSense 發布商 ID（選填）', 'pub-') . '<p>填好後會產生 ads.txt，並在網頁加上 Google 的驗證標籤，用來申請 AdSense；目前不會顯示 Google 廣告。</p>'
     . '<p>正式網址：' . h($cur['siteUrl']) . '（固定，不能在這裡修改）</p><button name="do" value="site_save" class="ok">儲存</button></form>';
-  page('網站設定', $b);
+  page('網站設定', $b . label_form($db, $csrf));
 }
 
 // ---- 廣告：5 個版位＋刊登洽詢，格式和 data/ads.json 相同 ----
@@ -414,4 +415,31 @@ function plans_page(PDO $db, string $me, string $csrf, bool $isPost): void {
       . '<label>方案內容（一行一項）<textarea name="features[]" rows="4">' . "\n" . h($r['features'] ?? '') . '</textarea></label>';
   }
   page('店家版位方案與價格', $b . '<button name="do" value="plans_save" class="ok">儲存</button></form>');
+}
+
+// ---- 拍酒標辨識（AI）：開關、每日張數上限、模型。存在 settings 的 label_ai（不會匯出到網站，改了立即生效）----
+function label_form(PDO $db, string $csrf): string {
+  require_once dirname(__DIR__) . '/inc/label.php';
+  $s = label_settings($db); $r = label_ready($db); $n = label_today($db);
+  $opt = ''; foreach (LABEL_MODELS as $k => $l) $opt .= '<option value="' . h($k) . '"' . ($s['model'] === $k ? ' selected' : '') . '>' . h($l) . '</option>';
+  $st = $r['ok'] ? '<p class="msg">運作中：網站「掃條碼查酒」頁有「拍酒標辨識」，LINE 傳酒標照片會回覆。</p>' : '<p class="msg bad">目前沒有運作：' . h($r['why']) . '。</p>';
+  return '<form method="post" class="card" id="label-ai">' . $csrf . '<h2>拍酒標辨識（AI）</h2>' . $st
+    . '<p>今天已辨識 <b>' . $n . '</b> 張／每日上限 ' . $s['daily'] . ' 張。照片會送到 Anthropic 辨識，不會存在杉玉錄主機。</p>'
+    . '<label class="c"><input type="checkbox" name="label_on"' . ($s['on'] ? ' checked' : '') . '> 開放拍酒標辨識（效果不好可以隨時關掉，立即生效）</label>'
+    . '<label>每日張數上限（全站合計，到了就暫停到隔天；1～5000）<input name="label_daily" inputmode="numeric" value="' . $s['daily'] . '"></label>'
+    . '<label>每人每日上限（以 IP 或 LINE 帳號計算；1～100）<input name="label_per" inputmode="numeric" value="' . $s['perUser'] . '"></label>'
+    . '<label>辨識模型<select name="label_model">' . $opt . '</select></label>'
+    . '<p>費用估算：每日上限 × 每張費用，例如 Opus 每天 50 張最多約 NT$30。</p>'
+    . '<button name="do" value="label_save" class="ok">儲存拍酒標辨識設定</button></form>';
+}
+function label_save(PDO $db, string $me): void {
+  require_once dirname(__DIR__) . '/inc/label.php';
+  $before = label_settings($db); $d = post('label_daily', 10); $p = post('label_per', 10); $m = post('label_model', 50);
+  if (!preg_match('/^\d{1,4}$/', $d) || (int)$d < 1 || (int)$d > 5000) go('p=site#label-ai', '沒有儲存：每日張數上限要在 1～5000 之間。');
+  if (!preg_match('/^\d{1,3}$/', $p) || (int)$p < 1 || (int)$p > 100) go('p=site#label-ai', '沒有儲存：每人每日上限要在 1～100 之間。');
+  if (!isset(LABEL_MODELS[$m])) go('p=site#label-ai', '沒有儲存：模型選項不正確。');
+  $after = ['on' => isset($_POST['label_on']), 'daily' => (int)$d, 'perUser' => (int)$p, 'model' => $m];
+  try { setting_save($db, $me, 'label_ai', '修改拍酒標辨識設定', $before, $after); }
+  catch (Throwable $e) { if ($db->inTransaction()) $db->rollBack(); go('p=site#label-ai', '沒有儲存：資料庫發生錯誤。'); }
+  go('p=site#label-ai', '已儲存拍酒標辨識設定，立即生效。');
 }

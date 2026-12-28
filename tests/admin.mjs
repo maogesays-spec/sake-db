@@ -23,7 +23,7 @@ try {
     const r = await fetch(URL0 + '/manage/?p=plans', { method: 'POST', body: f, redirect: 'manual', headers: { cookie: [...a.jar].map(x => x.join('=')).join('; ') } }); await a.go('/manage/?p=plans'); t('店家方案可儲存', r.status === 303 && a.has('已儲存') && a.has('測試方案'), a.html); }
   await a.go('/manage/?p=site'); t('網站設定頁可開', a.title().includes('網站設定'), a.html);
   { const f = {}; for (const m of a.html.matchAll(/<input(?![^>]*type="(?:hidden|file)")[^>]*>/g)) { const n = m[0].match(/name="([^"]+)"/)?.[1]; if (n && (!/type="checkbox"/.test(m[0]) || / checked/.test(m[0]))) f[n] = (m[0].match(/value="([^"]*)"/)?.[1] ?? 'on').replaceAll('&amp;', '&'); }
-    const v = [...a.html.matchAll(/<button name="do" value="([^"]+)"/g)].map(m => m[1]).filter(x => x !== 'logout').at(-1); await a.go('/manage/?p=site', { ...f, do: v }); t('網站設定原樣可儲存', a.has('已儲存'), a.html); }
+    const v = [...a.html.matchAll(/<button name="do" value="([^"]+)"/g)].map(m => m[1]).filter(x => x !== 'logout' && x !== 'label_save').at(-1); await a.go('/manage/?p=site', { ...f, do: v }); t('網站設定原樣可儲存', a.has('已儲存'), a.html); }
   { const ID = 'pub-' + '1'.repeat(16), site = () => JSON.parse(Buffer.from(sql("SELECT HEX(v) FROM settings WHERE k = 'site'"), 'hex').toString());
     const before = site(), f = { do: 'site_save', gaId: before.gaId || '', addFriendUrl: before.line.addFriendUrl, lineId: before.line.id, qr: before.line.qrImage, ...before.social };
     await a.go('/manage/?p=site', { ...f, adsenseId: 'pub-123' }); t('AdSense ID 格式錯誤不儲存', a.has('沒有儲存') && !site().adsenseId, a.html);

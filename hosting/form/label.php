@@ -1,0 +1,31 @@
+<?php
+// 拍酒標辨識的接收端（網站「掃條碼查酒」頁使用）
+// GET：是否開放（{"on":true|false}）；POST：照片本身（Content-Type: image/jpeg、image/png 或 image/webp）
+// 只接受本站頁面送出；照片不存檔；錯誤只回簡短訊息
+declare(strict_types=1);
+ini_set('display_errors', '0');
+header('Content-Type: application/json; charset=utf-8');
+header('Cache-Control: no-store');
+header('X-Content-Type-Options: nosniff');
+header('X-Robots-Tag: noindex, nofollow');
+header("Content-Security-Policy: default-src 'none'; frame-ancestors 'none'");
+require dirname(__DIR__) . '/inc/inbox.php'; // visitor_ip()
+require dirname(__DIR__) . '/inc/label.php';
+
+function out(int $code, array $x): void { http_response_code($code); echo json_encode($x, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES); exit; }
+$SORRY = '拍酒標辨識暫時無法使用，請直接打酒名查詢。';
+$m = $_SERVER['REQUEST_METHOD'] ?? 'GET';
+try { $db = app_db(); } catch (Throwable $e) { out($m === 'POST' ? 503 : 200, $m === 'POST' ? ['error' => $SORRY] : ['on' => false]); }
+if ($m === 'GET' || $m === 'HEAD') { try { out(200, ['on' => label_ready($db)['ok']]); } catch (Throwable $e) { out(200, ['on' => false]); } }
+if ($m !== 'POST') { header('Allow: GET, POST'); out(405, ['error' => '不支援這個方式。']); }
+$host = strtolower((string)($_SERVER['HTTP_HOST'] ?? '')); $o = parse_url((string)($_SERVER['HTTP_ORIGIN'] ?? ''));
+if (!is_array($o) || $host === '' || strtolower(($o['host'] ?? '') . (isset($o['port']) ? ':' . $o['port'] : '')) !== $host) out(403, ['error' => $SORRY]);
+$ct = strtolower(trim(explode(';', (string)($_SERVER['CONTENT_TYPE'] ?? ''))[0]));
+if (!in_array($ct, ['image/jpeg', 'image/png', 'image/webp'], true)) out(415, ['error' => '請上傳照片（JPG、PNG 或 WebP）。']);
+if ((int)($_SERVER['CONTENT_LENGTH'] ?? 0) > LABEL_MAX_BYTES) out(413, ['error' => '照片太大了，請小於 4 MB。']);
+$bytes = (string)file_get_contents('php://input', false, null, 0, LABEL_MAX_BYTES + 1);
+set_time_limit(60);
+try { $r = label_run($db, label_who('ip', visitor_ip($_SERVER)), $bytes); }
+catch (Throwable $e) { out(503, ['error' => $SORRY]); }
+if (!$r['ok']) out(422, ['error' => $r['error']]);
+out(200, ['read' => $r['read'], 'matches' => $r['matches']]);

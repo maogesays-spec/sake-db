@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [admin, inbox, join, slots, backup, notify, sakes] # 七組互不相關，同時跑
+        suite: [admin, inbox, join, slots, backup, notify, sakes, label] # 八組互不相關，同時跑
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -25,6 +25,8 @@ jobs:
         run: |
           php -v
           find hosting api-src tests -name '*.php' -print0 | xargs -0 -n1 php -l
+      - name: 安裝拍酒標辨識用的 PHP SDK（版本鎖在 composer.lock）
+        run: composer install --no-dev --no-interaction --no-progress --working-dir=hosting/inc
       - name: 啟動 MySQL 並建立空的資料表
         run: |
           sudo systemctl start mysql.service
