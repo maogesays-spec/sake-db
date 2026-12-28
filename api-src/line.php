@@ -71,10 +71,39 @@ function shopLine(array $s, int $i): string {
   return $l;
 }
 // 快速回覆按鈕（LINE 對話框下方）
+// 掃條碼查酒：用手機內建瀏覽器開（LINE 內建瀏覽器有些手機不能用相機）
+function scanUrl(string $jan = ''): string { global $SITE; return $SITE . 'scan/?' . ($jan !== '' ? 'jan=' . $jan . '&' : '') . 'openExternalBrowser=1'; }
+// JAN 條碼（EAN-8、UPC-A、EAN-13）：位數與檢查碼
+function janValid(string $v): bool {
+  if (!preg_match('/^(\d{8}|\d{12}|\d{13})$/', $v)) return false;
+  $d = array_map('intval', str_split($v)); $c = array_pop($d); $t = 0;
+  foreach (array_reverse($d) as $i => $x) $t += $x * ($i % 2 ? 1 : 3);
+  return (10 - $t % 10) % 10 === $c;
+}
+function janReply(string $jan): string {
+  global $D;
+  $alt = strlen($jan) === 13 && $jan[0] === '0' ? substr($jan, 1) : (strlen($jan) === 12 ? '0' . $jan : '');
+  foreach ($D['brands'] as $id => $b) foreach ($b['sakes'] ?? [] as $s) {
+    if (($s['jan'] ?? null) !== $jan && ($alt === '' || ($s['jan'] ?? null) !== $alt)) continue;
+    $nm = bname(['name_zh' => $b['zh'] ?? '', 'name_ja' => $b['ja'] ?? '']); $name = (string)$s['name'];
+    $title = mb_strpos($name, $nm) === 0 || mb_strpos($name, (string)($b['ja'] ?? '')) === 0 ? $name : $nm . ' ' . $name;
+    $info = array_filter([(string)($s['grade'] ?? ''), ($s['polish'] ?? null) !== null ? '精米步合 ' . $s['polish'] . '%' : '', ($s['score'] ?? null) !== null ? '毛哥評分 ' . $s['score'] : ''], 'strlen');
+    return "🍶 找到了：{$title}" . ($info ? "
+" . implode('・', $info) : '') . "
+
+毛哥說品飲筆記👉 " . url('sake', $s['id']) . "
+銘柄介紹與哪裡買👉 " . url('brand', (int)$id);
+  }
+  return "📷 條碼 {$jan}：毛哥還沒評過這支酒。
+
+直接打酒名可以查銘柄介紹、排名和哪裡買，例如「十四代」「新政」。
+掃條碼查酒👉 " . scanUrl($jan);
+}
 function quick(): array {
   $m = fn($label, $text) => ['type' => 'action', 'action' => ['type' => 'message', 'label' => $label, 'text' => $text]];
   return ['items' => [
     ['type' => 'action', 'action' => ['type' => 'location', 'label' => '📍 找附近店家']],
+    ['type' => 'action', 'action' => ['type' => 'uri', 'label' => '📷 掃條碼查酒', 'uri' => scanUrl()]],
     $m('🏆 排名', '排名'), $m('🔰 新手第一支', '新手第一支'), $m('🎁 送禮', '送禮'), $m('🍲 薑母鴨配什麼', '薑母鴨配什麼'),
   ]];
 }
@@ -106,6 +135,10 @@ function reply(string $text, bool $inGroup): ?string {
   global $SITE;
   $t = trim(mb_substr($text, 0, 120, 'UTF-8'));
   if ($t === '') return null;
+  // 條碼數字（例 4901234567894，可含空格或 -）
+  $digits = (string)preg_replace('/[\s\-－]/u', '', $t);
+  if (preg_match('/^\d{8,14}$/', $digits)) { if (janValid($digits)) return janReply($digits); if ($inGroup) return null; return "這串數字不像酒瓶上的條碼 🤔 請再對一次條碼下方的數字（通常是 13 位數），或直接用相機掃：\n" . scanUrl(); }
+  if (has($t, '掃條碼|掃碼|條碼|掃描|scan|barcode')) return "📷 掃條碼查酒：在店裡拿起一瓶酒，用手機相機掃酒瓶背面的條碼，就能看到毛哥說的評價。\n\n👉 " . scanUrl() . "\n\n也可以直接把條碼下方的數字傳給我。";
   $buy = has($t, '哪裡買|哪買|在哪買|買酒|買得到|哪裡有賣|去哪買|店家|門市|酒行|酒舖');
   // 新手（先於「排名」：避免「第一支」被當成「第一名」）
   if (has($t, '新手|入門|第一支|初學|第一次喝|沒喝過')) {
@@ -154,7 +187,7 @@ function reply(string $text, bool $inGroup): ?string {
     if ($intro) return "杉玉錄還沒有這支，換個名字試試（中文、日文都可以），或打「排名」看熱門清酒。";
   }
   if ($inGroup) return null; // 群組裡聽不懂的話不回，避免洗版
-  return "嗨，我是毛哥說小幫手 🍶 你可以問我：\n・「排名」看本月熱門清酒\n・「薑母鴨配什麼」查配餐\n・直接打酒名，例如「十四代」「新政」\n・「新手第一支」「送禮」\n・「哪裡買」或傳送位置，找附近的日本酒店家\n\n杉玉錄👉 {$SITE}\n專欄👉 {$SITE}guide/";
+  return "嗨，我是毛哥說小幫手 🍶 你可以問我：\n・「排名」看本月熱門清酒\n・「薑母鴨配什麼」查配餐\n・直接打酒名，例如「十四代」「新政」\n・「新手第一支」「送禮」\n・「哪裡買」或傳送位置，找附近的日本酒店家\n・「掃條碼」或直接傳條碼數字，查毛哥評過的酒\n\n杉玉錄👉 {$SITE}\n專欄👉 {$SITE}guide/";
 }
 function nearReply(float $lat, float $lng): string {
   global $SITE;

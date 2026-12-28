@@ -695,3 +695,4 @@ button.btn-join{border:0;font:inherit;font-weight:700;cursor:pointer}
 .scan-in{display:grid;gap:6px}.scan-in span{display:flex;gap:8px}
 .scan-in input{flex:1;min-width:0;font:500 17px var(--gothic);padding:10px 12px;border:1px solid var(--rule);border-radius:6px;background:var(--bg);color:var(--ink);letter-spacing:.04em}
 .scan-msg{margin:0 0 10px;font-weight:700}.scan-msg.ok{color:light-dark(#1f6b3a,#7fd19b)}.scan-msg.bad{color:light-dark(#b3261e,#ff8a80)}
+.scan-line{margin:0;font-size:14px;padding:10px 12px;border-radius:8px;background:var(--paper)}.scan-line a{font-weight:700}

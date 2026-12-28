@@ -1336,6 +1336,8 @@ async function zxing() {
 }
 function bindScan() {
   const st = document.getElementById('scan-st'), btn = document.getElementById('scan-start'), cam = document.getElementById('scan-cam'), vid = document.getElementById('scan-v');
+  // LINE 內建瀏覽器：有些手機不給相機權限，提供「用手機瀏覽器開啟」
+  if (/\bLine\//i.test(navigator.userAgent)) { const u = new URL(location.href); u.searchParams.set('openExternalBrowser', '1'); const p = document.createElement('p'); p.className = 'scan-line'; p.innerHTML = `在 LINE 裡相機打不開？<a href="${esc(u.href)}">改用手機瀏覽器開啟</a>`; btn.parentElement.after(p); }
   const q = new URLSearchParams(location.search).get('jan'); if (q) { document.getElementById('scan-num').value = q; scanResult(q); }
   document.getElementById('scan-form').addEventListener('submit', e => { e.preventDefault(); stopScan(); cam.hidden = true; btn.hidden = false; scanResult(document.getElementById('scan-num').value); });
   btn.addEventListener('click', async () => {
