@@ -55,7 +55,7 @@ for (const w of G.warn) console.warn('⚠ 專欄：' + w);
 // 版本號依檔案內容計算：內容沒變，網址就不變，頁面 HTML 也不變（遠振只需上傳真正有改的檔案）
 const fileHash = async f => createHash('sha256').update(await readFile(join(ROOT, f))).digest('hex').slice(0, 10);
 const HASH = { css: await fileHash('styles.css'), js: await fileHash('app.js'), ga: await fileHash('assets/ga.js') };
-const template = (await readFile(join(ROOT, 'index.html'), 'utf8')).replaceAll('{{BASE}}', BASE).replaceAll('__CSSV__', HASH.css).replaceAll('__JSV__', HASH.js).replaceAll('{{YEAR}}', String(new Date().getFullYear()));
+let template = (await readFile(join(ROOT, 'index.html'), 'utf8')).replaceAll('{{BASE}}', BASE).replaceAll('__CSSV__', HASH.css).replaceAll('__JSV__', HASH.js).replaceAll('{{YEAR}}', String(new Date().getFullYear()));
 const APP = await readFile(join(ROOT, 'app.js'), 'utf8');
 
 // 3. 在 jsdom 中執行 app.js（資料從輸出資料夾讀取，不連外網）
@@ -79,6 +79,8 @@ if (!(await api.load())) throw new Error('讀不到 data/ 的 Sakenowa 資料，
 for (const g of G.items) { const c = api.cleanGuide(JSON.parse(await readFile(join(OUT, 'data', 'guide-preview', g.id + '.json'), 'utf8'))); if (c) api.D.previews.set(c.id, c); }
 api.index();
 const SITE = api.site(), { D, IDX, U } = api;
+// 後台關閉「掃條碼查酒」時，導覽列拿掉「掃碼」
+if (!SITE.scanEnabled) template = template.replace(/\s*<a [^>]*data-nav="scan"[^>]*>[^<]*<\/a>/, '');
 if (!SITE.siteUrl) console.warn('⚠ data/site.json 沒有設定 siteUrl（正式網址）：不產生 canonical、og:url、sitemap');
 
 // 4. 要預先產生的頁面（只產生有實質內容、要讓搜尋引擎收錄的頁面；其他頁面由 404.html 的程式即時顯示並標記 noindex）

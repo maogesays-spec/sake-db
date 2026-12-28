@@ -164,7 +164,7 @@ export default async function buildApi({ ROOT, OUT, D, IDX, SITE, VERSION, REGIO
   } catch { }
 
   const data = { v: VERSION + '-' + createHash('sha256').update(JSON.stringify([brands, months, pairing])).digest('hex').slice(0, 8),
-    site, fold: map, areas, breweries, brands, search, months, latest, pairing, generic: GENERIC, brewSearch, brewBrands, awards, regions, shopsGeo, boostKm,
+    site, scan: SITE.scanEnabled !== false, fold: map, areas, breweries, brands, search, months, latest, pairing, generic: GENERIC, brewSearch, brewBrands, awards, regions, shopsGeo, boostKm,
     guides: Object.fromEntries((D.guides || []).map(g => [g.slug, g.title])) };
   const dir = join(OUT, 'api');
   await mkdir(join(dir, '_data'), { recursive: true });

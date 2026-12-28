@@ -331,6 +331,7 @@ function cleanSite(j) {
   const siteUrl = /^https:\/\/[a-z0-9.-]+(\/[\w\-/]*)?$/i.test(str(j.siteUrl).trim()) ? str(j.siteUrl).trim().replace(/\/?$/, '/') : '';
   return {
     showMaogeScore: j.showMaogeScore === true,
+    scanEnabled: j.scanEnabled !== false,
     siteUrl, gaId: /^G-[A-Z0-9]{4,15}$/.test(str(j.gaId).trim()) ? str(j.gaId).trim() : '',
     social: SOCIAL.map(([k, label]) => ({ k, label, url: https(j.social?.[k]) })).filter(x => x.url),
     line: { addFriendUrl: /^https:\/\/(lin\.ee|line\.me|page\.line\.me)\/[^\s"'<>]+$/.test(str(j.line?.addFriendUrl)) ? str(j.line.addFriendUrl) : '',
@@ -448,6 +449,7 @@ function pageMeta(k, v) {
   } else if (k === 'terms') {
     m.title = `服務條款｜${SITE_NAME}`; m.desc = '杉玉錄網站與 API 的服務條款：資料來源、飲酒警語、API 使用規範與智慧財產權。';
   } else if (k === 'scan') {
+    if (!SITE.scanEnabled) m.robots = 'noindex,follow';
     m.title = `掃條碼查酒｜${SITE_NAME}`;
     m.desc = '在店裡拿起一瓶日本酒，用手機掃酒瓶背面的條碼，就能看到毛哥說的品飲評價、精米步合與得獎紀錄。';
   } else if (k === 'lookup' || k === 'join') {
@@ -1306,6 +1308,7 @@ function bindPicker(onChange) {
 let SCAN = null;
 function stopScan() { if (!SCAN) return; SCAN.on = false; clearTimeout(SCAN.t); SCAN.stream?.getTracks().forEach(x => x.stop()); SCAN = null; }
 const janCount = () => [...IDX.sake.values()].filter(s => s.jan).length;
+const scanOff = () => `<section class="band"><div class="wrap doc"><div class="ph"><div><h1>掃條碼查酒</h1><p class="lede">這個功能暫停中，調整好會再開放。</p></div></div><p>想查一支酒，可以直接<a href="${U('search')}">搜尋銘柄或酒造</a>，或看<a href="${U('ranking')}">人氣排名</a>。</p></div></section>`;
 function pageScan() {
   const n = janCount();
   return `<section class="band"><div class="wrap doc scan">
@@ -1657,13 +1660,14 @@ function route() {
   else if (k === 'guide') { const r = guideResolve(v); app.innerHTML = guidePage(r); nav = 'guide'; if (r.type === 'article') ga('guide_view', { slug: r.g.slug, category: r.g.category }); }
   else if (k === 'terms') app.innerHTML = pageTerms();
   else if (k === 'lookup') { app.innerHTML = pageLookup(); bindPicker(); }
-  else if (k === 'scan') { app.innerHTML = pageScan(); nav = 'scan'; bindScan(); }
+  else if (k === 'scan') { app.innerHTML = SITE.scanEnabled ? pageScan() : scanOff(); nav = 'scan'; if (SITE.scanEnabled) bindScan(); }
   else if (k === 'join') { app.innerHTML = pageJoin(); nav = 'shops'; bindJoin(); }
   else if (k === 'privacy') app.innerHTML = pagePrivacy();
   else if (k === 'advertise') app.innerHTML = pageAdvertise();
   else if (k === 'contact') { app.innerHTML = pageContact(); bindContact(); }
   else if (k === '404') app.innerHTML = notFound();
   else { app.innerHTML = pageHome(); bindCarousel(); }
+  document.querySelectorAll('a[data-nav=scan]').forEach(a => { a.hidden = !SITE.scanEnabled; });
   showForms();
   unlinkMissing(app);
   applyMeta(pageMeta(k === '404' ? '404' : k, v));

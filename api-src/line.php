@@ -72,6 +72,7 @@ function shopLine(array $s, int $i): string {
 }
 // 快速回覆按鈕（LINE 對話框下方）
 // 掃條碼查酒：用手機內建瀏覽器開（LINE 內建瀏覽器有些手機不能用相機）
+function scanOn(): bool { return ($GLOBALS['D']['scan'] ?? true) !== false; } // 後台「網站設定」的掃條碼開關
 function scanUrl(string $jan = ''): string { global $SITE; return $SITE . 'scan/?' . ($jan !== '' ? 'jan=' . $jan . '&' : '') . 'openExternalBrowser=1'; }
 // JAN 條碼（EAN-8、UPC-A、EAN-13）：位數與檢查碼
 function janValid(string $v): bool {
@@ -103,7 +104,7 @@ function quick(): array {
   $m = fn($label, $text) => ['type' => 'action', 'action' => ['type' => 'message', 'label' => $label, 'text' => $text]];
   return ['items' => [
     ['type' => 'action', 'action' => ['type' => 'location', 'label' => '📍 找附近店家']],
-    ['type' => 'action', 'action' => ['type' => 'uri', 'label' => '📷 掃條碼查酒', 'uri' => scanUrl()]],
+    ...(scanOn() ? [['type' => 'action', 'action' => ['type' => 'uri', 'label' => '📷 掃條碼查酒', 'uri' => scanUrl()]]] : []),
     $m('🏆 排名', '排名'), $m('🔰 新手第一支', '新手第一支'), $m('🎁 送禮', '送禮'), $m('🍲 薑母鴨配什麼', '薑母鴨配什麼'),
   ]];
 }
@@ -137,7 +138,8 @@ function reply(string $text, bool $inGroup): ?string {
   if ($t === '') return null;
   // 條碼數字（例 4901234567894，可含空格或 -）
   $digits = (string)preg_replace('/[\s\-－]/u', '', $t);
-  if (preg_match('/^\d{8,14}$/', $digits)) { if (janValid($digits)) return janReply($digits); if ($inGroup) return null; return "這串數字不像酒瓶上的條碼 🤔 請再對一次條碼下方的數字（通常是 13 位數），或直接用相機掃：\n" . scanUrl(); }
+  if (scanOn() && preg_match('/^\d{8,14}$/', $digits)) { if (janValid($digits)) return janReply($digits); if ($inGroup) return null; return "這串數字不像酒瓶上的條碼 🤔 請再對一次條碼下方的數字（通常是 13 位數），或直接用相機掃：\n" . scanUrl(); }
+  if (has($t, '掃條碼|掃碼|條碼|掃描|scan|barcode') && !scanOn()) return "📷 掃條碼查酒暫停中，調整好會再開放。\n\n想查一支酒，直接打酒名就可以，例如「十四代」「新政」。";
   if (has($t, '掃條碼|掃碼|條碼|掃描|scan|barcode')) return "📷 掃條碼查酒：在店裡拿起一瓶酒，用手機相機掃酒瓶背面的條碼，就能看到毛哥說的評價。\n\n👉 " . scanUrl() . "\n\n也可以直接把條碼下方的數字傳給我。";
   $buy = has($t, '哪裡買|哪買|在哪買|買酒|買得到|哪裡有賣|去哪買|店家|門市|酒行|酒舖');
   // 新手（先於「排名」：避免「第一支」被當成「第一名」）
@@ -187,7 +189,7 @@ function reply(string $text, bool $inGroup): ?string {
     if ($intro) return "杉玉錄還沒有這支，換個名字試試（中文、日文都可以），或打「排名」看熱門清酒。";
   }
   if ($inGroup) return null; // 群組裡聽不懂的話不回，避免洗版
-  return "嗨，我是毛哥說小幫手 🍶 你可以問我：\n・「排名」看本月熱門清酒\n・「薑母鴨配什麼」查配餐\n・直接打酒名，例如「十四代」「新政」\n・「新手第一支」「送禮」\n・「哪裡買」或傳送位置，找附近的日本酒店家\n・「掃條碼」或直接傳條碼數字，查毛哥評過的酒\n\n杉玉錄👉 {$SITE}\n專欄👉 {$SITE}guide/";
+  return "嗨，我是毛哥說小幫手 🍶 你可以問我：\n・「排名」看本月熱門清酒\n・「薑母鴨配什麼」查配餐\n・直接打酒名，例如「十四代」「新政」\n・「新手第一支」「送禮」\n・「哪裡買」或傳送位置，找附近的日本酒店家\n" . (scanOn() ? "・「掃條碼」或直接傳條碼數字，查毛哥評過的酒\n" : '') . "\n杉玉錄👉 {$SITE}\n專欄👉 {$SITE}guide/";
 }
 function nearReply(float $lat, float $lng): string {
   global $SITE;
