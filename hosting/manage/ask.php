@@ -93,7 +93,7 @@ function ask_page(PDO $db, string $me, string $csrf, bool $isPost): void {
 }
 function ask_pin_fields(array $p): string {
   return '<label>觸發關鍵字（問題有包含就命中；多個用逗號隔開）<input name="pin_keys" maxlength="300" value="' . h(str_replace(',', '，', (string)$p['keywords'])) . '" placeholder="滷味，滷菜"></label>'
-    . '<label>指定銘柄編號（網站銘柄頁網址裡的數字，例如 /brand/6/ 的 6）<input name="pin_brand" inputmode="numeric" value="' . h((string)$p['brand_id']) . '"></label>'
+    . '<label>指定銘柄（輸入中文或日文名稱搜尋，點選後自動填入編號）<input name="pin_brand" inputmode="numeric" data-brand="one" value="' . h((string)$p['brand_id']) . '"></label>'
     . '<label>毛哥一句話（選填；沒填由 AI 用這支酒的資料自己講）<input name="pin_note" maxlength="200" value="' . h((string)$p['note']) . '"></label>'
     . '<label>到期日（選填，留空＝長期有效）<input name="pin_expires" type="date" value="' . h((string)($p['expires'] ?? '')) . '"></label>'
     . '<label class="c"><input type="checkbox" name="pin_on"' . ($p['enabled'] ? ' checked' : '') . '> 啟用</label>'
