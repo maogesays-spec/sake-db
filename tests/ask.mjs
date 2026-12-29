@@ -47,6 +47,7 @@ const D = {
   search: [[144, '十四代|十四代', '高木酒造|高木酒造'], [300, 'akabu|akabu', '赤武酒造|赤武酒造'], [145, '七冠馬|七冠馬', '花泉酒造|花泉酒造']],
   months: { '2026-12': [[1, 144, 4.52], [12, 300, 4.31], [150, 145, 3.9]] }, latest: '2026-12',
   pairing: [{ name: '薑母鴨', keys: ['薑母鴨'], body: '濃醇', acidity: '中', temp: '溫熱', principle: '薑與麻油香重，選濃醇溫熱的酒。', examples: [145] },
+    { name: '鹽酥雞', keys: ['鹽酥雞', '炸'], body: '辛口', acidity: '中高', temp: '冰飲', principle: '炸物油脂重，選辛口帶酸的酒。', examples: [300] },
     { name: '滷味', keys: ['滷味'], body: '輕快', acidity: '高', temp: '冰涼', principle: '滷汁鹹香油膩，選酸度夠、果香型的酒解膩。', examples: [300, 144] }],
   generic: { body: '中等', acidity: '中', temp: '冰涼', principle: '先看菜的油脂與調味輕重。' },
   brewSearch: [], brewBrands: { 1: [144], 2: [300], 3: [145] }, awards: [], regions: [], shopsGeo: [], boostKm: 5, guides: {},
@@ -76,6 +77,8 @@ try {
   // 1. 預設關閉：跟以前一樣走關鍵字，不呼叫 AI、不記錄（驗收第 7 題）
   let r = await say('吃滷味要配什麼清酒');
   t('關閉時走關鍵字回覆（滷味配餐）', /滷味 配清酒/.test(r || '') && seen.length === 0, r);
+  r = await say('維力炸醬麵'); t('「炸醬麵」不會被單字「炸」配到鹽酥雞', !!r && !/鹽酥雞/.test(r), r);
+  r = await say('炸'); t('整句只有「炸」時仍對到鹽酥雞', /鹽酥雞 配清酒/.test(r || ''), r);
   t('關閉時不記錄問題', sql("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'ask_log'") === '0' || logs() === '0');
 
   // 2. 後台

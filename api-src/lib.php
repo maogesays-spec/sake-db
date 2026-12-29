@@ -193,7 +193,10 @@ function api_route(array $seg): void {
     if ($f !== '') {
       foreach ($D['pairing'] as $p) {
         foreach ($p['keys'] as $k) {
-          if ($k !== '' && (strpos($f, $k) !== false || strpos($k, $f) !== false) && mb_strlen($k, 'UTF-8') > $len) { $hit = $p; $len = mb_strlen($k, 'UTF-8'); }
+          // 單字的別名（炸、炒、辣、麵）只在整句就是這個字時才算，避免「炸醬麵」被當成鹽酥雞
+          $kl = mb_strlen($k, 'UTF-8');
+          if ($kl === 1 && $f !== $k) continue;
+          if ($k !== '' && (strpos($f, $k) !== false || strpos($k, $f) !== false) && $kl > $len) { $hit = $p; $len = $kl; }
         }
       }
     }
