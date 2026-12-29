@@ -20,3 +20,7 @@ input,select,textarea,button{font:inherit;padding:8px;border:1px solid #aaa;bord
 .bp-list button{width:100%;text-align:left;border:0;border-radius:0;min-height:44px;background:#fff}.bp-list button:hover,.bp-list button:focus{background:#e3efe7}.bp-list .none{padding:10px;color:#666}
 .bp-now{margin:0;display:flex;flex-wrap:wrap;gap:6px;font-size:14px;color:#444}.bp-chip{display:inline-flex;align-items:center;gap:6px;padding:2px 4px 2px 10px;background:#dcefe3;border-radius:14px}.bp-chip.bad{background:#f9d9d5}
 .bp-chip button{min-height:28px;padding:0 8px;border:0;background:transparent;font-size:16px;line-height:1}
+.sr .sr-in{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px;align-items:end}.sr .sr-in label{display:flex;flex-direction:column;gap:4px;min-width:0}.sr .sr-in input,.sr .sr-in select{width:100%;max-width:100%;box-sizing:border-box}
+.sr-out .sr-dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 12px;margin:8px 0;font-size:14px}.sr-out dt{color:#666}.sr-out dd{margin:0}
+.sr-b button{margin:4px 0}
+input.ai,select.ai,textarea.ai{background:#fff6c9!important;border-color:#d9b400!important}
