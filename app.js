@@ -1340,9 +1340,16 @@ function scanResult(code) {
 function labelResult(j) {
   const out = document.getElementById('scan-out'); if (!out) return;
   const r = j.read || {}, ms = j.matches || [];
-  if (!r.is_sake) { out.innerHTML = '<p class="scan-msg bad">這張看起來不是日本酒的酒標，換個角度、靠近酒標再拍一次。</p>'; return; }
-  const seen = [r.brand, r.brewery, r.grade].filter(Boolean).join('・');
   const list = ms.map(m => { const t = `${esc(m.zh || m.ja)}${m.ja && m.ja !== m.zh ? `（${esc(m.ja)}）` : ''}<span class="muted">｜${esc(m.brewery)}・${esc(m.area)}</span>`; return `<li>${hasPage('brand', m.id) ? `<a href="${U('brand', m.id)}">${t}</a>` : t}</li>`; }).join('');
+  if (!r.is_sake) {
+    const what = [r.product || r.brand, r.brewery].filter(Boolean).join('・');
+    if (!what) { out.innerHTML = '<p class="scan-msg bad">這張讀不到酒標，換個角度、靠近酒標再拍一次。</p>'; return; }
+    ga('label_scan', { found: 0, other: 1 });
+    out.innerHTML = `<p class="scan-msg">AI 讀到：${esc(what)}</p><p>這瓶不是日本酒（可能是梅酒、燒酎或其他酒類），杉玉錄目前只收錄日本酒。</p>`
+      + (ms.length ? `<p>同一間酒造的日本酒：</p><ul class="scan-hits">${list}</ul>` : '');
+    return;
+  }
+  const seen = [r.brand, r.brewery, r.grade].filter(Boolean).join('・');
   ga('label_scan', { found: ms.length ? 1 : 0 });
   out.innerHTML = `<p class="scan-msg${ms.length ? ' ok' : ''}">AI 讀到：${esc(seen || '（看不清楚）')}</p>`
     + (ms.length ? `<p>${ms.length > 1 ? '可能是這幾個銘柄：' : '對應的銘柄：'}</p><ul class="scan-hits">${list}</ul><p class="muted" style="font-size:13px">AI 辨識可能有誤，請以酒標為準。</p>`

@@ -93,5 +93,8 @@ function label_run(PDO $db, string $who, string $bytes): array {
   require_once __DIR__ . '/label-ai.php';
   $r = label_ai_read($img, $s['model'], label_key());
   if (!$r['ok']) return ['ok' => false, 'error' => $r['error']];
-  return ['ok' => true, 'error' => '', 'read' => $r['read'], 'matches' => $r['read']['is_sake'] ? label_match($db, $r['read']) : []];
+  $x = $r['read'];
+  // 不是日本酒（梅酒、燒酎等）：不用銘柄名比對（容易配錯），只用酒造找「這間酒造的日本酒」
+  $m = $x['is_sake'] ? label_match($db, $x) : label_match($db, ['brand' => '', 'brewery' => $x['brewery'] ?? '', 'prefecture' => $x['prefecture'] ?? '']);
+  return ['ok' => true, 'error' => '', 'read' => $x, 'matches' => $m];
 }

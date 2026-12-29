@@ -82,6 +82,8 @@ try {
   r = await send(); t('Haiku 不送備援參數', seen.at(-1).body.model === 'claude-haiku-5-5' && seen.at(-1).body.fallbacks === undefined && !/server-side-fallback/.test(seen.at(-1).headers['anthropic-beta'] || ''), JSON.stringify(seen.at(-1).body.fallbacks));
   reply = { is_sake: false, brand: '', brewery: '', prefecture: '', product: '', grade: '', confidence: 'low' };
   r = await send(); t('不是酒標時沒有比對結果', r.s === 200 && r.j.read.is_sake === false && r.j.matches.length === 0, JSON.stringify(r));
+  reply = { is_sake: false, brand: '弥久', brewery: '高木酒造', prefecture: '山形県', product: '弥久 三年梅酒', grade: '', confidence: 'high' };
+  r = await send(); t('梅酒等其他酒類：用酒造列出同酒造的日本酒', r.s === 200 && r.j.read.is_sake === false && r.j.matches.length > 0 && r.j.matches.every(m => m.brewery.includes('高木')), JSON.stringify(r));
   reply = { is_sake: true, brand: '存在しない銘柄', brewery: '', prefecture: '', product: '', grade: '', confidence: 'medium' };
   r = await send(); t('沒有對應銘柄時回空清單', r.s === 200 && r.j.matches.length === 0, JSON.stringify(r));
   mode = 'refusal'; r = await send(); t('AI 拒絕時回友善訊息', r.s === 422 && /讀不出來/.test(r.j.error), JSON.stringify(r));

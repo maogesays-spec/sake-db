@@ -247,7 +247,13 @@ function labelReply(PDO $db, string $userId, string $bytes): string {
   $r = label_run($db, label_who('line', $userId), $bytes);
   if (!$r['ok']) return $r['error'];
   $x = $r['read'];
-  if (!$x['is_sake']) return "🤔 這張看起來不是日本酒的酒標。\n對準酒瓶正面的酒標再拍一次，或直接打酒名查詢。";
+  if (!$x['is_sake']) {
+    $what = implode('・', array_filter([$x['product'] !== '' ? $x['product'] : $x['brand'], $x['brewery']], 'strlen'));
+    if ($what === '') return "🤔 這張讀不到酒標。\n對準酒瓶正面的酒標再拍一次，或直接打酒名查詢。";
+    $t = "📸 AI 讀到：{$what}\n這瓶不是日本酒（可能是梅酒、燒酎或其他酒類），杉玉錄目前只收錄日本酒。";
+    if ($r['matches']) { $t .= "\n\n同一間酒造的日本酒："; foreach ($r['matches'] as $i => $m) $t .= "\n" . ($i + 1) . '. ' . ($m['zh'] !== '' ? $m['zh'] : $m['ja']) . "\n" . url('brand', (int)$m['id']); }
+    return $t;
+  }
   $seen = implode('・', array_filter([$x['brand'], $x['brewery'], $x['grade']], 'strlen'));
   if (!$r['matches']) return "📸 AI 讀到：" . ($seen !== '' ? $seen : '（看不清楚）') . "\n杉玉錄還沒有對應的銘柄，可以直接打酒名查詢。\n\n" . $SITE . 'search/' . ($x['brand'] !== '' ? '?q=' . rawurlencode($x['brand']) : '');
   $lines = [];
