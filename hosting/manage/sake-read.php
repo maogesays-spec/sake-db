@@ -4,6 +4,7 @@
 // POST do=summary：用表單上的規格＋銘柄風味寫「簡易描述」
 // 照片只送去辨識，不存檔、不寫 log；酒款照片要存，由表單照常上傳
 declare(strict_types=1);
+if (!function_exists('post')) { http_response_code(404); exit; } // 只能由登入後的 index.php 載入，不能直接開啟
 require_once dirname(__DIR__) . '/inc/label.php';
 
 const SAKE_READ_MODELS = ['claude-haiku-5-5' => 'Haiku（預設，一次約 NT$0.03）', 'claude-sonnet-5-6' => 'Sonnet（比較準，一次約 NT$0.4）'];
