@@ -225,7 +225,7 @@ function lineReply(string $replyToken, string $text, string $token, string $base
   if (function_exists('curl_init')) {
     $c = curl_init($url);
     curl_setopt_array($c, [CURLOPT_POST => true, CURLOPT_POSTFIELDS => $payload, CURLOPT_HTTPHEADER => $headers, CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 8, CURLOPT_CONNECTTIMEOUT => 4]);
-    curl_exec($c); curl_close($c);
+    curl_exec($c); unset($c);
   } else {
     @file_get_contents($url, false, stream_context_create(['http' => ['method' => 'POST', 'header' => implode("\r\n", $headers), 'content' => $payload, 'timeout' => 8, 'ignore_errors' => true]]));
   }
@@ -240,7 +240,7 @@ function lineImage(string $id, string $token, string $dataBase): string {
   if (!preg_match('/^\d{1,30}$/', $id) || !function_exists('curl_init')) return '';
   $c = curl_init($dataBase . '/v2/bot/message/' . $id . '/content');
   curl_setopt_array($c, [CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $token], CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 15, CURLOPT_CONNECTTIMEOUT => 4, CURLOPT_MAXFILESIZE => LABEL_MAX_BYTES]);
-  $b = curl_exec($c); $ok = curl_getinfo($c, CURLINFO_RESPONSE_CODE) === 200; curl_close($c);
+  $b = curl_exec($c); $ok = curl_getinfo($c, CURLINFO_RESPONSE_CODE) === 200; unset($c);
   return $ok && is_string($b) && strlen($b) <= LABEL_MAX_BYTES ? $b : '';
 }
 function labelReply(PDO $db, string $userId, string $bytes): string {
@@ -340,7 +340,7 @@ function lineLoading(string $userId, string $token, string $base): void {
   if (!function_exists('curl_init')) return;
   $c = curl_init($base . '/v2/bot/chat/loading/start');
   curl_setopt_array($c, [CURLOPT_POST => true, CURLOPT_POSTFIELDS => json_encode(['chatId' => $userId, 'loadingSeconds' => 30]), CURLOPT_HTTPHEADER => ['Content-Type: application/json', 'Authorization: Bearer ' . $token], CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 3, CURLOPT_CONNECTTIMEOUT => 2]);
-  curl_exec($c); curl_close($c);
+  curl_exec($c); unset($c);
 }
 function askReply(PDO $db, string $userId, string $text, string $token, string $base): ?string {
   $t = trim(mb_substr($text, 0, 300, 'UTF-8'));
