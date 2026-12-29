@@ -32,7 +32,10 @@ try {
     await a.go('/manage/?p=site', { ...f, adsenseId: '' }); t('AdSense ID 可清空', a.has('已儲存') && site().adsenseId === '', a.html);
     t('掃條碼預設開啟（原樣儲存後是開的）', before.scanEnabled === true, JSON.stringify(before));
     await a.go('/manage/?p=site', { ...f }); t('掃條碼可關閉', a.has('已儲存') && site().scanEnabled === false && !a.has('name="scanEnabled" checked'), a.html);
-    await a.go('/manage/?p=site', { ...f, scanEnabled: 'on' }); t('掃條碼可再打開', site().scanEnabled === true && site().showMaogeScore === before.showMaogeScore, a.html); }
+    await a.go('/manage/?p=site', { ...f, scanEnabled: 'on' }); t('掃條碼可再打開', site().scanEnabled === true && site().showMaogeScore === before.showMaogeScore, a.html);
+    t('毛哥評論總開關預設關閉', site().showMaogeComment === false && a.has('name="showMaogeComment"') && !a.has('name="showMaogeComment" checked'), a.html);
+    await a.go('/manage/?p=site', { ...f, scanEnabled: 'on', showMaogeComment: 'on' }); t('毛哥評論總開關可打開', site().showMaogeComment === true, a.html);
+    await a.go('/manage/?p=site', { ...f, scanEnabled: 'on' }); t('毛哥評論總開關可再關閉', site().showMaogeComment === false, a.html); }
   // 2b. 廣告試驗頁：沒有 ID 時不存在；有 ID 時每次換 nonce，網址參數不會被原樣輸出
   { const F = join(ROOT, 'data', 'site.json'), old = readFileSync(F, 'utf8'), get = async q => { const r = await fetch(URL0 + '/form/adtest.php' + q); return { s: r.status, h: r.headers, b: await r.text() }; };
     t('沒有 AdSense ID 時試驗頁不存在', (await get('')).s === 404);

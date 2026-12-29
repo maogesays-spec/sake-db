@@ -192,6 +192,7 @@ function index() {
   IDX.areaRankList = new Map((R.areas || []).map(a => [a.areaId, a.ranking || []]));
   // 酒款（後台「網站設定」關閉毛哥評分時，全站與 API 都不顯示分數）
   if (!SITE.showMaogeScore) for (const s of D.sakes) s.score = null;
+  if (!SITE.showMaogeComment) for (const s of D.sakes) s.comment = ''; // 毛哥評論總開關（後台「網站設定」）
   IDX.sake = new Map(D.sakes.filter(s => IDX.brand.has(s.brandId)).map(s => [s.id, s]));
   IDX.sakeByJan = new Map(); for (const s of IDX.sake.values()) if (s.jan) { IDX.sakeByJan.set(s.jan, s); if (s.jan.length === 12) IDX.sakeByJan.set('0' + s.jan, s); }
   IDX.sakesByBrand = new Map();
@@ -333,6 +334,7 @@ function cleanSite(j) {
   const siteUrl = /^https:\/\/[a-z0-9.-]+(\/[\w\-/]*)?$/i.test(str(j.siteUrl).trim()) ? str(j.siteUrl).trim().replace(/\/?$/, '/') : '';
   return {
     showMaogeScore: j.showMaogeScore === true,
+    showMaogeComment: j.showMaogeComment === true,
     scanEnabled: j.scanEnabled !== false,
     siteUrl, gaId: /^G-[A-Z0-9]{4,15}$/.test(str(j.gaId).trim()) ? str(j.gaId).trim() : '',
     social: SOCIAL.map(([k, label]) => ({ k, label, url: https(j.social?.[k]) })).filter(x => x.url),

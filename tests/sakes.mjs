@@ -87,11 +87,15 @@ try {
   await a.go('/manage/?p=backup'); await a.go('/manage/?p=backup', { do: 'dl_site' }); const items = JSON.parse(a.html).files.sakes.items;
   t('匯出的編號是新格式', items.length > 0 && items.every(s => /^\d{6}-\d{3}$/.test(s.id) && +s.id.slice(0, 6) === s.brandId), JSON.stringify(items));
   t('匯出包含 JAN', items.some(s => s.jan === '4901234567894'), JSON.stringify(items));
-  const on = items.find(s => s.name === '有評論開著'), off = items.find(s => s.name === '有評論關著');
+  t('總開關沒開時，評論一律不匯出', !JSON.stringify(items).includes('冰的好喝。'), JSON.stringify(items));
+  sql(`CREATE TABLE IF NOT EXISTS settings (k VARCHAR(50) NOT NULL PRIMARY KEY, v MEDIUMTEXT NOT NULL, updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
+  sql(`INSERT INTO settings (k, v) VALUES ('site', '{"siteUrl":"https://example.com/","showMaogeComment":true}') ON DUPLICATE KEY UPDATE v = VALUES(v)`);
+  await a.go('/manage/?p=backup'); await a.go('/manage/?p=backup', { do: 'dl_site' }); const items2 = JSON.parse(a.html).files.sakes.items;
+  const on = items2.find(s => s.name === '有評論開著'), off = items2.find(s => s.name === '有評論關著');
   t('匯出酒款層欄位', on && on.abv === '15-16' && on.ml === 720 && on.rice === '山田錦' && on.summary === '果香華麗。', JSON.stringify(on));
   t('打開的評論會匯出', on?.comment === '冰的好喝。', JSON.stringify(on));
-  t('關掉的評論不會匯出', off && !('comment' in off) && !JSON.stringify(items).includes('還沒審過的評論'), JSON.stringify(off));
-  t('開關本身不匯出', !items.some(s => 'comment_on' in s || 'commentOn' in s), JSON.stringify(items));
+  t('關掉的評論不會匯出', off && !('comment' in off) && !JSON.stringify(items2).includes('還沒審過的評論'), JSON.stringify(off));
+  t('開關本身不匯出', !items2.some(s => 'comment_on' in s || 'commentOn' in s), JSON.stringify(items));
   srv.noWarnings();
 } finally { srv.stop(); }
 finish();

@@ -1,6 +1,7 @@
 {
   "siteUrl": "https://www.sakego.com.tw/",
   "showMaogeScore": false,
+  "showMaogeComment": false,
   "gaId": "G-XV2TTEFPCB",
   "social": {
     "facebook": "https://facebook.com/maogesays",

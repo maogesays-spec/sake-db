@@ -37,8 +37,11 @@ function export_bundle(PDO $db): array {
   $F['brands-extra'] = ['items' => array_map('drop_empty', $all('SELECT brand_id AS brandId, image, image_credit AS imageCredit, description, source, tw_price AS twPrice, tw_avail AS twAvail FROM brand_extras ORDER BY seq'))];
   // 毛哥評論只在「有寫＋開關打開」時匯出；關掉的不會出現在網站資料裡（匯出在唯讀交易中，不在這裡改資料表）
   $layer = (bool)$db->query("SHOW COLUMNS FROM sakes LIKE 'comment_on'")->fetch();
+  // 網站設定的「顯示毛哥評論」總開關沒打開時，評論一律不匯出
+  try { $site = json_decode((string)($db->query("SELECT v FROM settings WHERE k = 'site'")->fetchColumn() ?: '{}'), true); } catch (Throwable $e) { $site = null; }
+  $cmt = $layer && is_array($site) && ($site['showMaogeComment'] ?? false) === true;
   $F['sakes'] = ['items' => array_map(function ($r) { return ['featured' => (bool)$r['featured']] + drop_empty($r); }, $all('SELECT id, brand_id AS brandId, name, ' . ($db->query("SHOW COLUMNS FROM sakes LIKE 'jan'")->fetch() ? 'jan, ' : '') . 'grade, score, polish, price, tasted_on AS date, featured, notes, image, video'
-    . ($layer ? ", abv, ml, rice, summary, IF(comment_on = 1, comment, '') AS comment" : '') . ' FROM sakes ORDER BY seq'))];
+    . ($layer ? ', abv, ml, rice, summary' . ($cmt ? ", IF(comment_on = 1, comment, '') AS comment" : '') : '') . ' FROM sakes ORDER BY seq'))];
   // 店家只讀 public_shops：未審核、退回、鎖住的店和不公開的電話都不會輸出
   $b = $sl = [];
   foreach ($all('SELECT sb.* FROM shop_brands sb JOIN public_shops p ON p.id = sb.shop_id ORDER BY sb.shop_id, sb.pos') as $r) {

@@ -19,7 +19,7 @@ function entities(): array {
       ['jan', 'JAN 條碼（選填：酒瓶背面條碼下方的 8 或 13 位數字，同一支酒不同容量填一個即可）', 'jan', false, 30], ['grade', '特定名稱', 'select', false, ['純米大吟釀', '大吟釀', '純米吟釀', '吟釀', '特別純米', '純米', '特別本釀造', '本釀造', '普通酒', '其他']],
       ['polish', '精米步合（%）', 'int', false, [1, 100]], ['abv', '酒精度（%，例 15 或 15-16）', 'abv', false, 10], ['ml', '容量（ml，例 720）', 'int', false, [50, 20000]], ['rice', '使用米（例 山田錦）', 'text', false, 100],
       ['summary', '簡易描述（一到兩句，酒款卡與酒款頁共用；資料不夠就留白）', 'text', false, 300],
-      ['comment', '毛哥評論（一到兩句、毛哥第一人稱；沒喝過的只寫毛哥怎麼看）', 'text', false, 300], ['comment_on', '顯示毛哥評論（有寫評論才打開；關掉時酒款頁完全不出現這一區）', 'bool', false, null],
+      ['comment', '毛哥評論（一到兩句、毛哥第一人稱；沒喝過的只寫毛哥怎麼看）', 'text', false, 300], ['comment_on', '顯示毛哥評論（有寫評論才打開；關掉時酒款頁完全不出現這一區。另外要在「網站設定」打開毛哥評論總開關才會上線）', 'bool', false, null],
       ['score', '毛哥評分（0–100，沒喝過就留白）', 'int', false, [0, 100]], ['tasted_on', '品飲日期（例 2026-12-24）', 'date', false, 10], ['price', '參考價格（只存在後台，網站不顯示）', 'text', false, 100], ['featured', '代表酒款', 'bool', false, null], ['notes', '品飲筆記（長篇，選填）', 'area', false, 60000],
       ['image', '酒款照片網址（上傳後自動填入，也可自己貼 https:// 網址）', 'img', false, 500], ['video', '影片連結（https://）', 'url', false, 500]]],
   ];
@@ -252,14 +252,14 @@ function setting_save(PDO $db, string $me, string $k, string $action, $before, a
 function site_page(PDO $db, string $me, string $csrf, bool $isPost): void {
   $cur = json_decode(setting_raw($db, 'site'), true);
   if (!is_array($cur) || !preg_match('#^https://[a-z0-9.-]+/$#', (string)($cur['siteUrl'] ?? ''))) fail('讀不到目前的網站設定，為了安全先不開放修改。', 503);
-  $v = ['gaId' => (string)($cur['gaId'] ?? ''), 'adsenseId' => (string)($cur['adsenseId'] ?? ''), 'showMaogeScore' => ($cur['showMaogeScore'] ?? false) === true, 'scanEnabled' => ($cur['scanEnabled'] ?? true) !== false, 'addFriendUrl' => (string)($cur['line']['addFriendUrl'] ?? ''), 'lineId' => (string)($cur['line']['id'] ?? ''), 'qr' => ltrim((string)($cur['line']['qrImage'] ?? ''), '/')];
+  $v = ['gaId' => (string)($cur['gaId'] ?? ''), 'adsenseId' => (string)($cur['adsenseId'] ?? ''), 'showMaogeScore' => ($cur['showMaogeScore'] ?? false) === true, 'showMaogeComment' => ($cur['showMaogeComment'] ?? false) === true, 'scanEnabled' => ($cur['scanEnabled'] ?? true) !== false, 'addFriendUrl' => (string)($cur['line']['addFriendUrl'] ?? ''), 'lineId' => (string)($cur['line']['id'] ?? ''), 'qr' => ltrim((string)($cur['line']['qrImage'] ?? ''), '/')];
   foreach (SOCIALS as $k => $l) $v[$k] = (string)($cur['social'][$k] ?? '');
   $err = '';
   if ($isPost) {
     if (post('do') === 'label_save') label_save($db, $me);
     if (post('do') !== 'site_save') go('p=site', '沒有這個動作。');
     foreach (array_merge(['gaId', 'adsenseId', 'addFriendUrl', 'lineId', 'qr'], array_keys(SOCIALS)) as $k) $v[$k] = post($k, 500);
-    $v['showMaogeScore'] = isset($_POST['showMaogeScore']); $v['scanEnabled'] = isset($_POST['scanEnabled']); $v['qr'] = ltrim($v['qr'], '/');
+    $v['showMaogeScore'] = isset($_POST['showMaogeScore']); $v['showMaogeComment'] = isset($_POST['showMaogeComment']); $v['scanEnabled'] = isset($_POST['scanEnabled']); $v['qr'] = ltrim($v['qr'], '/');
     try {
       foreach (SOCIALS as $k => $l) if ($v[$k] !== '' && !preg_match('#^https://[^\s"\'<>]+$#', $v[$k])) throw new DomainException("「{$l}」請填 https:// 開頭的完整網址");
       if ($v['addFriendUrl'] !== '' && !preg_match('#^https://(lin\.ee|line\.me|page\.line\.me)/[^\s"\'<>]+$#', $v['addFriendUrl'])) throw new DomainException('「加入好友連結」請填 LINE 官方的連結，例如 https://lin.ee/…');
@@ -270,7 +270,7 @@ function site_page(PDO $db, string $me, string $csrf, bool $isPost): void {
       if ($v['adsenseId'] !== '' && !preg_match('/^pub-[0-9]{16}$/D', $v['adsenseId'])) throw new DomainException('「AdSense 發布商 ID」格式是 pub- 加 16 個數字');
       if (($up = upload_image('qr_file')) !== null) $v['qr'] = $up;
       if (!img_ok($v['qr'])) throw new DomainException('「QR code 圖片」請填 https:// 網址或 data/uploads/檔名');
-      $n = $cur; $n['gaId'] = $v['gaId']; $n['adsenseId'] = $v['adsenseId']; $n['showMaogeScore'] = $v['showMaogeScore']; $n['scanEnabled'] = $v['scanEnabled']; $n['social'] = [];
+      $n = $cur; $n['gaId'] = $v['gaId']; $n['adsenseId'] = $v['adsenseId']; $n['showMaogeScore'] = $v['showMaogeScore']; $n['showMaogeComment'] = $v['showMaogeComment']; $n['scanEnabled'] = $v['scanEnabled']; $n['social'] = [];
       foreach (SOCIALS as $k => $l) $n['social'][$k] = $v[$k];
       $n['line'] = ['addFriendUrl' => $v['addFriendUrl'], 'id' => $v['lineId'], 'qrImage' => $v['qr']];
       setting_save($db, $me, 'site', '修改網站設定', $cur, $n);
@@ -283,6 +283,7 @@ function site_page(PDO $db, string $me, string $csrf, bool $isPost): void {
   foreach (SOCIALS as $k => $l) $b .= $in($k, $l, 'https://');
   $b .= '<h2>LINE 官方帳號</h2>' . $in('addFriendUrl', '加入好友連結', 'https://lin.ee/…') . $in('lineId', '官方帳號 ID', '@') . $in('qr', 'QR code 圖片網址（上傳後自動填入）', 'https://') . upload_html('qr', $v['qr'])
     . '<h2>其他</h2>' . $in('gaId', 'Google Analytics ID', 'G-') . '<label class="c"><input type="checkbox" name="showMaogeScore"' . ($v['showMaogeScore'] ? ' checked' : '') . '> 顯示毛哥評分（關閉時，網站與 API 都不顯示分數，已填的分數會保留）</label>'
+    . '<label class="c"><input type="checkbox" name="showMaogeComment"' . ($v['showMaogeComment'] ? ' checked' : '') . '> 顯示毛哥評論（總開關。關閉時，網站與 API 都不顯示任何酒款的毛哥評論；打開後，也只顯示各酒款自己有打開的評論；已寫的評論會保留）</label>'
     . '<label class="c"><input type="checkbox" name="scanEnabled"' . ($v['scanEnabled'] ? ' checked' : '') . '> 開放「掃條碼查酒」（關閉時，網站拿掉「查酒」選單、掃條碼頁顯示暫停中，LINE 不再提供掃條碼；已填的 JAN 條碼會保留）</label>'
     . $in('adsenseId', 'AdSense 發布商 ID（選填）', 'pub-') . '<p>填好後會產生 ads.txt，並在網頁加上 Google 的驗證標籤，用來申請 AdSense；目前不會顯示 Google 廣告。</p>'
     . '<p>正式網址：' . h($cur['siteUrl']) . '（固定，不能在這裡修改）</p><button name="do" value="site_save" class="ok">儲存</button></form>';
