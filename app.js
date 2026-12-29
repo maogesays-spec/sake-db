@@ -1352,6 +1352,19 @@ function scanResult(code) {
 }
 // 拍酒標辨識：後台打開才顯示；照片先在手機上縮小（最長邊 1568 像素）再送出
 const LABEL_KIND = { sake: '日本酒', craft_sake: 'Craft Sake', liqueur: '梅酒・利口酒', shochu: '燒酎・泡盛' };
+// 只讀到銘柄名時的示意圖（自己畫的酒瓶，不用外部照片）：告訴使用者再拍瓶頸小標籤或背標
+const LABEL_HINT = `<div class="scan-hint"><p>只讀到銘柄名，<b>分不出是哪一支酒款</b>。再拍一張印有品名的地方：</p>
+<svg viewBox="0 0 340 250" role="img" aria-label="酒瓶示意圖：正面大字多半只有銘柄，品名多在瓶頸小標籤和背標">
+<g fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2"><path d="M70 20h24v40c0 10 20 18 20 40v130a8 8 0 0 1-8 8H58a8 8 0 0 1-8-8V100c0-22 20-30 20-40z"/><path d="M246 20h24v40c0 10 20 18 20 40v130a8 8 0 0 1-8 8h-48a8 8 0 0 1-8-8V100c0-22 20-30 20-40z"/></g>
+<rect class="hl" x="64" y="64" width="36" height="22" rx="3"/><text class="hlt" x="82" y="80" text-anchor="middle" font-size="9">純米</text>
+<rect class="lb" x="56" y="110" width="52" height="96" rx="4"/><g class="lbt" font-size="18" font-weight="700" text-anchor="middle"><text x="82" y="138">銘</text><text x="82" y="160">柄</text><text x="82" y="182">名</text></g>
+<rect class="hl" x="232" y="110" width="52" height="96" rx="4"/><g class="hls" stroke-width="2"><line x1="240" y1="124" x2="276" y2="124"/><line x1="240" y1="134" x2="270" y2="134"/><line x1="240" y1="144" x2="276" y2="144"/><line x1="240" y1="154" x2="266" y2="154"/></g>
+<g fill="currentColor">${[[242, 2], [246, 1], [249, 3], [254, 1], [257, 2], [261, 1], [264, 3], [269, 1], [272, 2]].map(([x, w]) => `<rect x="${x}" y="172" width="${w}" height="22"/>`).join('')}</g>
+<g font-size="12" fill="currentColor"><text x="82" y="232" text-anchor="middle">正面</text><text x="258" y="232" text-anchor="middle">背面</text></g>
+<g font-size="12"><text class="hlt" x="120" y="70">① 瓶頸小標籤</text><text class="mt" x="120" y="86">常寫純米、吟釀</text><text class="mt" x="116" y="192">正面大字</text><text class="mt" x="116" y="208">多半只有銘柄</text>
+<text class="hlt" x="226" y="122" text-anchor="end">② 背標</text><text class="mt" x="226" y="138" text-anchor="end">品名・規格</text><text class="mt" x="226" y="154" text-anchor="end">條碼</text></g>
+<line class="hls" x1="102" y1="72" x2="117" y2="68" stroke-width="1.5"/></svg>
+<p class="muted" style="font-size:13px">示意圖，各酒造的標籤位置不同。背標有條碼的話，也可以直接用「開啟相機掃條碼」。</p></div>`;
 function labelResult(j) {
   const out = document.getElementById('scan-out'); if (!out) return;
   const r = j.read || {}, ms = j.matches || [], kind = r.kind || (r.is_sake ? 'sake' : 'other');
@@ -1382,6 +1395,7 @@ function labelResult(j) {
   const list = own.length ? (IDX.sakesByBrand.get(own[0].id) || []) : [];
   if (list.length) h += `<p>是哪一支？點你手上的酒款：</p><div class="sks">${list.slice(0, 12).map(sakeCard).join('')}</div>`;
   if (own.length && j.drafted) h += '<p class="muted">這支酒款杉玉錄還沒收錄，已經記下來，整理後會上架。</p>';
+  if (own.length && j.needName) h += LABEL_HINT;
   else h += `<p>杉玉錄還沒有收錄這款${kind === 'sake' ? '' : LABEL_KIND[kind]}。${r.brand ? `可以試試<a href="${U('search')}?q=${encodeURIComponent(r.brand)}">搜尋「${esc(r.brand)}」</a>。` : ''}</p>`;
   if (same.length) h += `<p>${own.length ? '同一間酒造的其他銘柄：' : '同一間酒造的日本酒：'}</p>${ul(same)}`;
   if (ms.length) h += '<p class="muted" style="font-size:13px">AI 辨識可能有誤，請以酒標為準。</p>';

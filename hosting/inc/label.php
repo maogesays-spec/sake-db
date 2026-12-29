@@ -15,6 +15,22 @@ const LABEL_MODELS = [
 const LABEL_DEFAULT = ['on' => false, 'daily' => 50, 'perUser' => 5, 'model' => 'claude-opus-5-6'];
 const LABEL_SQL = 'CREATE TABLE IF NOT EXISTS label_usage (day DATE NOT NULL, who CHAR(64) NOT NULL, n INT NOT NULL DEFAULT 0, PRIMARY KEY (day, who)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci';
 const LABEL_MAX_BYTES = 4 * 1024 * 1024;
+// 拍酒標紀錄（後台看 AI 讀到什麼、有沒有對到）：不記是誰、不記 IP、不存照片，保留 90 天
+const LABEL_LOG_SQL = 'CREATE TABLE IF NOT EXISTS label_log (id INT NOT NULL AUTO_INCREMENT PRIMARY KEY, at DATETIME NOT NULL, src VARCHAR(8) NOT NULL, kind VARCHAR(12) NOT NULL, brand VARCHAR(100) NOT NULL DEFAULT \'\', name VARCHAR(100) NOT NULL DEFAULT \'\', confidence VARCHAR(8) NOT NULL DEFAULT \'\', brand_id INT NULL, sake_id VARCHAR(10) NOT NULL DEFAULT \'\', result VARCHAR(12) NOT NULL, KEY (at), KEY (brand_id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci';
+const LABEL_LOG_DAYS = 90;
+// result：sake＝命中酒款、draft＝建了待覆核草稿（或加被拍次數）、brand＝只到銘柄且讀得到品名、brand_only＝只讀到銘柄名、brewery＝只對到同酒造、none＝沒對到、other＝不在收錄範圍
+function label_log(PDO $db, string $src, array $x, array $r): void {
+  try {
+    $db->exec(LABEL_LOG_SQL);
+    if (random_int(1, 50) === 1) $db->exec('DELETE FROM label_log WHERE at < NOW() - INTERVAL ' . LABEL_LOG_DAYS . ' DAY');
+    $own = array_values(array_filter($r['matches'] ?? [], function ($a) { return $a['byBrand']; }));
+    $res = $x['kind'] === 'other' ? 'other' : (!empty($r['sake']) ? 'sake' : (!empty($r['drafted']) ? 'draft' : ($own ? (!empty($r['needName']) ? 'brand_only' : 'brand') : (!empty($r['matches']) ? 'brewery' : 'none'))));
+    $bid = !empty($r['sake']) ? (int)$r['sake']['brandId'] : ($own ? (int)$own[0]['id'] : null);
+    $cut = function ($v): string { return mb_substr((string)$v, 0, 100, 'UTF-8'); };
+    $db->prepare('INSERT INTO label_log (at, src, kind, brand, name, confidence, brand_id, sake_id, result) VALUES (NOW(), ?, ?, ?, ?, ?, ?, ?, ?)')
+      ->execute([in_array($src, ['web', 'line'], true) ? $src : 'web', (string)$x['kind'], $cut($x['brand'] !== '' ? $x['brand'] : $x['product']), $cut($x['name'] ?? ''), (string)($x['confidence'] ?? ''), $bid, (string)($r['sake']['id'] ?? ''), $res]);
+  } catch (Throwable $e) { } // 紀錄失敗不影響辨識
+}
 
 function label_settings(PDO $db): array {
   $db->exec('CREATE TABLE IF NOT EXISTS settings (k VARCHAR(50) NOT NULL PRIMARY KEY, v MEDIUMTEXT NOT NULL, updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci');
@@ -86,7 +102,7 @@ function label_match(PDO $db, array $r): array {
   return array_slice($out, 0, 3);
 }
 // 完整流程：檢查 → 佔名額 → 辨識 → 比對。回傳 ['ok' => bool, 'error' => 給使用者看的訊息, 'read' => [...], 'matches' => [...]]
-function label_run(PDO $db, string $who, string $bytes): array {
+function label_run(PDO $db, string $who, string $bytes, string $src = 'web'): array {
   $ready = label_ready($db); if (!$ready['ok']) return ['ok' => false, 'error' => '拍酒標辨識目前沒有開放。'];
   $img = label_image($bytes); if ($img === null) return ['ok' => false, 'error' => '照片格式不對，請用 JPG、PNG 或 WebP，4 MB 以內。'];
   $s = label_settings($db);
@@ -96,12 +112,12 @@ function label_run(PDO $db, string $who, string $bytes): array {
   // Opus、Sonnet：先用 Haiku（每張約 NT$0.02）擋掉很確定不是日本的酒的照片，省下正式辨識的費用
   if (!$haiku) {
     $c = label_ai_check($img, $key);
-    if ($c['ok'] && !$c['in_scope']) { label_refund($db, $who); return label_other($c['what']); }
+    if ($c['ok'] && !$c['in_scope']) { label_refund($db, $who); $o = label_other($c['what']); label_log($db, $src, $o['read'], $o); return $o; }
   }
   $r = label_ai_read($img, $s['model'], $key);
   if (!$r['ok']) return ['ok' => false, 'error' => $r['error']];
   $x = $r['read'];
-  if ($x['kind'] === 'other') { label_refund($db, $who); return label_other($x['product'] !== '' ? $x['product'] : $x['brand']); }
+  if ($x['kind'] === 'other') { label_refund($db, $who); $o = label_other($x['product'] !== '' ? $x['product'] : $x['brand']); label_log($db, $src, $x, $o); return $o; }
   // 燒酎、泡盛：資料庫（Sakenowa）沒有燒酎銘柄，用銘柄名比對容易配錯，只用酒造找「這間酒造的日本酒」
   $m = $x['kind'] === 'shochu' ? label_match($db, ['brand' => '', 'brewery' => $x['brewery'], 'prefecture' => $x['prefecture']]) : label_match($db, $x);
   // 酒標只有羅馬拼音（例 NANAKANBA）時，用 AI 推測的日文寫法（七冠馬）再比對一次
@@ -120,7 +136,11 @@ function label_run(PDO $db, string $who, string $bytes): array {
       if ($sake === null && count($own) === 1 && $own[0]['score'] >= 60 && $x['confidence'] === 'high') $drafted = label_draft($db, (int)$own[0]['id'], $x);
     } catch (Throwable $e) { $sake = null; }
   }
-  return ['ok' => true, 'error' => '', 'read' => $x, 'matches' => $m, 'sake' => $sake, 'drafted' => $drafted];
+  // 只讀到銘柄名、讀不到是哪一支（例：正面只有大大的「七冠馬」）：畫面提示再拍瓶頸或背標
+  $needName = $own && $sake === null && !$drafted && trim($x['name']) === '' && trim((string)preg_replace('/^\s*' . preg_quote($x['brand'], '/') . '/u', '', $x['product'])) === '';
+  $out = ['ok' => true, 'error' => '', 'read' => $x, 'matches' => $m, 'sake' => $sake, 'drafted' => $drafted, 'needName' => $needName];
+  label_log($db, $src, $x, $out);
+  return $out;
 }
 // 讀到的品名（銘柄以外的部分＋特定名稱）跟這些銘柄已上架的酒款比對；只有一支明顯最像、數字也對得上才回傳
 function label_sake_find(PDO $db, array $brandIds, array $x): ?array {

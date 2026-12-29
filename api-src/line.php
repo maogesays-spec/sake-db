@@ -247,7 +247,7 @@ function lineImage(string $id, string $token, string $dataBase): string {
 function labelReply(PDO $db, string $userId, string $bytes): string {
   global $SITE, $D;
   if ($bytes === '') return '這張照片太大或讀不到，請再傳一次（4 MB 以內）。';
-  $r = label_run($db, label_who('line', $userId), $bytes);
+  $r = label_run($db, label_who('line', $userId), $bytes, 'line');
   if (!$r['ok']) return $r['error'];
   $x = $r['read'];
   if ($x['kind'] === 'other') return $x['product'] !== ''
@@ -275,6 +275,7 @@ function labelReply(PDO $db, string $userId, string $bytes): string {
     $list = $D['brands'][(int)$own[0]['id']]['sakes'] ?? [];
     if ($list) { $o = []; foreach (array_slice($list, 0, 8) as $s0) $o[] = '・' . $s0['name'] . "\n" . url('sake', $s0['id']); $t .= "\n\n分不出是哪一支，這個銘柄已收錄的酒款：\n" . implode("\n", $o); }
     if (!empty($r['drafted'])) $t .= "\n\n這支酒款杉玉錄還沒收錄，已經記下來，整理後會上架。";
+    if (!empty($r['needName'])) $t .= "\n\n只讀到銘柄名，分不出是哪一支酒款。再拍一張印有品名的地方：\n① 瓶頸的小標籤（常寫純米、吟釀）\n② 背面的酒標（品名、規格、條碼）\n正面大字多半只有銘柄。背標有條碼的話，也可以直接傳條碼數字。";
   }
   else $t .= "\n杉玉錄還沒有收錄這款" . ($kinds[$x['kind']] ?? '') . "。";
   if ($same) $t .= "\n\n" . ($own ? "同一間酒造的其他銘柄：\n" : "同一間酒造的日本酒：\n") . $fmt($same);

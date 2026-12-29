@@ -159,7 +159,7 @@ function data_page(PDO $db, string $me, string $csrf, bool $isPost): void {
     page($x['title'] . ($new ? '：新增' : ($pend ? '：待覆核' : '')), $b . '<button name="do" value="data_save" class="ok">儲存</button></form>' . ($new ? '' : del_form($csrf, 'data_delete', (string)$r[$key])));
   }
   $b = $tabs . '<p><a href="?p=data&amp;e=' . $e . '&amp;id=new">＋ 新增</a></p>';
-  if ($e === 'sakes') { $np = (int)$db->query("SELECT COUNT(*) FROM sakes WHERE status = 'pending'")->fetchColumn(); if ($np) $b .= '<p class="msg">有 ' . $np . ' 支拍酒標辨識自動建立的酒款等你覆核（列在最上面，覆核後才會上架）。</p>'; }
+  if ($e === 'sakes') { $np = (int)$db->query("SELECT COUNT(*) FROM sakes WHERE status = 'pending'")->fetchColumn(); if ($np) $b .= '<p class="msg">有 ' . $np . ' 支拍酒標辨識自動建立的酒款等你覆核（列在最上面，覆核後才會上架）。</p>'; $b .= '<p><a href="/manage/?p=labellog">看拍酒標紀錄 →</a></p>'; }
   $b .= '<table>';
   $ord = $e === 'sakes' ? "(status = 'pending') DESC, seen DESC, seq" : $x['order']; // 待覆核的排最上面，被拍越多次越前面
   foreach ($db->query("SELECT * FROM `$e` ORDER BY " . $ord) as $r) $b .= '<tr><td>' . (($r['status'] ?? '') === 'pending' ? '<span class="badge">待覆核・被拍 ' . (int)$r['seen'] . ' 次</span> ' : '') . '<a href="?p=data&amp;e=' . $e . '&amp;id=' . h(rawurlencode((string)$r[$key])) . '">' . h(implode('｜', array_filter(array_map(function ($c) use ($r) { return (string)$r[$c]; }, $x['name']), 'strlen'))) . '</a></tr>';
@@ -443,6 +443,7 @@ function label_form(PDO $db, string $csrf): string {
   $st = $r['ok'] ? '<p class="msg">運作中：網站「掃條碼查酒」頁有「拍酒標辨識」，LINE 傳酒標照片會回覆。</p>' : '<p class="msg bad">目前沒有運作：' . h($r['why']) . '。</p>';
   return '<form method="post" class="card" id="label-ai">' . $csrf . '<h2>拍酒標辨識（AI）</h2>' . $st
     . '<p>今天已辨識 <b>' . $n . '</b> 張／每日上限 ' . $s['daily'] . ' 張。照片會送到 Anthropic 辨識，不會存在杉玉錄主機。</p>'
+    . '<p><a href="/manage/?p=labellog">看拍酒標紀錄（AI 讀到什麼、有沒有對到）→</a></p>'
     . '<label class="c"><input type="checkbox" name="label_on"' . ($s['on'] ? ' checked' : '') . '> 開放拍酒標辨識（效果不好可以隨時關掉，立即生效）</label>'
     . '<label>每日張數上限（全站合計，到了就暫停到隔天；1～5000）<input name="label_daily" inputmode="numeric" value="' . $s['daily'] . '"></label>'
     . '<label>每人每日上限（以 IP 或 LINE 帳號計算；1～100）<input name="label_per" inputmode="numeric" value="' . $s['perUser'] . '"></label>'
@@ -461,4 +462,28 @@ function label_save(PDO $db, string $me): void {
   try { setting_save($db, $me, 'label_ai', '修改拍酒標辨識設定', $before, $after); }
   catch (Throwable $e) { if ($db->inTransaction()) $db->rollBack(); go('p=site#label-ai', '沒有儲存：資料庫發生錯誤。'); }
   go('p=site#label-ai', '已儲存拍酒標辨識設定，立即生效。');
+}
+
+// ---- 拍酒標紀錄：AI 讀到什麼、有沒有對到（不記是誰、不存照片，保留 90 天）----
+function label_log_page(PDO $db): void {
+  require_once dirname(__DIR__) . '/inc/label.php';
+  $db->exec(LABEL_LOG_SQL);
+  $R = ['sake' => '命中酒款', 'draft' => '建了待覆核草稿', 'brand' => '只到銘柄', 'brand_only' => '只讀到銘柄名（已提示再拍）', 'brewery' => '只對到同酒造', 'none' => '沒對到', 'other' => '不在收錄範圍'];
+  $K = ['sake' => '日本酒', 'craft_sake' => 'Craft Sake', 'liqueur' => '梅酒・利口酒', 'shochu' => '燒酎・泡盛', 'other' => '其他'];
+  $C = ['high' => '清楚', 'medium' => '部分猜測', 'low' => '看不清'];
+  $sum = []; foreach ($db->query('SELECT result, COUNT(*) n FROM label_log WHERE at >= NOW() - INTERVAL 30 DAY GROUP BY result') as $r) $sum[$r['result']] = (int)$r['n'];
+  $all = array_sum($sum);
+  $b = '<div class="card"><h2>最近 30 天</h2><p>共 <b>' . $all . '</b> 次' . ($all ? '' : '（還沒有紀錄）') . '</p>';
+  if ($all) { $b .= '<table>'; foreach ($R as $k => $l) if (!empty($sum[$k])) $b .= '<tr><td>' . h($l) . '</td><td>' . $sum[$k] . ' 次（' . round($sum[$k] * 100 / $all) . '%）</td></tr>'; $b .= '</table>'; }
+  $b .= '<p>只記時間、來源（網站或 LINE）、AI 讀到的銘柄與品名、對到哪裡；不記是誰拍的、不記 IP、不存照片，保留 ' . LABEL_LOG_DAYS . ' 天。</p></div>';
+  $top = $db->query("SELECT l.brand_id, b.zh, COUNT(*) n, SUM(l.result = 'sake') hit FROM label_log l JOIN brands b ON b.id = l.brand_id WHERE l.at >= NOW() - INTERVAL 30 DAY GROUP BY l.brand_id, b.zh ORDER BY n DESC LIMIT 20")->fetchAll();
+  if ($top) { $b .= '<div class="card"><h2>最常被拍的銘柄（30 天）</h2><table><tr><th>銘柄</th><th>次數</th><th>命中酒款</th></tr>'; foreach ($top as $r) $b .= '<tr><td>' . h($r['zh']) . '（' . (int)$r['brand_id'] . '）</td><td>' . (int)$r['n'] . '</td><td>' . (int)$r['hit'] . '</td></tr>'; $b .= '</table><p>次數多、命中少的銘柄，代表大家常拍但杉玉錄還缺它的酒款，可以優先補。</p></div>'; }
+  $b .= '<div class="card"><h2>最近 100 次</h2><table><tr><th>時間</th><th>來源</th><th>AI 讀到</th><th>結果</th></tr>';
+  foreach ($db->query('SELECT l.*, b.zh FROM label_log l LEFT JOIN brands b ON b.id = l.brand_id ORDER BY l.id DESC LIMIT 100') as $r) {
+    $read = trim($r['brand'] . ' ' . $r['name']); $res = h($R[$r['result']] ?? $r['result']);
+    if ($r['zh'] !== null && $r['result'] !== 'other') $res .= '：' . h($r['zh']);
+    if ($r['sake_id'] !== '') $res .= '（<a href="?p=data&amp;e=sakes&amp;id=' . h(rawurlencode($r['sake_id'])) . '">' . h($r['sake_id']) . '</a>）';
+    $b .= '<tr><td>' . h(substr((string)$r['at'], 5, 11)) . '</td><td>' . ($r['src'] === 'line' ? 'LINE' : '網站') . '</td><td>' . h($read !== '' ? $read : '（看不清楚）') . '<br><small>' . h(($K[$r['kind']] ?? $r['kind']) . '・' . ($C[$r['confidence']] ?? '')) . '</small></td><td>' . $res . '</td></tr>';
+  }
+  page('拍酒標紀錄', $b . '</table></div>');
 }

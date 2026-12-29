@@ -132,6 +132,17 @@ try {
   reply = { kind: 'sake', brand: '十四代', brand_guess: '朝日鷹', brewery: '', prefecture: '', product: '十四代', name: '', grade: '', confidence: 'high' };
   r = await send(); t('酒標已對到時不用推測', r.j.matches?.[0]?.id === 144 && !r.j.read.guessed, JSON.stringify(r.j));
 
+  // 5c. 只讀到銘柄名 → 提示再拍；拍酒標紀錄
+  reply = { kind: 'sake', brand: '十四代', brand_guess: '', brewery: '', prefecture: '', product: '十四代', name: '', grade: '', confidence: 'high' };
+  r = await send(); t('只讀到銘柄名時提示再拍瓶頸或背標', r.j.needName === true && r.j.sake === null && !r.j.drafted, JSON.stringify(r.j));
+  rd('純米大吟醸 45'); r = await send(); t('讀到品名時不提示', !r.j.needName, JSON.stringify(r.j));
+  t('有拍酒標紀錄', +sql('SELECT COUNT(*) FROM label_log') > 10 && sql("SELECT result FROM label_log ORDER BY id DESC LIMIT 1") === 'sake' && sql("SELECT result FROM label_log ORDER BY id DESC LIMIT 1 OFFSET 1") === 'brand_only');
+  t('紀錄有建草稿與不在範圍', sql("SELECT COUNT(*) FROM label_log WHERE result = 'draft'") === '3' && +sql("SELECT COUNT(*) FROM label_log WHERE result = 'other'") >= 2);
+  t('紀錄不記是誰', sql("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'label_log' AND COLUMN_NAME IN ('who', 'ip', 'user')") === '0');
+  await a.go('/manage/?p=labellog'); t('後台拍酒標紀錄頁', a.has('最近 30 天') && a.has('命中酒款') && a.has('只讀到銘柄名（已提示再拍）') && a.has('最常被拍的銘柄') && a.has('十四代（144）'), a.html);
+  sql("INSERT INTO label_log (at, src, kind, brand, name, confidence, result) VALUES (NOW(), 'web', 'sake', '<b>x</b>', '', 'high', 'none')");
+  await a.go('/manage/?p=labellog'); t('紀錄內容有跳脫', a.has('&lt;b&gt;x&lt;/b&gt;') && !a.has('<b>x</b>'));
+
   // 6. 關閉：立即生效
   await save({ label_daily: '100', label_per: '50' }); t('關掉後立即停止', (await status()) === false && (await send()).s === 422 && a.has('開關目前是關閉的'), a.html);
   srv.noWarnings();

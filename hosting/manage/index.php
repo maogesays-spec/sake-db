@@ -98,6 +98,7 @@ $LABEL = ['approved' => '通過', 'pending' => '待審核', 'rejected' => '退�
 // ---- 其他資料、備份 ----
 $p = is_string($_GET['p'] ?? null) ? $_GET['p'] : '';
 // 銘柄搜尋：表單「輸入名稱自動帶出編號」用（登入後才能用；只回公開的銘柄資料）
+if ($p === 'labellog') { require __DIR__ . '/data.php'; label_log_page($db); }
 if ($p === 'sake_read') { require __DIR__ . '/sake-read.php'; sake_read_api($db, $me); } // 後台「拍照建檔」（回 JSON）
 if ($p === 'brands') {
   header('Content-Type: application/json; charset=utf-8');

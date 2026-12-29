@@ -705,3 +705,10 @@ button.btn-join{border:0;font:inherit;font-weight:700;cursor:pointer}
 .scan-photo .btn{display:flex;align-items:center;justify-content:center;width:100%;font-size:17px;min-height:52px;background:transparent;color:var(--ink);border:1px solid var(--ink);cursor:pointer}
 .scan-photo label:focus-within{outline:2px solid var(--seal);outline-offset:2px}
 .scan-hits{margin:6px 0 10px;padding-left:1.2em;display:grid;gap:6px}.scan-hits a{font-weight:700}
+
+/* 拍酒標：只讀到銘柄時的示意圖 */
+.scan-hint{border:1px solid var(--rule);border-radius:12px;padding:14px;margin:12px 0;background:var(--paper)}
+.scan-hint p{margin:0 0 8px}.scan-hint b{color:var(--seal)}
+.scan-hint svg{width:100%;max-width:420px;height:auto;display:block;color:var(--ink)}
+.scan-hint .hl{fill:none;stroke:var(--seal);stroke-width:2.5}.scan-hint .hls{stroke:var(--seal)}.scan-hint .hlt{fill:var(--seal)}
+.scan-hint .lb{fill:currentColor;fill-opacity:.85}.scan-hint .lbt{fill:var(--bg)}.scan-hint .mt{fill:var(--mute)}
