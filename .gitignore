@@ -18,3 +18,6 @@ hosting/inc/vendor/
 
 # 部署時才寫入的金鑰
 hosting/inc/ai-secret.php
+
+# 測試時暫時建立的 API 資料夾（正式主機由建置產生）
+hosting/api/

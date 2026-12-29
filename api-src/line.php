@@ -4,7 +4,8 @@
 // 網址：https://www.sakego.com.tw/api/line/webhook （填到 LINE Developers → Messaging API → Webhook URL）
 // 金鑰：Channel Secret 與 Channel Access Token 存在 GitHub Secrets（LINE_CHANNEL_SECRET、LINE_CHANNEL_ACCESS_TOKEN），
 //       部署時才寫進主機的 _data/line-secrets.php（.htaccess 禁止讀取；不進 repo、不進建置檔）
-// 隱私：不寫任何 log；使用者座標只用來算距離，不儲存、不快取；不使用 LINE userId
+// 隱私：使用者座標只用來算距離，不儲存、不快取、不寫 log。
+//       拍酒標辨識與「問毛哥」AI 只存 LINE 帳號的雜湊（看不出原本帳號）；問毛哥 AI 打開時才記錄問題原文（90 天後自動刪除）
 // 查詢：直接呼叫 lib.php 的查詢程式（主機內部，不經網路、不需要 API 金鑰）
 // 相容 PHP 7.4 以上
 declare(strict_types=1);
@@ -190,7 +191,8 @@ function reply(string $text, bool $inGroup): ?string {
     if ($intro) return "杉玉錄還沒有這支，換個名字試試（中文、日文都可以），或打「排名」看熱門清酒。";
   }
   if ($inGroup) return null; // 群組裡聽不懂的話不回，避免洗版
-  return "嗨，我是毛哥說小幫手 🍶 你可以問我：\n・「排名」看本月熱門清酒\n・「薑母鴨配什麼」查配餐\n・直接打酒名，例如「十四代」「新政」\n・「新手第一支」「送禮」\n・「哪裡買」或傳送位置，找附近的日本酒店家\n" . (scanOn() ? "・「掃條碼」或直接傳條碼數字，查毛哥評過的酒\n" : '') . (labelOn() !== null ? "・傳酒標照片，AI 幫你認銘柄（測試中）\n" : '') . "\n杉玉錄👉 {$SITE}\n專欄👉 {$SITE}guide/";
+  if (askUsable() && preg_match('/^問毛哥[?？!！]?$/u', $t)) return "🍶 想問什麼直接打字問我，例如：\n・「吃滷味要配什麼清酒」\n・「十四代好喝嗎」\n・「新手第一支買什麼」\n\n毛哥會先查杉玉錄的資料再回答你（AI 回答，測試中）。";
+  return "嗨，我是毛哥說小幫手 🍶 你可以問我：\n" . (askUsable() ? "・直接問問題，例如「吃滷味要配什麼清酒」（AI 回答，測試中）\n" : '') . "・「排名」看本月熱門清酒\n・「薑母鴨配什麼」查配餐\n・直接打酒名，例如「十四代」「新政」\n・「新手第一支」「送禮」\n・「哪裡買」或傳送位置，找附近的日本酒店家\n" . (scanOn() ? "・「掃條碼」或直接傳條碼數字，查毛哥評過的酒\n" : '') . (labelOn() !== null ? "・傳酒標照片，AI 幫你認銘柄（測試中）\n" : '') . "\n杉玉錄👉 {$SITE}\n專欄👉 {$SITE}guide/";
 }
 function nearReply(float $lat, float $lng): string {
   global $SITE;
@@ -265,6 +267,106 @@ function labelReply(PDO $db, string $userId, string $bytes): string {
   if ($r['matches']) $t .= "\n\nAI 辨識可能有誤，請以酒標為準。";
   return $t;
 }
+// ---- 6. 「問毛哥」AI 問答（後台打開才會運作；優先順序：指定配對 ＞ 關鍵字直回 ＞ AI）----
+function askDb(): ?PDO {
+  global $inc; static $r = false; if ($r !== false) return $r;
+  if (!is_file($inc . 'ask.php')) return $r = null;
+  try { require_once $inc . 'ask.php'; $db = app_db(); return $r = ask_on($db) ? $db : null; } catch (Throwable $e) { return $r = null; }
+}
+function askUsable(): bool { static $r = null; if ($r !== null) return $r; $db = askDb(); return $r = $db !== null && ask_ready($db)['ok']; }
+// 給 AI 看的銘柄資料（不含價格：台灣價格資料未建）
+function askBrand(int $id): ?array {
+  $d = api('brands/' . $id); $x = $d['results'][0] ?? null; if (!$x) return null;
+  $maoge = [];
+  foreach (array_slice($x['maoge_reviews'] ?? [], 0, 5) as $s) if (($s['score'] ?? null) !== null) $maoge[] = ['sake' => (string)$s['name'], 'grade' => (string)($s['grade'] ?? ''), 'maoge_score' => $s['score']];
+  $chart = null;
+  if (!empty($x['flavor_chart'])) { $chart = []; foreach ($x['flavor_chart']['labels_zh'] as $k => $zh) $chart[$zh] = round((float)$x['flavor_chart'][$k], 2); }
+  return array_filter(['brand_id' => $id, 'name' => bname($x), 'name_ja' => $x['name_ja'], 'brewery_and_prefecture' => where($x),
+    'nationwide_rank' => $x['rank'] ?? null, 'popularity_score' => $x['score'] ?? null, 'prefecture_rank' => $x['area_rank'] ?? null,
+    'flavor_tags' => array_slice($x['flavor_tags'] ?? [], 0, 6), 'flavor_chart_0_to_1' => $chart, 'maoge_reviews' => $maoge,
+    'suits_foods' => array_map(fn($p) => $p['food'], $x['pairing'] ?? []), 'description' => mb_substr((string)($x['description'] ?? ''), 0, 160, 'UTF-8'),
+    'awards' => array_map(fn($a) => trim(($a['year'] ?? '') . ' ' . $a['competition'] . ' ' . $a['award']), array_slice($x['awards'] ?? [], 0, 3)),
+    'taiwan_shops_listed' => count($x['where_to_buy_tw'] ?? [])], fn($v) => $v !== null && $v !== [] && $v !== '');
+}
+function askTool(string $name, array $in): array {
+  global $D;
+  if ($name === 'search_brand') {
+    $q = mb_substr(trim((string)($in['name'] ?? '')), 0, 30, 'UTF-8');
+    $s = $q !== '' ? api('brands/search', ['q' => $q, 'limit' => '3']) : null; $o = [];
+    foreach ($s['results'] ?? [] as $b) if (($b['match'] ?? 0) >= 50 && count($o) < 2 && ($x = askBrand((int)$b['id']))) $o[] = $x;
+    return ['data' => $o ? ['results' => $o] : ['results' => [], 'note' => '杉玉錄查不到這支'], 'ids' => array_column($o, 'brand_id')];
+  }
+  if ($name === 'find_by_style') {
+    $f = ['fruity_acidic' => fn($c) => $c['f1'] + $c['f6'] - $c['f3'], 'floral_aromatic' => fn($c) => 2 * $c['f1'] - $c['f4'], 'light_dry' => fn($c) => $c['f5'] + $c['f6'] - $c['f2'],
+      'rich_umami' => fn($c) => $c['f3'] + $c['f2'] - $c['f6'], 'mellow_mild' => fn($c) => $c['f4'] + $c['f2'] - $c['f1']][(string)($in['style'] ?? '')] ?? null;
+    if (!$f) return ['data' => ['results' => [], 'note' => '沒有這種風格'], 'ids' => []];
+    $c = [];
+    foreach ($D['brands'] as $id => $b) if (!empty($b['chart']) && ($b['rank'] ?? 999) <= 200) $c[] = [$id, $f($b['chart']) - $b['rank'] * 0.002, $b['brewery']];
+    usort($c, fn($a, $b) => $b[1] <=> $a[1]);
+    $o = []; $brew = [];
+    foreach ($c as [$id, , $w]) { if (isset($brew[$w])) continue; $brew[$w] = 1; if ($x = askBrand((int)$id)) $o[] = $x; if (count($o) >= 5) break; }
+    return ['data' => ['results' => $o], 'ids' => array_column($o, 'brand_id')];
+  }
+  if ($name === 'pairing') {
+    $p = api('pairing', ['food' => mb_substr((string)($in['food'] ?? ''), 0, 30, 'UTF-8')]);
+    if (!$p) return ['data' => ['note' => '查不到'], 'ids' => []];
+    $o = []; foreach (array_slice($p['examples'] ?? [], 0, 4) as $e) if ($x = askBrand((int)$e['id'])) $o[] = $x;
+    return ['data' => ['matched_food' => $p['matched'], 'principle' => $p['principle'], 'body' => $p['body'], 'acidity' => $p['acidity'], 'temperature' => $p['temperature'], 'suggested_brands' => $o], 'ids' => array_column($o, 'brand_id')];
+  }
+  if ($name === 'ranking') {
+    $r = api('ranking', ['limit' => '10']); $o = [];
+    foreach ($r['results'] ?? [] as $x) $o[] = ['brand_id' => $x['id'], 'rank' => $x['rank'], 'name' => bname($x), 'brewery_and_prefecture' => where($x), 'popularity_score' => $x['score']];
+    return ['data' => ['month' => $r['month'] ?? '', 'results' => $o], 'ids' => array_column($o, 'brand_id')];
+  }
+  return ['data' => ['note' => '沒有這個工具'], 'ids' => []];
+}
+// 精確的關鍵字（快速回覆按鈕、條碼、單一指令、只打酒名、「○○配什麼」）直接用現有回覆，不呼叫 AI
+function askKeyword(string $t): bool {
+  $n = (string)preg_replace('/[\s?？!！。，,~～]+/u', '', $t);
+  if (preg_match('/^\d{8,14}$/', (string)preg_replace('/[\-－]/u', '', $n))) return true;
+  if (in_array(mb_strtolower($n, 'UTF-8'), ['排名', '排行', '排行榜', '人氣排名', '熱門', '新手', '新手第一支', '入門', '送禮', '禮物', '哪裡買', '店家', '找店家', '掃條碼', '掃碼', '條碼', '掃描', '說明', '幫助', 'help', '問毛哥', '你好', '嗨', 'hi', 'hello', '謝謝'], true)) return true;
+  if (preg_match('/^(.{1,6}?)(要配什麼|配什麼|配啥)$/u', $n, $m)) { $p = api('pairing', ['food' => $m[1]]); if ($p && $p['matched']) return true; }
+  if (mb_strlen($n, 'UTF-8') <= 12) { $s = api('brands/search', ['q' => $n, 'limit' => '1']); if (($s['results'][0]['match'] ?? 0) === 100) return true; }
+  return false;
+}
+// 指定配對（AI 沒開或超過上限時）：固定格式的推薦
+function askPinReply(array $pin): ?string {
+  $d = api('brands/' . $pin['brand_id']); $x = $d['results'][0] ?? null; if (!$x) return null;
+  $why = $pin['note'];
+  if ($why === '') $why = trim((!empty($x['rank']) ? '全國人氣第 ' . $x['rank'] . ' 名。' : '') . (!empty($x['flavor_tags']) ? '風味：' . implode('、', array_slice($x['flavor_tags'], 0, 4)) . '。' : ''));
+  return ($pin['coop'] ? "【合作推薦】\n" : '') . '🍶 毛哥推薦：' . bname($x) . (where($x) !== '' ? '（' . where($x) . '）' : '') . ($why !== '' ? "\n" . $why : '') . "\n\n👉 " . $x['url'];
+}
+function lineLoading(string $userId, string $token, string $base): void {
+  if (!function_exists('curl_init')) return;
+  $c = curl_init($base . '/v2/bot/chat/loading/start');
+  curl_setopt_array($c, [CURLOPT_POST => true, CURLOPT_POSTFIELDS => json_encode(['chatId' => $userId, 'loadingSeconds' => 30]), CURLOPT_HTTPHEADER => ['Content-Type: application/json', 'Authorization: Bearer ' . $token], CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 3, CURLOPT_CONNECTTIMEOUT => 2]);
+  curl_exec($c); curl_close($c);
+}
+function askReply(PDO $db, string $userId, string $text, string $token, string $base): ?string {
+  $t = trim(mb_substr($text, 0, 300, 'UTF-8'));
+  if ($t === '') return null;
+  $who = ask_who($userId);
+  $pin = ask_pin($db, $t);
+  $kw = function () use ($t, $pin): string { return ($pin ? askPinReply($pin) : null) ?? (reply($t, false) ?? '毛哥這邊暫時查不到資料，等一下再試一次 🙏'); };
+  if (!$pin && askKeyword($t)) { $r = $kw(); ask_log($db, $who, 'keyword', $t, mb_strlen($r, 'UTF-8')); return $r; }
+  $allow = ask_allow($db, $who);
+  if ($allow !== '') {
+    $r = $kw();
+    if ($allow === 'user') $r .= "\n\n（今天的 AI 問答次數用完了，先用快速回覆，明天再來問毛哥）";
+    ask_log($db, $who, 'limit', $t, mb_strlen($r, 'UTF-8'), [], $pin['id'] ?? null);
+    return $r;
+  }
+  set_time_limit(70);
+  lineLoading($userId, $token, $base);
+  require_once $GLOBALS['inc'] . 'ask-ai.php';
+  $a = ask_ai_answer($t, ask_settings($db)['model'], label_key(), 'askTool', $pin);
+  if (!$a['ok']) { $r = $kw(); ask_log($db, $who, 'error', $t, mb_strlen($r, 'UTF-8'), $a, $pin['id'] ?? null); ask_after($db); return $r; }
+  $b = $a['brand_id'] ? ($GLOBALS['D']['brands'][$a['brand_id']] ?? null) : null;
+  $r = ($pin && $pin['coop'] ? "【合作推薦】\n" : '') . $a['answer'] . ($b ? "\n\n👉 " . ($b['zh'] !== '' ? $b['zh'] : $b['ja']) . ' ' . url('brand', $a['brand_id']) : '');
+  ask_log($db, $who, 'ai', $t, mb_strlen($r, 'UTF-8'), $a, $pin['id'] ?? null);
+  ask_after($db);
+  return $r;
+}
 // 測試用：只允許指向本機（正式主機的 line-secrets.php 沒有這個設定）
 $base = isset($S['api']) && preg_match('#^http://127\.0\.0\.1:\d{2,5}$#', (string)$S['api']) ? (string)$S['api'] : 'https://api.line.me';
 
@@ -275,7 +377,10 @@ foreach (array_slice($body['events'], 0, 10) as $ev) {
   $inGroup = in_array($ev['source']['type'] ?? 'user', ['group', 'room'], true);
   $text = null;
   try {
-    if (($m['type'] ?? '') === 'text' && is_string($m['text'] ?? null)) $text = reply($m['text'], $inGroup);
+    if (($m['type'] ?? '') === 'text' && is_string($m['text'] ?? null)) {
+      $uid = (string)($ev['source']['userId'] ?? '');
+      $text = !$inGroup && $uid !== '' && ($adb = askDb()) !== null ? askReply($adb, $uid, $m['text'], $token, $base) : reply($m['text'], $inGroup);
+    }
     elseif (($m['type'] ?? '') === 'image' && !$inGroup && ($ev['source']['userId'] ?? '') !== '' && ($ldb = labelOn()) !== null) {
       set_time_limit(70);
       $text = labelReply($ldb, (string)$ev['source']['userId'], lineImage((string)($m['id'] ?? ''), $token, $base === 'https://api.line.me' ? 'https://api-data.line.me' : $base));
