@@ -108,6 +108,30 @@ try {
   r = await send(Buffer.from('fake jpeg'), { type: 'image/jpeg' }); t('假的照片不收', r.s === 422 && /格式不對/.test(r.j.error), JSON.stringify(r));
   r = await send(png(100, 100)); t('太小的照片不收', r.s === 422 && /格式不對/.test(r.j.error), JSON.stringify(r));
 
+  // 5b. 命中酒款、對不準不硬猜、自動建待覆核草稿、羅馬拼音酒標
+  sql("INSERT INTO sakes (id, seq, brand_id, name, notes) VALUES ('000144-001', 0, 144, '純米大吟釀 45', ''), ('000144-002', 1, 144, '純米大吟釀 39', ''), ('000144-003', 2, 144, '本丸', '')");
+  const rd = (name, x = {}) => { reply = { kind: 'sake', brand: '十四代', brand_guess: '', brewery: '高木酒造', prefecture: '山形県', product: '十四代 ' + name, name, grade: '純米大吟醸', confidence: 'high', ...x }; };
+  t('辨識要求讀出銘柄以外的品名', !!seen.at(-1).body.output_config.format.schema.properties.name && !!seen.at(-1).body.output_config.format.schema.properties.brand_guess);
+  rd('純米大吟醸 45'); r = await send(); t('命中酒款 45', r.j.sake?.id === '000144-001' && r.j.sake.brandId === 144 && !r.j.drafted, JSON.stringify(r.j.sake));
+  rd('純米大吟醸 磨き三割九分'); r = await send(); t('「三割九分」對到 39，不會配到 45', r.j.sake?.id === '000144-002', JSON.stringify(r.j.sake));
+  rd('本丸', { grade: '特別本醸造' }); r = await send(); t('沒有數字的酒款也能命中', r.j.sake?.id === '000144-003', JSON.stringify(r.j.sake));
+  rd('純米大吟醸 45', { confidence: 'low' }); r = await send(); t('看不清楚時不猜酒款', r.j.sake === null && !r.j.drafted, JSON.stringify(r.j));
+  rd('純米大吟醸 4?', { name: '純米大吟醸' }); r = await send(); t('分不出 45 還是 39 時不硬猜', r.j.sake === null && r.j.matches[0].id === 144, JSON.stringify(r.j));
+  t('沒收錄的酒款自動建待覆核草稿', r.j.drafted === true && sql("SELECT CONCAT(name, '|', status, '|', seen) FROM sakes WHERE status = 'pending'") === '純米大吟釀|pending|1', sql('SELECT id, name, status, seen FROM sakes'));
+  r = await send(); t('同一支只加被拍次數', r.j.drafted === true && sql("SELECT COUNT(*) FROM sakes WHERE status = 'pending'") === '1' && sql("SELECT seen FROM sakes WHERE status = 'pending'") === '2');
+  rd('雪月花', { confidence: 'medium' }); r = await send(); t('讀得不夠清楚時不建草稿', !r.j.drafted && sql("SELECT COUNT(*) FROM sakes WHERE status = 'pending'") === '1', JSON.stringify(r.j));
+  const draft = sql("SELECT id FROM sakes WHERE status = 'pending'");
+  rd('純米大吟醸'); r = await send(); t('待覆核的草稿不會被當成命中', r.j.sake === null, JSON.stringify(r.j.sake));
+  await a.go('/manage/?p=data&e=sakes'); t('後台列表標出待覆核', a.has('待覆核・被拍 3 次') && a.has('等你覆核'), a.html);
+  await a.go('/manage/?p=data&e=sakes&id=' + draft); t('草稿頁有准許上架按鈕', a.has('value="sake_approve"') && a.has('還沒上架'), a.html);
+  await a.go('/manage/?p=data&e=sakes&id=' + draft, { do: 'sake_approve', id: draft });
+  t('准許上架', sql(`SELECT status FROM sakes WHERE id = '${draft}'`) === 'live' && sql("SELECT COUNT(*) FROM audit_log WHERE action = '准許上架酒款'") === '1', a.html);
+  rd('純米大吟醸'); r = await send(); t('上架後就能命中', r.j.sake?.id === draft, JSON.stringify(r.j.sake));
+  reply = { kind: 'sake', brand: 'ASAHITAKA', brand_guess: '朝日鷹', brewery: '', prefecture: '', product: 'ASAHITAKA', name: '', grade: '', confidence: 'high' };
+  r = await send(); t('羅馬拼音酒標用推測的日文寫法比對', r.j.matches?.[0]?.id === 145 && r.j.read.brand === '朝日鷹' && r.j.read.guessed === true, JSON.stringify(r.j));
+  reply = { kind: 'sake', brand: '十四代', brand_guess: '朝日鷹', brewery: '', prefecture: '', product: '十四代', name: '', grade: '', confidence: 'high' };
+  r = await send(); t('酒標已對到時不用推測', r.j.matches?.[0]?.id === 144 && !r.j.read.guessed, JSON.stringify(r.j));
+
   // 6. 關閉：立即生效
   await save({ label_daily: '100', label_per: '50' }); t('關掉後立即停止', (await status()) === false && (await send()).s === 422 && a.has('開關目前是關閉的'), a.html);
   srv.noWarnings();

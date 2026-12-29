@@ -8,6 +8,7 @@ const SAKE_READ_PROMPT = <<<'TXT'
 這是同一支日本的酒的酒標照片（可能有正面和背面）。請只讀酒標上「印出來的文字」填入欄位，看不到的一律填空字串，不要猜、不要用你知道的資料補：
 - kind：sake（日本酒）、craft_sake（Craft Sake）、liqueur（梅酒等利口酒）、shochu（燒酎、泡盛）、other（其他）
 - brand：銘柄名，照酒標寫法，例如「獺祭」「十四代」
+- brand_guess：銘柄只有羅馬拼音、英文或假名時，填你判斷的日文漢字寫法（例「NANAKANBA」填「七冠馬」）；已經有漢字或不確定就空字串
 - brewery：製造者（酒造）名，例如「旭酒造株式会社」
 - prefecture：製造者所在的都道府縣，例如「山口県」
 - name：商品名中「銘柄名以外」的部分，例如酒標是「獺祭 純米大吟醸 磨き三割九分」就填「純米大吟醸 磨き三割九分」
@@ -33,7 +34,7 @@ TXT;
 
 // 送多張照片，取回酒標文字
 function sake_read_ai(array $imgs, string $model, string $key): array {
-  $props = []; foreach (['kind', 'brand', 'brewery', 'prefecture', 'name', 'grade', 'polish', 'abv', 'ml', 'rice', 'smv', 'acidity', 'jan', 'confidence'] as $k) $props[$k] = ['type' => 'string'];
+  $props = []; foreach (['kind', 'brand', 'brand_guess', 'brewery', 'prefecture', 'name', 'grade', 'polish', 'abv', 'ml', 'rice', 'smv', 'acidity', 'jan', 'confidence'] as $k) $props[$k] = ['type' => 'string'];
   $props['kind'] = ['type' => 'string', 'enum' => LABEL_KINDS]; $props['confidence'] = ['type' => 'string', 'enum' => ['high', 'medium', 'low']];
   $schema = ['type' => 'object', 'additionalProperties' => false, 'required' => array_keys($props), 'properties' => $props];
   $content = [];

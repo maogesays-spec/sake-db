@@ -21,9 +21,11 @@ const LABEL_PROMPT = <<<'TXT'
   - shochu：本格燒酎、泡盛
   - other：威士忌、葡萄酒、啤酒等其他酒類，或不是酒標的照片、完全看不清楚
 - brand：銘柄名，照酒標上的寫法（日文漢字或假名），例如「十四代」「新政」「森伊蔵」；不確定就填空字串
+- brand_guess：酒標上的銘柄只有羅馬拼音、英文或假名時，填你判斷的日文漢字寫法，例如「NANAKANBA」填「七冠馬」、「DASSAI」填「獺祭」；酒標已經有漢字或不確定就填空字串（只用來查資料庫，不會當成酒標上的字）
 - brewery：酒造名，例如「高木酒造」；酒標上沒有就填空字串
 - prefecture：都道府縣，例如「山形県」；沒有就填空字串
 - product：酒標上的完整商品名（other 時填看得出來的酒名，例如「山崎 12年」，看不出來就填空字串）
+- name：商品名中「銘柄名以外」的部分，連規格字一起照抄，例如「獺祭 純米大吟醸 磨き二割三分」就填「純米大吟醸 磨き二割三分」、「十四代 本丸」填「本丸」；看不清楚的字不要猜，填空字串
 - grade：特定名稱，例如「純米大吟醸」「本醸造」；沒有就填空字串
 - confidence：讀得很清楚填 high，部分猜測填 medium，大多看不清填 low
 只填酒標上看得到的文字，看不到的不要猜。
@@ -78,15 +80,15 @@ function label_ai_check(array $img, string $key): array {
   return ['ok' => true, 'in_scope' => $r['json']['in_scope'], 'what' => label_ai_str($r['json']['what'] ?? '')];
 }
 function label_ai_read(array $img, string $model, string $key): array {
-  $schema = ['type' => 'object', 'additionalProperties' => false, 'required' => ['kind', 'brand', 'brewery', 'prefecture', 'product', 'grade', 'confidence'], 'properties' => [
-    'kind' => ['type' => 'string', 'enum' => LABEL_KINDS], 'brand' => ['type' => 'string'], 'brewery' => ['type' => 'string'], 'prefecture' => ['type' => 'string'],
-    'product' => ['type' => 'string'], 'grade' => ['type' => 'string'], 'confidence' => ['type' => 'string', 'enum' => ['high', 'medium', 'low']],
+  $schema = ['type' => 'object', 'additionalProperties' => false, 'required' => ['kind', 'brand', 'brand_guess', 'brewery', 'prefecture', 'product', 'name', 'grade', 'confidence'], 'properties' => [
+    'kind' => ['type' => 'string', 'enum' => LABEL_KINDS], 'brand' => ['type' => 'string'], 'brand_guess' => ['type' => 'string'], 'brewery' => ['type' => 'string'], 'prefecture' => ['type' => 'string'],
+    'product' => ['type' => 'string'], 'name' => ['type' => 'string'], 'grade' => ['type' => 'string'], 'confidence' => ['type' => 'string', 'enum' => ['high', 'medium', 'low']],
   ]];
   $a = label_ai_ask($img, $model, $key, LABEL_PROMPT, $schema);
   if (!$a['ok']) return $a;
   $r = $a['json'];
   if (!in_array($r['kind'] ?? null, LABEL_KINDS, true)) return ['ok' => false, 'error' => '這張照片讀不出來，換個角度、靠近酒標再拍一次。'];
   $s = 'label_ai_str';
-  return ['ok' => true, 'read' => ['kind' => $r['kind'], 'is_sake' => $r['kind'] !== 'other', 'brand' => $s($r['brand'] ?? ''), 'brewery' => $s($r['brewery'] ?? ''), 'prefecture' => $s($r['prefecture'] ?? ''),
-    'product' => $s($r['product'] ?? ''), 'grade' => $s($r['grade'] ?? ''), 'confidence' => in_array($r['confidence'] ?? '', ['high', 'medium', 'low'], true) ? $r['confidence'] : 'low']];
+  return ['ok' => true, 'read' => ['kind' => $r['kind'], 'is_sake' => $r['kind'] !== 'other', 'brand' => $s($r['brand'] ?? ''), 'brandGuess' => $s($r['brand_guess'] ?? ''), 'brewery' => $s($r['brewery'] ?? ''), 'prefecture' => $s($r['prefecture'] ?? ''),
+    'product' => $s($r['product'] ?? ''), 'name' => $s($r['name'] ?? ''), 'grade' => $s($r['grade'] ?? ''), 'confidence' => in_array($r['confidence'] ?? '', ['high', 'medium', 'low'], true) ? $r['confidence'] : 'low']];
 }

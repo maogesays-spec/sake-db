@@ -104,7 +104,63 @@ function label_run(PDO $db, string $who, string $bytes): array {
   if ($x['kind'] === 'other') { label_refund($db, $who); return label_other($x['product'] !== '' ? $x['product'] : $x['brand']); }
   // 燒酎、泡盛：資料庫（Sakenowa）沒有燒酎銘柄，用銘柄名比對容易配錯，只用酒造找「這間酒造的日本酒」
   $m = $x['kind'] === 'shochu' ? label_match($db, ['brand' => '', 'brewery' => $x['brewery'], 'prefecture' => $x['prefecture']]) : label_match($db, $x);
-  return ['ok' => true, 'error' => '', 'read' => $x, 'matches' => $m];
+  // 酒標只有羅馬拼音（例 NANAKANBA）時，用 AI 推測的日文寫法（七冠馬）再比對一次
+  $g = $x['brandGuess'] ?? '';
+  if ($x['kind'] !== 'shochu' && $g !== '' && $g !== $x['brand'] && !array_filter($m, function ($a) { return $a['byBrand']; })) {
+    $m2 = label_match($db, ['brand' => $g] + $x);
+    if (array_filter($m2, function ($a) { return $a['byBrand']; })) { $m = $m2; $x['brand'] = $g; $x['guessed'] = true; }
+  }
+  // 酒款：讀到的品名對到杉玉錄的酒款才算命中；對不準就不猜（交給畫面列出這個銘柄的酒款）
+  $own = array_values(array_filter($m, function ($a) { return $a['byBrand']; }));
+  $sake = null; $drafted = false;
+  if ($own && $x['kind'] !== 'shochu') {
+    try {
+      $sake = label_sake_find($db, array_column($own, 'id'), $x);
+      // 杉玉錄還沒有這支酒款：銘柄很確定、品名讀得清楚時，自動建「待覆核」草稿（不會上網站，後台覆核後才上架）
+      if ($sake === null && count($own) === 1 && $own[0]['score'] >= 60 && $x['confidence'] === 'high') $drafted = label_draft($db, (int)$own[0]['id'], $x);
+    } catch (Throwable $e) { $sake = null; }
+  }
+  return ['ok' => true, 'error' => '', 'read' => $x, 'matches' => $m, 'sake' => $sake, 'drafted' => $drafted];
+}
+// 讀到的品名（銘柄以外的部分＋特定名稱）跟這些銘柄已上架的酒款比對；只有一支明顯最像、數字也對得上才回傳
+function label_sake_find(PDO $db, array $brandIds, array $x): ?array {
+  if ($x['confidence'] === 'low') return null;
+  $read = trim($x['name'] !== '' ? $x['name'] : (string)preg_replace('/^\s*' . preg_quote($x['brand'], '/') . '/u', '', $x['product']));
+  if ($read === '') return null;
+  sakes_ready($db);
+  $ids = implode(',', array_map('intval', $brandIds));
+  $rows = $db->query("SELECT id, brand_id, name FROM sakes WHERE status = 'live' AND brand_id IN ($ids)")->fetchAll(); // 編號已轉成整數
+  $r = sake_norm($read . ($x['grade'] !== '' && mb_strpos($read, $x['grade']) === false ? $x['grade'] : '')); $rn = sake_nums($read);
+  $best = []; 
+  foreach ($rows as $row) {
+    $n = sake_norm((string)$row['name']); if ($n === '') continue;
+    $sn = sake_nums((string)$row['name']);
+    if (array_diff($sn, $rn) || array_diff($rn, $sn)) continue; // 45 和 39、二割三分和三割九分不能混
+    if ($n === $r || $n === sake_norm($read)) $p = 100;
+    elseif (mb_strpos($r, $n) !== false || mb_strpos($n, $r) !== false) $p = 80;
+    else { similar_text($n, $r, $pct); $p = $sn && $pct >= 70 ? 80 : ($pct >= 75 ? 60 : 0); } // 數字一樣、其餘大致相同（例「磨き」有無）也算
+    if ($p >= 80) $best[] = ['id' => (string)$row['id'], 'brandId' => (int)$row['brand_id'], 'name' => (string)$row['name'], 'p' => $p];
+  }
+  usort($best, function ($a, $b) { return $b['p'] <=> $a['p']; });
+  if (!$best || (isset($best[1]) && $best[1]['p'] === $best[0]['p'])) return null;
+  return ['id' => $best[0]['id'], 'brandId' => $best[0]['brandId'], 'name' => $best[0]['name']];
+}
+// 自動建「待覆核」酒款草稿；同一支（同銘柄、整理後同名，含已上架與待覆核）只把被拍次數加一
+const LABEL_DRAFT_MAX = 500; // 待覆核草稿上限，避免被大量灌入
+function label_draft(PDO $db, int $brand, array $x): bool {
+  if (!in_array($x['kind'], ['sake', 'craft_sake', 'liqueur'], true)) return false;
+  $name = trim(sake_tw($x['name'])); if ($name === '' || mb_strlen($name) > 100) return false;
+  sakes_ready($db);
+  $q = $db->prepare('SELECT id, name, status FROM sakes WHERE brand_id = ?'); $q->execute([$brand]);
+  foreach ($q as $row) if (sake_norm((string)$row['name']) === sake_norm($name)) {
+    if ($row['status'] === 'pending') $db->prepare('UPDATE sakes SET seen = seen + 1 WHERE id = ?')->execute([$row['id']]);
+    return $row['status'] === 'pending';
+  }
+  if ((int)$db->query("SELECT COUNT(*) FROM sakes WHERE status = 'pending'")->fetchColumn() >= LABEL_DRAFT_MAX) return false;
+  $grade = SAKE_GRADE_JA[str_replace([' ', '　'], '', $x['grade'])] ?? '';
+  $seq = (int)$db->query('SELECT COALESCE(MAX(seq), -1) + 1 FROM sakes')->fetchColumn();
+  $db->prepare("INSERT INTO sakes (id, seq, brand_id, name, grade, notes, status, seen) VALUES (?, ?, ?, ?, ?, '', 'pending', 1)")->execute([next_sake_id($db, $brand), $seq, $brand, $name, $grade]);
+  return true;
 }
 // 不在收錄範圍（威士忌、葡萄酒、不是酒標…）：退回這個人今天的張數（全站每日張數照算，控制費用）
 function label_refund(PDO $db, string $who): void {
@@ -112,5 +168,5 @@ function label_refund(PDO $db, string $who): void {
 }
 function label_other(string $what): array {
   return ['ok' => true, 'error' => '', 'refunded' => true, 'matches' => [],
-    'read' => ['kind' => 'other', 'is_sake' => false, 'brand' => '', 'brewery' => '', 'prefecture' => '', 'product' => $what, 'grade' => '', 'confidence' => 'low']];
+    'read' => ['kind' => 'other', 'is_sake' => false, 'brand' => '', 'brandGuess' => '', 'brewery' => '', 'prefecture' => '', 'product' => $what, 'grade' => '', 'confidence' => 'low']];
 }

@@ -135,6 +135,12 @@ function data_page(PDO $db, string $me, string $csrf, bool $isPost): void {
       } catch (DomainException $er) { if ($db->inTransaction()) $db->rollBack(); $GLOBALS['form_error'] = '沒有儲存：' . $er->getMessage() . '。'; }
       catch (Throwable $er) { if ($db->inTransaction()) $db->rollBack(); $GLOBALS['form_error'] = '沒有儲存：資料庫發生錯誤。'; }
       if (empty($GLOBALS['form_error'])) go($base . '&id=' . rawurlencode($id), $e === 'sakes' && !$old ? '已儲存，酒款編號 ' . $id . '。' : '已儲存。');
+    } elseif ($do === 'sake_approve' && $e === 'sakes' && $old && ($old['status'] ?? '') === 'pending') {
+      // 拍酒標辨識自動建的草稿：覆核後才上架
+      $db->beginTransaction();
+      try { $db->prepare("UPDATE sakes SET status = 'live' WHERE id = ?")->execute([$id]); audit_any($db, $me, '准許上架酒款', 'sakes:' . $id, $old, $find($id)); $db->commit(); }
+      catch (Throwable $er) { $db->rollBack(); go($base . '&id=' . rawurlencode($id), '沒有上架：資料庫發生錯誤。'); }
+      go($base . '&id=' . rawurlencode($id), '已准許上架，網站' . site_eta() . '自動更新。');
     } elseif ($do === 'data_delete' && $old && isset($_POST['sure'])) {
       $db->beginTransaction();
       try { $db->prepare("DELETE FROM `$e` WHERE `$key` = ?")->execute([$id]); audit_any($db, $me, '刪除' . $x['title'], $e . ':' . $id, $old, null); $db->commit(); }
@@ -147,10 +153,16 @@ function data_page(PDO $db, string $me, string $csrf, bool $isPost): void {
     $new = $_GET['id'] === 'new'; $r = $new ? [] : $find($kid($_GET['id'])); if ($r === null) fail('找不到這筆資料。', 404);
     $err = $GLOBALS['form_error'] ?? ''; $b = $tabs . '<p><a href="?p=data&amp;e=' . $e . '">← 回列表</a></p>' . ($err ? '<p class="msg bad">' . h($err) . '</p>' : '') . '<form method="post" enctype="multipart/form-data" class="card">' . $csrf . '<input type="hidden" name="id" value="' . ($new ? '' : h((string)$r[$key])) . '">';
     foreach ($x['fields'] as $f) { $v = $err ? ($f[2] === 'bool' ? isset($_POST[$f[0]]) : post($f[0], 60000)) : ($r[$f[0]] ?? ''); $b .= field_html($f, $v, !$new && $f[0] === $key); }
-    page($x['title'] . ($new ? '：新增' : ''), $b . '<button name="do" value="data_save" class="ok">儲存</button></form>' . ($new ? '' : del_form($csrf, 'data_delete', (string)$r[$key])));
+    $pend = $e === 'sakes' && !$new && ($r['status'] ?? '') === 'pending';
+    if ($pend) $b = str_replace('<form method="post" enctype="multipart/form-data" class="card">', '<div class="card warn"><h2>待覆核：拍酒標辨識自動建立的草稿</h2><p>網友拍到這支酒款、杉玉錄還沒收錄，系統依 AI 讀到的酒標自動建立（被拍到 ' . (int)($r['seen'] ?? 0) . ' 次）。<b>還沒上架</b>，網站與 API 都看不到。請對照酒標核對銘柄和酒款名，補上規格後先按「儲存」，再按「准許上架」；不是正確的酒款就直接刪除。</p>'
+      . '<form method="post">' . $csrf . '<input type="hidden" name="id" value="' . h((string)$r[$key]) . '"><button name="do" value="sake_approve" class="ok">准許上架</button></form></div><form method="post" enctype="multipart/form-data" class="card">', $b);
+    page($x['title'] . ($new ? '：新增' : ($pend ? '：待覆核' : '')), $b . '<button name="do" value="data_save" class="ok">儲存</button></form>' . ($new ? '' : del_form($csrf, 'data_delete', (string)$r[$key])));
   }
-  $b = $tabs . '<p><a href="?p=data&amp;e=' . $e . '&amp;id=new">＋ 新增</a></p><table>';
-  foreach ($db->query("SELECT * FROM `$e` ORDER BY " . $x['order']) as $r) $b .= '<tr><td><a href="?p=data&amp;e=' . $e . '&amp;id=' . h(rawurlencode((string)$r[$key])) . '">' . h(implode('｜', array_filter(array_map(function ($c) use ($r) { return (string)$r[$c]; }, $x['name']), 'strlen'))) . '</a></tr>';
+  $b = $tabs . '<p><a href="?p=data&amp;e=' . $e . '&amp;id=new">＋ 新增</a></p>';
+  if ($e === 'sakes') { $np = (int)$db->query("SELECT COUNT(*) FROM sakes WHERE status = 'pending'")->fetchColumn(); if ($np) $b .= '<p class="msg">有 ' . $np . ' 支拍酒標辨識自動建立的酒款等你覆核（列在最上面，覆核後才會上架）。</p>'; }
+  $b .= '<table>';
+  $ord = $e === 'sakes' ? "(status = 'pending') DESC, seen DESC, seq" : $x['order']; // 待覆核的排最上面，被拍越多次越前面
+  foreach ($db->query("SELECT * FROM `$e` ORDER BY " . $ord) as $r) $b .= '<tr><td>' . (($r['status'] ?? '') === 'pending' ? '<span class="badge">待覆核・被拍 ' . (int)$r['seen'] . ' 次</span> ' : '') . '<a href="?p=data&amp;e=' . $e . '&amp;id=' . h(rawurlencode((string)$r[$key])) . '">' . h(implode('｜', array_filter(array_map(function ($c) use ($r) { return (string)$r[$c]; }, $x['name']), 'strlen'))) . '</a></tr>';
   page($x['title'], $b . '</table>');
 }
 

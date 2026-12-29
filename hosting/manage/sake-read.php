@@ -9,8 +9,6 @@ require_once dirname(__DIR__) . '/inc/label.php';
 
 const SAKE_READ_MODELS = ['claude-haiku-5-5' => 'Haiku（預設，一次約 NT$0.03）', 'claude-sonnet-5-6' => 'Sonnet（比較準，一次約 NT$0.4）'];
 const SAKE_READ_DAILY = 200; // 每天上限（防止誤觸或被盜用時費用失控）
-const SAKE_GRADE_JA = ['純米大吟醸' => '純米大吟釀', '純米大吟釀' => '純米大吟釀', '大吟醸' => '大吟釀', '大吟釀' => '大吟釀', '純米吟醸' => '純米吟釀', '純米吟釀' => '純米吟釀', '吟醸' => '吟釀', '吟釀' => '吟釀',
-  '特別純米' => '特別純米', '純米' => '純米', '特別本醸造' => '特別本釀造', '特別本釀造' => '特別本釀造', '本醸造' => '本釀造', '本釀造' => '本釀造', '普通酒' => '普通酒'];
 
 function sake_read_out(int $code, array $x): void {
   http_response_code($code); header('Content-Type: application/json; charset=utf-8'); header('Cache-Control: no-store');
@@ -33,10 +31,6 @@ function sake_read_file(string $f): ?array {
   if (!is_array($u) || ($u['error'] ?? 1) !== UPLOAD_ERR_OK || !is_uploaded_file((string)$u['tmp_name'])) return null;
   return label_image((string)file_get_contents((string)$u['tmp_name'], false, null, 0, LABEL_MAX_BYTES + 1));
 }
-// 日本新字體 → 繁體（只換酒標常見的幾個字，其餘照酒標原樣，方便對照）
-function sake_tw(string $s): string { return strtr($s, ['醸' => '釀', '桜' => '櫻', '伝' => '傳', '蔵' => '藏', '剤' => '劑', '鉄' => '鐵', '竜' => '龍']); }
-// 店家自己貼的條碼（開頭 2 或 02）不是酒本身的 JAN
-function sake_jan_store(string $j): bool { return (strlen($j) === 13 && $j[0] === '2') || (strlen($j) === 13 && substr($j, 0, 2) === '02') || (strlen($j) === 8 && $j[0] === '2'); }
 
 function sake_read_api(PDO $db, string $me): void {
   if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') sake_read_out(405, ['error' => '不支援這個方式。']);
@@ -68,6 +62,10 @@ function sake_read_api(PDO $db, string $me): void {
     'polish' => $polish, 'abv' => $abv, 'ml' => $ml, 'rice' => $s('rice'), 'smv' => $s('smv', 10), 'acidity' => $s('acidity', 10), 'jan' => $jan, 'janNote' => $janNote,
     'confidence' => in_array($j['confidence'] ?? '', ['high', 'medium', 'low'], true) ? $j['confidence'] : 'low'];
   $m = $kind === 'other' ? [] : ($kind === 'shochu' ? label_match($db, ['brand' => '', 'brewery' => $read['brewery'], 'prefecture' => $read['prefecture']]) : label_match($db, $read));
+  $g = $s('brand_guess');
+  if ($kind !== 'other' && $kind !== 'shochu' && $g !== '' && $g !== $brand && !array_filter($m, function ($a) { return $a['byBrand']; })) {
+    $m2 = label_match($db, ['brand' => $g] + $read); if (array_filter($m2, function ($a) { return $a['byBrand']; })) { $m = $m2; $read['brand'] = $g . '（酒標寫 ' . $brand . '）'; }
+  }
   sake_read_out(200, ['read' => $read, 'matches' => $m, 'model' => $model]);
 }
 // 簡易描述：表單上的規格＋這個銘柄在杉玉錄的風味圖與風味標籤

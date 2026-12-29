@@ -245,7 +245,7 @@ function lineImage(string $id, string $token, string $dataBase): string {
   return $ok && is_string($b) && strlen($b) <= LABEL_MAX_BYTES ? $b : '';
 }
 function labelReply(PDO $db, string $userId, string $bytes): string {
-  global $SITE;
+  global $SITE, $D;
   if ($bytes === '') return '這張照片太大或讀不到，請再傳一次（4 MB 以內）。';
   $r = label_run($db, label_who('line', $userId), $bytes);
   if (!$r['ok']) return $r['error'];
@@ -254,14 +254,28 @@ function labelReply(PDO $db, string $userId, string $bytes): string {
     ? "🤔 AI 看到：{$x['product']}\n拍酒標辨識只收日本酒、Craft Sake、梅酒、燒酎和泡盛，這張不在範圍內，不扣你的辨識次數。"
     : "🤔 這張讀不到酒標。\n對準酒瓶正面的酒標再拍一次（不扣你的辨識次數），或直接打酒名查詢。";
   $kinds = ['craft_sake' => 'Craft Sake', 'liqueur' => '梅酒・利口酒', 'shochu' => '燒酎・泡盛'];
-  $seen = implode('・', array_filter([$x['brand'], $x['brewery'], $x['grade']], 'strlen'));
+  $seen = implode('・', array_filter([!empty($x['guessed']) ? $x['brand'] . '（酒標是羅馬拼音，AI 推測的寫法）' : $x['brand'], $x['brewery'], $x['grade']], 'strlen'));
   if ($seen === '') $seen = $x['product'] !== '' ? $x['product'] : '（看不清楚）';
   if (isset($kinds[$x['kind']])) $seen .= '（' . $kinds[$x['kind']] . '）';
   $own = array_values(array_filter($r['matches'], function ($m) { return $m['byBrand']; }));
   $same = array_values(array_filter($r['matches'], function ($m) { return !$m['byBrand']; }));
   $fmt = function (array $a): string { $o = []; foreach ($a as $i => $m) $o[] = ($i + 1) . '. ' . ($m['zh'] !== '' ? $m['zh'] : $m['ja']) . '｜' . $m['brewery'] . '・' . $m['area'] . "\n" . url('brand', (int)$m['id']); return implode("\n", $o); };
   $t = "📸 AI 讀到：{$seen}";
-  if ($own) $t .= "\n\n" . (count($own) > 1 ? "可能是這幾個銘柄：\n" : "對應的銘柄：\n") . $fmt($own);
+  // 命中酒款：直接給酒款頁（網站資料還沒更新到這支時，退回銘柄頁）
+  $sk = null; if (!empty($r['sake'])) foreach ($D['brands'][$r['sake']['brandId']]['sakes'] ?? [] as $s0) if ($s0['id'] === $r['sake']['id']) $sk = $s0;
+  if ($sk) {
+    $bn = $D['brands'][$r['sake']['brandId']]; $nm = bname(['name_zh' => $bn['zh'] ?? '', 'name_ja' => $bn['ja'] ?? '']);
+    $info = array_filter([(string)($sk['grade'] ?? ''), ($sk['polish'] ?? null) !== null ? '精米步合 ' . $sk['polish'] . '%' : '', ($sk['abv'] ?? null) !== null ? '酒精度 ' . $sk['abv'] . '%' : ''], 'strlen');
+    return "🍶 找到了：{$nm} {$sk['name']}" . ($info ? "\n" . implode('・', $info) : '') . (!empty($sk['summary']) ? "\n" . $sk['summary'] : '')
+      . "\n\n酒款介紹👉 " . url('sake', $sk['id']) . "\n有賣這個銘柄的店家👉 " . url('brand', (int)$r['sake']['brandId']) . "\n\nAI 辨識可能有誤，請以酒標為準。";
+  }
+  if ($own) {
+    $t .= "\n\n" . (count($own) > 1 ? "可能是這幾個銘柄：\n" : "對應的銘柄：\n") . $fmt($own);
+    // 對不準是哪一支酒款：列出這個銘柄已收錄的酒款讓使用者自己選，不硬猜
+    $list = $D['brands'][(int)$own[0]['id']]['sakes'] ?? [];
+    if ($list) { $o = []; foreach (array_slice($list, 0, 8) as $s0) $o[] = '・' . $s0['name'] . "\n" . url('sake', $s0['id']); $t .= "\n\n分不出是哪一支，這個銘柄已收錄的酒款：\n" . implode("\n", $o); }
+    if (!empty($r['drafted'])) $t .= "\n\n這支酒款杉玉錄還沒收錄，已經記下來，整理後會上架。";
+  }
   else $t .= "\n杉玉錄還沒有收錄這款" . ($kinds[$x['kind']] ?? '') . "。";
   if ($same) $t .= "\n\n" . ($own ? "同一間酒造的其他銘柄：\n" : "同一間酒造的日本酒：\n") . $fmt($same);
   if (!$own && !$same) $t .= "可以直接打酒名查詢。\n\n" . $SITE . 'search/' . ($x['brand'] !== '' ? '?q=' . rawurlencode($x['brand']) : '');

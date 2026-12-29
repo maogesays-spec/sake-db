@@ -36,7 +36,8 @@ function sakes_ready(PDO $db): void {
   }
   if (!$db->query("SHOW COLUMNS FROM sakes LIKE 'jan'")->fetch()) $db->exec("ALTER TABLE sakes ADD COLUMN jan VARCHAR(14) NOT NULL DEFAULT '' AFTER name");
   // 酒款層欄位：酒精度、容量、使用米、簡易描述、毛哥評論＋顯示開關
-  $add = ['abv' => "VARCHAR(10) NOT NULL DEFAULT ''", 'ml' => 'INT NULL', 'rice' => "VARCHAR(100) NOT NULL DEFAULT ''", 'summary' => "VARCHAR(300) NOT NULL DEFAULT ''", 'comment' => "VARCHAR(300) NOT NULL DEFAULT ''", 'comment_on' => 'TINYINT(1) NOT NULL DEFAULT 0'];
+  $add = ['abv' => "VARCHAR(10) NOT NULL DEFAULT ''", 'ml' => 'INT NULL', 'rice' => "VARCHAR(100) NOT NULL DEFAULT ''", 'summary' => "VARCHAR(300) NOT NULL DEFAULT ''", 'comment' => "VARCHAR(300) NOT NULL DEFAULT ''", 'comment_on' => 'TINYINT(1) NOT NULL DEFAULT 0',
+    'status' => "VARCHAR(10) NOT NULL DEFAULT 'live'", 'seen' => 'INT NOT NULL DEFAULT 0'];
   foreach ($add as $c => $t) if (!$db->query("SHOW COLUMNS FROM sakes LIKE '$c'")->fetch()) $db->exec("ALTER TABLE sakes ADD COLUMN `$c` $t"); // 欄位名稱與型別只取自上面的固定清單
   $done = true;
 }
@@ -53,3 +54,26 @@ function jan_ok(string $v): bool {
   foreach (array_reverse($d) as $i => $x) $t += $x * ($i % 2 ? 1 : 3);
   return (10 - $t % 10) % 10 === $c;
 }
+
+// ---- 酒款名稱整理（後台拍照建檔、拍酒標辨識共用）----
+const SAKE_GRADE_JA = ['純米大吟醸' => '純米大吟釀', '純米大吟釀' => '純米大吟釀', '大吟醸' => '大吟釀', '大吟釀' => '大吟釀', '純米吟醸' => '純米吟釀', '純米吟釀' => '純米吟釀', '吟醸' => '吟釀', '吟釀' => '吟釀',
+  '特別純米' => '特別純米', '純米' => '純米', '特別本醸造' => '特別本釀造', '特別本釀造' => '特別本釀造', '本醸造' => '本釀造', '本釀造' => '本釀造', '普通酒' => '普通酒'];
+// 日本新字體 → 繁體（只換酒標常見的幾個字，其餘照酒標原樣，方便對照）
+function sake_tw(string $s): string { return strtr($s, ['醸' => '釀', '桜' => '櫻', '伝' => '傳', '蔵' => '藏', '剤' => '劑', '鉄' => '鐵', '竜' => '龍']); }
+// 店家自己貼的條碼（開頭 2 或 02）不是酒本身的 JAN
+function sake_jan_store(string $j): bool { return (strlen($j) === 13 && $j[0] === '2') || (strlen($j) === 13 && substr($j, 0, 2) === '02') || (strlen($j) === 8 && $j[0] === '2'); }
+// 比對用：全形轉半形、去空白與符號、統一新舊字體、小寫
+function sake_norm(string $s): string {
+  $s = mb_strtolower(sake_tw(sake_kanji_num(mb_convert_kana($s, 'asKV', 'UTF-8'))), 'UTF-8');
+  return (string)preg_replace('/[\s\p{P}\p{S}]+/u', '', $s);
+}
+// 酒款名裡的數字（45、23%，以及「二割三分」「三割九分」這種寫法），用來分辨 45 和 39
+function sake_kanji_num(string $s): string {
+  $k = ['〇' => 0, '零' => 0, '一' => 1, '二' => 2, '三' => 3, '四' => 4, '五' => 5, '六' => 6, '七' => 7, '八' => 8, '九' => 9];
+  return (string)preg_replace_callback('/([〇零一二三四五六七八九])割([〇零一二三四五六七八九])?分?/u', function ($m) use ($k) { return ' ' . ($k[$m[1]] * 10 + (isset($m[2]) && $m[2] !== '' ? $k[$m[2]] : 0)) . ' '; }, $s);
+}
+function sake_nums(string $s): array {
+  $s = sake_kanji_num(mb_convert_kana($s, 'n', 'UTF-8'));
+  preg_match_all('/\d+/', $s, $m); return array_values(array_unique(array_map('intval', $m[0])));
+}
+

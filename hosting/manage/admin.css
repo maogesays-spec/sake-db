@@ -24,3 +24,4 @@ input,select,textarea,button{font:inherit;padding:8px;border:1px solid #aaa;bord
 .sr-out .sr-dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 12px;margin:8px 0;font-size:14px}.sr-out dt{color:#666}.sr-out dd{margin:0}
 .sr-b button{margin:4px 0}
 input.ai,select.ai,textarea.ai{background:#fff6c9!important;border-color:#d9b400!important}
+.card.warn{border:2px solid #d9b400;background:#fffbe6}
