@@ -278,7 +278,7 @@ function site_page(PDO $db, string $me, string $csrf, bool $isPost): void {
   foreach (SOCIALS as $k => $l) $b .= $in($k, $l, 'https://');
   $b .= '<h2>LINE 官方帳號</h2>' . $in('addFriendUrl', '加入好友連結', 'https://lin.ee/…') . $in('lineId', '官方帳號 ID', '@') . $in('qr', 'QR code 圖片網址（上傳後自動填入）', 'https://') . upload_html('qr', $v['qr'])
     . '<h2>其他</h2>' . $in('gaId', 'Google Analytics ID', 'G-') . '<label class="c"><input type="checkbox" name="showMaogeScore"' . ($v['showMaogeScore'] ? ' checked' : '') . '> 顯示毛哥評分（關閉時，網站與 API 都不顯示分數，已填的分數會保留）</label>'
-    . '<label class="c"><input type="checkbox" name="scanEnabled"' . ($v['scanEnabled'] ? ' checked' : '') . '> 開放「掃條碼查酒」（關閉時，網站拿掉「掃碼」選單、掃條碼頁顯示暫停中，LINE 不再提供掃條碼；已填的 JAN 條碼會保留）</label>'
+    . '<label class="c"><input type="checkbox" name="scanEnabled"' . ($v['scanEnabled'] ? ' checked' : '') . '> 開放「掃條碼查酒」（關閉時，網站拿掉「查酒」選單、掃條碼頁顯示暫停中，LINE 不再提供掃條碼；已填的 JAN 條碼會保留）</label>'
     . $in('adsenseId', 'AdSense 發布商 ID（選填）', 'pub-') . '<p>填好後會產生 ads.txt，並在網頁加上 Google 的驗證標籤，用來申請 AdSense；目前不會顯示 Google 廣告。</p>'
     . '<p>正式網址：' . h($cur['siteUrl']) . '（固定，不能在這裡修改）</p><button name="do" value="site_save" class="ok">儲存</button></form>';
   page('網站設定', $b . label_form($db, $csrf));

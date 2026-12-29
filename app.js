@@ -1315,7 +1315,7 @@ const scanOff = () => `<section class="band"><div class="wrap doc"><div class="p
 function pageScan() {
   const n = janCount();
   return `<section class="band"><div class="wrap doc scan">
-    <div class="ph"><div><h1>掃條碼查酒</h1><p class="lede">在店裡拿起一瓶酒，掃酒瓶背面的條碼，就能看到毛哥說的評價。</p></div></div>
+    <div class="ph"><div><h1>掃條碼查酒</h1><p class="lede">在店裡拿起一瓶酒，掃酒瓶背面的條碼，就能看到這支的評分、排名，還有毛哥的評價。</p></div></div>
     <div class="scan-box">
       <div class="scan-cam" id="scan-cam" hidden><video id="scan-v" playsinline muted></video><span class="scan-aim" aria-hidden="true"></span></div>
       <p class="scan-go"><button type="button" class="btn" id="scan-start">開啟相機掃條碼</button></p>

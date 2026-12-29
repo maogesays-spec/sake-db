@@ -79,7 +79,7 @@ if (!(await api.load())) throw new Error('讀不到 data/ 的 Sakenowa 資料，
 for (const g of G.items) { const c = api.cleanGuide(JSON.parse(await readFile(join(OUT, 'data', 'guide-preview', g.id + '.json'), 'utf8'))); if (c) api.D.previews.set(c.id, c); }
 api.index();
 const SITE = api.site(), { D, IDX, U } = api;
-// 後台關閉「掃條碼查酒」時，導覽列拿掉「掃碼」
+// 後台關閉「掃條碼查酒」時，導覽列拿掉「查酒」
 if (!SITE.scanEnabled) template = template.replace(/\s*<a [^>]*data-nav="scan"[^>]*>[^<]*<\/a>/, '');
 if (!SITE.siteUrl) console.warn('⚠ data/site.json 沒有設定 siteUrl（正式網址）：不產生 canonical、og:url、sitemap');
 
