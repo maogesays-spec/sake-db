@@ -14,10 +14,13 @@ function entities(): array {
     'brand_extras' => ['title' => '銘柄補充', 'key' => 'brand_id', 'order' => 'seq', 'name' => ['brand_id', 'tw_price', 'tw_avail'], 'fields' => [
       ['brand_id', '銘柄（輸入中文或日文名稱，點選後自動填入編號）', 'brand', true, null], ['image', '酒標圖片網址（上傳後自動填入，也可自己貼 https:// 網址）', 'img', false, 500], ['image_credit', '圖片來源／授權', 'text', false, 300], ['description', '人工介紹', 'area', false, 60000], ['source', '介紹來源網址（https://）', 'url', false, 500],
       ['tw_price', '台灣參考價格帶（例 NT$1,500–2,500）', 'text', false, 100], ['tw_avail', '台灣入手難度', 'select', false, ['常見', '專賣店', '需預訂', '台灣少見']]]],
-    'sakes' => ['title' => '酒款評分', 'key' => 'id', 'order' => 'seq', 'name' => ['id', 'name', 'score'], 'fields' => [
+    'sakes' => ['title' => '酒款', 'key' => 'id', 'order' => 'seq', 'name' => ['id', 'name', 'score'], 'fields' => [
       ['id', '酒款編號（存檔時自動產生：銘柄 6 位＋流水號 3 位，例 003338-001；會變成網址 /sake/編號/，之後不能改）', 'sakeid', false, null], ['brand_id', '所屬銘柄（輸入中文或日文名稱，點選後自動填入編號）', 'brand', true, null], ['name', '酒款名', 'text', true, 200],
       ['jan', 'JAN 條碼（選填：酒瓶背面條碼下方的 8 或 13 位數字，同一支酒不同容量填一個即可）', 'jan', false, 30], ['grade', '特定名稱', 'select', false, ['純米大吟釀', '大吟釀', '純米吟釀', '吟釀', '特別純米', '純米', '特別本釀造', '本釀造', '普通酒', '其他']],
-      ['score', '毛哥評分（0–100）', 'int', false, [0, 100]], ['polish', '精米步合（%）', 'int', false, [1, 100]], ['price', '參考價格', 'text', false, 100], ['tasted_on', '品飲日期（例 2026-12-24）', 'date', false, 10], ['featured', '代表酒款', 'bool', false, null], ['notes', '品飲筆記', 'area', false, 60000],
+      ['polish', '精米步合（%）', 'int', false, [1, 100]], ['abv', '酒精度（%，例 15 或 15-16）', 'abv', false, 10], ['ml', '容量（ml，例 720）', 'int', false, [50, 20000]], ['rice', '使用米（例 山田錦）', 'text', false, 100],
+      ['summary', '簡易描述（一到兩句，酒款卡與酒款頁共用；資料不夠就留白）', 'text', false, 300],
+      ['comment', '毛哥評論（一到兩句、毛哥第一人稱；沒喝過的只寫毛哥怎麼看）', 'text', false, 300], ['comment_on', '顯示毛哥評論（有寫評論才打開；關掉時酒款頁完全不出現這一區）', 'bool', false, null],
+      ['score', '毛哥評分（0–100，沒喝過就留白）', 'int', false, [0, 100]], ['tasted_on', '品飲日期（例 2026-12-24）', 'date', false, 10], ['price', '參考價格（只存在後台，網站不顯示）', 'text', false, 100], ['featured', '代表酒款', 'bool', false, null], ['notes', '品飲筆記（長篇，選填）', 'area', false, 60000],
       ['image', '酒款照片網址（上傳後自動填入，也可自己貼 https:// 網址）', 'img', false, 500], ['video', '影片連結（https://）', 'url', false, 500]]],
   ];
 }
@@ -84,6 +87,7 @@ function read_fields(PDO $db, array $fields): array {
     if ($type === 'img' && !img_ok($v)) throw new DomainException("「{$label}」請填 https:// 網址或 data/uploads/檔名");
     if ($type === 'jan') { $v = (string)preg_replace('/[\s-]/', '', $v); if (!jan_ok($v)) throw new DomainException("「{$label}」要是 8、12 或 13 位數字，且最後一碼檢查碼要正確（請再對一次酒瓶上的數字）"); }
     if ($type === 'date' && !preg_match('/^\d{4}(-\d{2}){0,2}$/', $v)) throw new DomainException("「{$label}」格式例：2026-12-24");
+    if ($type === 'abv') { $v = str_replace(['～', '~', '–', '%', ' '], ['-', '-', '-', '', ''], $v); if (!preg_match('/^\d{1,2}(\.\d)?(-\d{1,2}(\.\d)?)?$/', $v)) throw new DomainException("「{$label}」請填數字，例 15 或 15-16"); }
     $o[$c] = $v;
   }
   return $o;
@@ -116,6 +120,7 @@ function data_page(PDO $db, string $me, string $csrf, bool $isPost): void {
         foreach ($x['fields'] as $fd) if ($fd[2] === 'img' && ($up = upload_image($fd[0] . '_file')) !== null) $_POST[$fd[0]] = $up;
         $n = read_fields($db, $x['fields']);
         if ($old && isset($n[$key]) && (string)$n[$key] !== $id) throw new DomainException('編號不能修改');
+        if ($e === 'sakes' && !empty($n['comment_on']) && $n['comment'] === '') throw new DomainException('「顯示毛哥評論」打開了，但毛哥評論是空白的');
         if (!$old && $e === 'sakes') $n['id'] = next_sake_id($db, (int)$n['brand_id']);
         if (!$old && isset($n[$key]) && $find((string)$n[$key])) throw new DomainException('這個編號已經有資料了');
         $db->beginTransaction();

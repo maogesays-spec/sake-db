@@ -146,7 +146,9 @@ async function load() {
         polish: Number.isFinite(polish) && polish > 0 && polish <= 100 ? polish : null, price: str(s.price),
         score: Number.isFinite(score) && score >= 0 && score <= 100 ? Math.round(score) : null, notes: str(s.notes), image: imgPath(s.image),
         video: /^https:\/\/(www\.|m\.)?(youtube\.com|youtu\.be|tiktok\.com|instagram\.com|facebook\.com|threads\.net)\//.test(video) ? video : '',
-        date: /^\d{4}(-\d{2}){0,2}$/.test(str(s.date)) ? str(s.date) : '', featured: s.featured === true });
+        date: /^\d{4}(-\d{2}){0,2}$/.test(str(s.date)) ? str(s.date) : '', featured: s.featured === true,
+        abv: /^\d{1,2}(\.\d)?(-\d{1,2}(\.\d)?)?$/.test(str(s.abv)) ? str(s.abv) : '', ml: Number.isInteger(num(s.ml)) && num(s.ml) >= 50 && num(s.ml) <= 20000 ? num(s.ml) : null,
+        rice: str(s.rice), summary: str(s.summary), comment: str(s.comment) });
     }
   } catch (e) { } })());
   // 選填：台灣販售店家（後台「台灣店家」）
@@ -439,7 +441,7 @@ function pageMeta(k, v) {
     const s = IDX.sake.get(v), b = s && IDX.brand.get(s.brandId); if (!s || !b) return { ...m, title: `找不到這一頁｜${SITE_NAME}`, robots: 'noindex,follow' };
     const bw = IDX.brewery.get(b.breweryId), a = bw && IDX.area.get(bw.areaId);
     m.title = `${sakeName(s)}${s.grade ? `｜${s.grade}` : ''}${s.score != null ? `｜毛哥評分 ${s.score}` : ''}｜${SITE_NAME}`;
-    m.desc = cut(s.notes || `${sakeName(s)}${s.grade ? `（${s.grade}）` : ''}，${bw ? Z(bw) + '釀造' : ''}${s.score != null ? `，毛哥說評分 ${s.score} 分` : ''}。`, 155);
+    m.desc = cut(s.summary || s.notes || `${sakeName(s)}${s.grade ? `（${s.grade}）` : ''}，${bw ? Z(bw) + '釀造' : ''}${s.score != null ? `，毛哥說評分 ${s.score} 分` : ''}。`, 155);
     if (s.image) m.image = s.image;
     m.ld.push(crumbs([home, a && [Z(a), U('area', a.id)], bw && [Z(bw), U('brewery', bw.id)], [Z(b), U('brand', b.id)], [s.name, m.path]]));
     // 有評分＝評論（Product 搭配 review 符合 Google 規範，不需價格）
@@ -1031,7 +1033,7 @@ const sakeAwards = s => (IDX.awardsByBrand.get(s.brandId) || []).filter(a => a.p
 function sakeCard(s) {
   const b = IDX.brand.get(s.brandId), bw = b && IDX.brewery.get(b.breweryId);
   return `<a class="sk" href="${U('sake', s.id)}">${okImg(s.image) ? `<img src="${esc(asset(s.image))}" alt="${esc(sakeName(s))}" loading="lazy">` : '<span class="sk-ph" aria-hidden="true">酒</span>'}
-    <span class="sk-t"><b>${esc(sakeName(s))}</b><span>${[s.grade, bw && Z(bw)].filter(Boolean).map(esc).join('・')}</span></span>
+    <span class="sk-t"><b>${esc(sakeName(s))}</b><span>${[s.grade, bw && Z(bw)].filter(Boolean).map(esc).join('・')}</span>${s.summary ? `<span class="sk-d">${esc(s.summary)}</span>` : ''}</span>
     ${s.score != null ? `<span class="sk-s"><b>${s.score}</b><small>毛哥評分</small></span>` : ''}</a>`;
 }
 function pageSake(id) {
@@ -1041,16 +1043,22 @@ function pageSake(id) {
   const others = (IDX.sakesByBrand.get(s.brandId) || []).filter(x => x.id !== id);
   return `<section class="band"><div class="wrap">
     <p class="crumbs">${bw ? `<a href="${U('area', bw.areaId)}">${areaName(bw.areaId)}</a> › <a href="${U('brewery', bw.id)}">${esc(Z(bw))}</a> › ` : ''}<a href="${U('brand', b.id)}">${esc(Z(b))}</a></p>
-    <div class="sake-hero">${okImg(s.image) ? `<img class="sake-img" src="${esc(asset(s.image))}" alt="${esc(sakeName(s))}">` : ''}
+    <div class="sake-hero">${okImg(s.image) ? `<img class="sake-img" src="${esc(asset(s.image))}" alt="${esc(sakeName(s))}">` : '<div class="sake-img sake-ph" aria-hidden="true"><span>酒</span><small>照片整理中</small></div>'}
       <div><h1>${esc(sakeName(s))}</h1><p class="lede">${[s.grade, bw && Z(bw), bw && Z(IDX.area.get(bw.areaId))].filter(Boolean).map(esc).join('・')}</p>
-      <div class="facts">${s.score != null ? `<div class="sake-score"><b>${s.score}</b><span>毛哥評分／100${rank ? `・評分榜第 ${rank} 名` : ''}</span></div>` : ''}
-        <div><b>${s.polish != null ? s.polish + '%' : '—'}</b><span>精米步合</span></div><div><b>${esc(s.price || '—')}</b><span>參考價格</span></div><div><b>${esc(s.date || '—')}</b><span>品飲日期</span></div></div>
+      ${s.summary ? `<p class="sake-sum">${esc(s.summary)}</p>` : ''}
+      ${s.comment ? `<div class="sake-cmt"><h3>毛哥評論</h3><p>${esc(s.comment)}</p></div>` : ''}
+      ${(() => { // 有資料才顯示，缺的欄位整欄不出現
+        const f = [[s.polish != null && s.polish + '%', '精米步合'], [s.abv && s.abv + '%', '酒精度'], [s.ml && s.ml + ' ml', '容量'], [s.rice, '使用米'], [s.date, '品飲日期']].filter(x => x[0]);
+        const sc = s.score != null ? `<div class="sake-score"><b>${s.score}</b><span>毛哥評分／100（這支酒款）${rank ? `・評分榜第 ${rank} 名` : ''}</span></div>` : '';
+        return sc || f.length ? `<div class="facts">${sc}${f.map(([v, l]) => `<div><b>${esc(v)}</b><span>${l}</span></div>`).join('')}</div>` : ''; })()}
+      ${(() => { const o = IDX.overall.get(b.id), ar = IDX.areaRank.get(b.id), sc = o?.score ?? ar?.score;
+        return sc != null ? `<p class="sake-bscore"><b>${Number(sc).toFixed(2)}</b> <span>銘柄評分（${esc(Z(b))} 整個銘柄的 Sakenowa 人氣分數${o ? `・全國 ${o.rank} 位` : ar ? `・縣內 ${ar.rank} 位` : ''}，不是這支酒款的分數）</span></p>` : ''; })()}
       <p class="muted" style="font-size:13px">酒款編號 ${esc(s.id)}${s.jan ? `　JAN 條碼 ${esc(s.jan)}` : ''}</p>
       ${s.notes ? `<h3>毛哥說品飲筆記</h3><div class="intro">${paras(s.notes)}</div>` : ''}
       ${s.video ? `<p><a class="btn-video" href="${esc(s.video)}" target="_blank" rel="noopener">▶ 看毛哥說的影片</a></p>` : ''}
       ${aw.length ? `<h3>得獎紀錄</h3><ul class="rank">${aw.map(a => `<li><span class="n" style="font-size:15px">${esc(a.year)}</span><span><span class="nm">${esc(a.competition)}</span><span class="sub">${esc(a.award)}・${esc(a.product)}</span></span></li>`).join('')}</ul>` : ''}
       <p class="muted" style="font-size:13px">${s.score != null ? '評分為毛哥說個人品飲評價，僅供參考。' : ''}品牌人氣排名請見 <a href="${U('brand', b.id)}">${esc(Z(b))}</a>。</p>
-      ${whereToBuy(s.brandId, b)}${sponsorCard()}</div></div>
+      ${whereToBuy(s.brandId, b, true)}${sponsorCard()}</div></div>
   </div></section>
   ${others.length ? `<section class="band" style="background:var(--paper)"><div class="wrap"><h2 style="margin-bottom:16px">${esc(Z(b))} 的其他酒款</h2><div class="sks">${others.map(sakeCard).join('')}</div></div></section>` : ''}`;
 }
@@ -1105,14 +1113,15 @@ function shopCard(s, { brands, noImg, dist, brandId } = {}) {
     ${acts ? `<div class="shop-act">${acts}</div>` : ''}${paid ? '<p class="shop-w">禁止酒駕　飲酒過量，有害健康</p>' : ''}</li>`;
 }
 // 銘柄頁「在台灣哪裡買」
-function whereToBuy(id, b) {
+// sake＝true：酒款頁用。店家資料只到銘柄層級，所以寫「有賣這個銘柄的店家」，不寫成這支酒買得到
+function whereToBuy(id, b, sake = false) {
   const list = (IDX.shopsByBrand.get(id) || []).slice().sort(brandShopSort(id));
   const nb = list.some(s => s.lat != null) ? nearBtn('brand:' + id) : '';
-  return `<section class="buy" aria-labelledby="buy-h"><h3 id="buy-h">在台灣哪裡買</h3>${nb ? `<div class="near">${nb}</div>` : ''}
+  return `<section class="buy" aria-labelledby="buy-h"><h3 id="buy-h">${sake ? `台灣有賣 ${esc(Z(b))} 這個銘柄的店家` : '在台灣哪裡買'}</h3>${sake ? '<p class="buy-f">店家是依銘柄整理，不代表每家都有這一支酒款，購買前請先向店家確認。</p>' : ''}${nb ? `<div class="near">${nb}</div>` : ''}
     ${list.length ? `<ul class="shops" data-near-list="brand:${id}">${list.map(s => shopCard(s, { brandId: id })).join('')}</ul>
       <p class="buy-f">店家資訊由杉玉錄整理，實際庫存與價格請以店家為準。</p>`
-    : `<p class="buy-e">目前還沒有收錄販售這支酒的台灣店家。<a href="${gq(`${b.name} ${Z(b) !== b.name ? Z(b) + ' ' : ''}台灣 購買`)}" target="_blank" rel="noopener">用 Google 搜尋台灣販售資訊 ↗</a></p>`}
-    <p class="buy-f">${D.shops?.length ? `<a href="${U('shops')}">看全部台灣店家</a>・` : ''}您的店有賣這支酒？<a href="${U('join')}">免費登錄</a></p></section>`;
+    : `<p class="buy-e">目前還沒有收錄販售${sake ? '這個銘柄' : '這支酒'}的台灣店家。<a href="${gq(`${b.name} ${Z(b) !== b.name ? Z(b) + ' ' : ''}台灣 購買`)}" target="_blank" rel="noopener">用 Google 搜尋台灣販售資訊 ↗</a></p>`}
+    <p class="buy-f">${D.shops?.length ? `<a href="${U('shops')}">看全部台灣店家</a>・` : ''}您的店有賣${sake ? '這個銘柄' : '這支酒'}？<a href="${U('join')}">免費登錄</a></p></section>`;
 }
 function pageShops() {
   const S = (D.shops || []).slice().sort(shopSort), feat = S.filter(s => shopTier(s) === '精選');
@@ -1160,7 +1169,7 @@ function pageBrand(id) {
     </div></div>
   </div></section>
   ${twInfo(id)}${(IDX.guidesByBrand.get(id) || []).length ? `<section class="band"><div class="wrap"><h2 style="margin-bottom:16px">相關專欄</h2><div class="g-cards">${IDX.guidesByBrand.get(id).slice(0, 3).map(guideCard).join('')}</div></div></section>` : ''}
-  ${(IDX.sakesByBrand.get(id) || []).length ? `<section class="band"><div class="wrap"><h2 style="margin-bottom:16px">毛哥說評過的 ${esc(Z(b))} 酒款</h2><div class="sks">${IDX.sakesByBrand.get(id).map(sakeCard).join('')}</div></div></section>` : ''}
+  ${(IDX.sakesByBrand.get(id) || []).length ? `<section class="band"><div class="wrap"><h2 style="margin-bottom:16px">${esc(Z(b))} 的酒款</h2><div class="sks">${IDX.sakesByBrand.get(id).map(sakeCard).join('')}</div></div></section>` : ''}
   ${sib.length ? `<section class="band" style="background:var(--paper)"><div class="wrap"><h2 style="margin-bottom:16px">同酒造的其他銘柄</h2><div class="cards">${sib.map(brandCard).join('').replaceAll('class="card"', 'class="card" style="background:var(--bg)"')}</div></div></section>` : ''}`;
 }
 
@@ -1337,7 +1346,7 @@ function scanResult(code) {
   const s = IDX.sakeByJan.get(v) || IDX.sakeByJan.get(v.replace(/^0(?=\d{12}$)/, ''));
   ga('scan_lookup', { found: s ? 1 : 0 });
   if (s) { out.innerHTML = `<p class="scan-msg ok">找到了：條碼 ${esc(v)}</p><div class="sks one">${sakeCard(s)}</div>`; const a = out.querySelector('a[href]'); a?.focus(); return; }
-  out.innerHTML = `<p class="scan-msg">條碼 ${esc(v)}：毛哥還沒評過這支酒。</p><p>可以用<a href="${U('search')}">銘柄搜尋</a>找這個牌子的介紹、排名和台灣哪裡買；想看毛哥評這支酒，歡迎到 LINE 或粉絲頁跟毛哥說。</p>`;
+  out.innerHTML = `<p class="scan-msg">條碼 ${esc(v)}：杉玉錄還沒收錄這支酒款。</p><p>可以用<a href="${U('search')}">銘柄搜尋</a>找這個牌子的介紹、排名和台灣哪裡買；想看毛哥評這支酒，歡迎到 LINE 或粉絲頁跟毛哥說。</p>`;
 }
 // 拍酒標辨識：後台打開才顯示；照片先在手機上縮小（最長邊 1568 像素）再送出
 const LABEL_KIND = { sake: '日本酒', craft_sake: 'Craft Sake', liqueur: '梅酒・利口酒', shochu: '燒酎・泡盛' };

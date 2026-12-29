@@ -16,7 +16,7 @@ try {
   const key = secretOf(a); await settle(); await a.go('/manage/', { do: 'otp_bind', code: code(key) });
 
   // 1. 打開酒款頁：資料表自動更新，舊酒款重新編號
-  await a.go('/manage/?p=data&e=sakes'); t('酒款頁可開啟', a.status === 200 && a.has('酒款評分'), a.html);
+  await a.go('/manage/?p=data&e=sakes'); t('酒款頁可開啟', a.status === 200 && a.has('酒款'), a.html);
   t('編號欄位改成文字', /varchar/i.test(sql("SELECT DATA_TYPE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'sakes' AND COLUMN_NAME = 'id'")));
   t('補上 JAN 欄位', sql("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'sakes' AND COLUMN_NAME = 'jan'") === '1');
   t('舊酒款改為新格式', sql('SELECT id FROM sakes') === '000144-001');
@@ -49,6 +49,18 @@ try {
   await a.go('/manage/?p=data&e=sakes&id=003338-002', { do: 'data_save', id: '003338-002', brand_id: '3338', name: '七冠馬 吟醸 改名', jan: '' });
   t('修改不會換編號', sql("SELECT name FROM sakes WHERE id = '003338-002'") === '七冠馬 吟醸 改名', a.html);
   await a.go('/manage/?p=data&e=sakes&id=x%27or1'); t('奇怪的編號回 404', a.status === 404);
+  // 酒款層欄位：酒精度、容量、使用米、簡易描述、毛哥評論＋顯示開關
+  t('補上酒款層欄位', sql("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'sakes' AND COLUMN_NAME IN ('abv','ml','rice','summary','comment','comment_on')") === '6');
+  await a.go('/manage/?p=data&e=sakes&id=new'); t('表單有新欄位', ['abv', 'ml', 'rice', 'summary', 'comment', 'comment_on'].every(c => a.has(`name="${c}"`)), a.html);
+  await bad('酒精度要是數字', { brand_id: '144', abv: '很高' }, '例 15 或 15-16');
+  await bad('容量超出範圍', { brand_id: '144', ml: '9' }, '要在 50～20000 之間');
+  await bad('開了評論開關但沒寫評論', { brand_id: '144', comment_on: '1', comment: '' }, '毛哥評論是空白的');
+  await a.go('/manage/?p=data&e=sakes&id=new', { do: 'data_save', id: '', brand_id: '144', name: '有評論開著', abv: '15～16%', ml: '720', rice: '山田錦', summary: '果香華麗。', comment: '冰的好喝。', comment_on: '1' });
+  t('酒精度格式自動整理', sql("SELECT abv FROM sakes WHERE name = '有評論開著'") === '15-16', a.html.match(/<p class="msg[^\n]{0,300}/)?.[0]);
+  await a.go('/manage/?p=data&e=sakes&id=new', { do: 'data_save', id: '', brand_id: '144', name: '有評論關著', comment: '還沒審過的評論', summary: '' });
+  t('評論可以先存著不開', sql("SELECT comment_on FROM sakes WHERE name = '有評論關著'") === '0', a.html);
+  await a.go('/manage/?p=data&e=sakes&id=new', { do: 'data_save', id: '', brand_id: '144', name: '沒喝過的酒款' });
+  t('毛哥評分可以空白', sql("SELECT score IS NULL FROM sakes WHERE name = '沒喝過的酒款'") === '1', a.html);
   await a.go('/manage/?p=data&e=sakes&id=003338-002'); await a.go('/manage/?p=data&e=sakes&id=003338-002', { do: 'data_delete', id: '003338-002', sure: '1' }); t('可刪除', sql("SELECT COUNT(*) FROM sakes WHERE id = '003338-002'") === '0', a.html);
 
   // 4. 其他資料表照常（得獎是流水號、銘柄補充是銘柄編號）
@@ -75,6 +87,11 @@ try {
   await a.go('/manage/?p=backup'); await a.go('/manage/?p=backup', { do: 'dl_site' }); const items = JSON.parse(a.html).files.sakes.items;
   t('匯出的編號是新格式', items.length > 0 && items.every(s => /^\d{6}-\d{3}$/.test(s.id) && +s.id.slice(0, 6) === s.brandId), JSON.stringify(items));
   t('匯出包含 JAN', items.some(s => s.jan === '4901234567894'), JSON.stringify(items));
+  const on = items.find(s => s.name === '有評論開著'), off = items.find(s => s.name === '有評論關著');
+  t('匯出酒款層欄位', on && on.abv === '15-16' && on.ml === 720 && on.rice === '山田錦' && on.summary === '果香華麗。', JSON.stringify(on));
+  t('打開的評論會匯出', on?.comment === '冰的好喝。', JSON.stringify(on));
+  t('關掉的評論不會匯出', off && !('comment' in off) && !JSON.stringify(items).includes('還沒審過的評論'), JSON.stringify(off));
+  t('開關本身不匯出', !items.some(s => 'comment_on' in s || 'commentOn' in s), JSON.stringify(items));
   srv.noWarnings();
 } finally { srv.stop(); }
 finish();

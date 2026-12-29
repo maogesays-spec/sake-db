@@ -126,7 +126,7 @@ export default async function buildApi({ ROOT, OUT, D, IDX, SITE, VERSION, REGIO
       guides: (IDX.guidesByBrand?.get(b.id) || []).slice(0, 3).map(g => ({ title: g.title, url: SITE.siteUrl + 'guide/' + g.slug + '/', summary: g.summary })),
       foods: ch ? foodsFor(ch) : [],
       awards: (IDX.awardsByBrand.get(b.id) || []).map(a => ({ year: a.year || null, competition: a.competition, award: a.award, product: a.product || '', category: a.category || '' })),
-      sakes: (IDX.sakesByBrand?.get(b.id) || []).map(s => ({ id: s.id, name: s.name, jan: s.jan || null, grade: s.grade, score: s.score, polish: s.polish, price: s.price, date: s.date })),
+      sakes: (IDX.sakesByBrand?.get(b.id) || []).map(s => ({ id: s.id, name: s.name, jan: s.jan || null, grade: s.grade, score: s.score, polish: s.polish, abv: s.abv || null, ml: s.ml, rice: s.rice || null, summary: s.summary || null, comment: s.comment || null, date: s.date })),
       shops: (shopsBy.get(b.id) || []).map(s => { const t = tierOf(s); return { name: s.name, type: s.type, city: s.city, address: s.address || '', phone: s.phone || '', url: s.url, tier: t, sponsored: t !== '免費' || !!s.slots?.[b.id]?.[1] }; }),
     };
   }

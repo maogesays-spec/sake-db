@@ -519,12 +519,18 @@ body.luxe .mv-dn{color:#90b8e0;background:rgba(144,184,224,.12)}
 .sk-t{display:flex;flex-direction:column;gap:3px;min-width:0;flex:1}
 .sk-t b{font:800 16px/1.3 var(--mincho)}
 .sk-t span{font-size:13px;color:var(--mute)}
+.sk-t .sk-d{color:var(--ink);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .sk-s{display:flex;flex-direction:column;align-items:center;flex:none}
 .sk-s b{font:800 26px/1 var(--mincho);color:var(--seal)}
 .sk-s small{font-size:11px;color:var(--mute);margin-top:3px}
 .sake-hero{display:grid;grid-template-columns:minmax(0,260px) minmax(0,1fr);gap:32px;align-items:start}
 .sake-hero:not(:has(.sake-img)){grid-template-columns:minmax(0,1fr)}
 .sake-img{width:100%;border-radius:12px;background:var(--paper)}
+.sake-ph{aspect-ratio:3/4;display:grid;place-content:center;justify-items:center;gap:6px;color:var(--mute)}
+.sake-ph span{font:800 56px var(--mincho)}.sake-ph small{font-size:13px}
+.sake-sum{font-size:17px;line-height:1.7;margin:12px 0}
+.sake-cmt{border-left:3px solid var(--seal);padding:4px 0 4px 14px;margin:14px 0}.sake-cmt h3{margin:0 0 4px;font-size:15px}.sake-cmt p{margin:0}
+.sake-bscore{font-size:14px;color:var(--mute)}.sake-bscore b{font-size:18px;color:var(--ink)}
 .sake-score b{color:var(--seal);font-size:2.2em!important}
 .btn-video{display:inline-flex;align-items:center;min-height:44px;padding:8px 20px;border-radius:999px;background:#c4302b;color:#fff!important;font-weight:700;text-decoration:none}
 .rank .sc.sc-big{font:800 24px/1 var(--mincho);color:var(--seal)}

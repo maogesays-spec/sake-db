@@ -35,6 +35,9 @@ function sakes_ready(PDO $db): void {
     foreach ($rows as $r) { $b = (int)$r['brand_id']; $n[$b] = ($n[$b] ?? 0) + 1; $db->prepare('UPDATE sakes SET id = ? WHERE id = ?')->execute([sprintf('%06d-%03d', $b, $n[$b]), (string)$r['id']]); }
   }
   if (!$db->query("SHOW COLUMNS FROM sakes LIKE 'jan'")->fetch()) $db->exec("ALTER TABLE sakes ADD COLUMN jan VARCHAR(14) NOT NULL DEFAULT '' AFTER name");
+  // 酒款層欄位：酒精度、容量、使用米、簡易描述、毛哥評論＋顯示開關
+  $add = ['abv' => "VARCHAR(10) NOT NULL DEFAULT ''", 'ml' => 'INT NULL', 'rice' => "VARCHAR(100) NOT NULL DEFAULT ''", 'summary' => "VARCHAR(300) NOT NULL DEFAULT ''", 'comment' => "VARCHAR(300) NOT NULL DEFAULT ''", 'comment_on' => 'TINYINT(1) NOT NULL DEFAULT 0'];
+  foreach ($add as $c => $t) if (!$db->query("SHOW COLUMNS FROM sakes LIKE '$c'")->fetch()) $db->exec("ALTER TABLE sakes ADD COLUMN `$c` $t"); // 欄位名稱與型別只取自上面的固定清單
   $done = true;
 }
 // 這個銘柄的下一個酒款編號

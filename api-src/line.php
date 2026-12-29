@@ -89,14 +89,15 @@ function janReply(string $jan): string {
     if (($s['jan'] ?? null) !== $jan && ($alt === '' || ($s['jan'] ?? null) !== $alt)) continue;
     $nm = bname(['name_zh' => $b['zh'] ?? '', 'name_ja' => $b['ja'] ?? '']); $name = (string)$s['name'];
     $title = mb_strpos($name, $nm) === 0 || mb_strpos($name, (string)($b['ja'] ?? '')) === 0 ? $name : $nm . ' ' . $name;
-    $info = array_filter([(string)($s['grade'] ?? ''), ($s['polish'] ?? null) !== null ? '精米步合 ' . $s['polish'] . '%' : '', ($s['score'] ?? null) !== null ? '毛哥評分 ' . $s['score'] : ''], 'strlen');
+    $info = array_filter([(string)($s['grade'] ?? ''), ($s['polish'] ?? null) !== null ? '精米步合 ' . $s['polish'] . '%' : '', ($s['abv'] ?? null) !== null ? '酒精度 ' . $s['abv'] . '%' : '', ($s['score'] ?? null) !== null ? '毛哥評分 ' . $s['score'] : ''], 'strlen');
     return "🍶 找到了：{$title}" . ($info ? "
-" . implode('・', $info) : '') . "
+" . implode('・', $info) : '') . (!empty($s['summary']) ? "
+" . $s['summary'] : '') . "
 
-毛哥說品飲筆記👉 " . url('sake', $s['id']) . "
+酒款介紹👉 " . url('sake', $s['id']) . "
 銘柄介紹與哪裡買👉 " . url('brand', (int)$id);
   }
-  return "📷 條碼 {$jan}：毛哥還沒評過這支酒。
+  return "📷 條碼 {$jan}：杉玉錄還沒收錄這支酒款。
 
 直接打酒名可以查銘柄介紹、排名和哪裡買，例如「十四代」「新政」。
 掃條碼查酒👉 " . scanUrl($jan);

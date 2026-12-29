@@ -70,7 +70,10 @@ CREATE TABLE IF NOT EXISTS sakes (
   jan VARCHAR(14) NOT NULL DEFAULT '', -- JAN 條碼（選填）
   grade VARCHAR(30) NOT NULL DEFAULT '', score INT NULL, polish INT NULL, price VARCHAR(100) NOT NULL DEFAULT '',
   tasted_on VARCHAR(10) NOT NULL DEFAULT '', featured TINYINT(1) NOT NULL DEFAULT 0,
-  notes MEDIUMTEXT NOT NULL, image VARCHAR(500) NOT NULL DEFAULT '', video VARCHAR(500) NOT NULL DEFAULT ''
+  notes MEDIUMTEXT NOT NULL, image VARCHAR(500) NOT NULL DEFAULT '', video VARCHAR(500) NOT NULL DEFAULT '',
+  abv VARCHAR(10) NOT NULL DEFAULT '', ml INT NULL, rice VARCHAR(100) NOT NULL DEFAULT '', -- 酒精度（例 15、15-16）、容量、使用米
+  summary VARCHAR(300) NOT NULL DEFAULT '',                                                -- 簡易描述（酒款卡與酒款頁共用）
+  comment VARCHAR(300) NOT NULL DEFAULT '', comment_on TINYINT(1) NOT NULL DEFAULT 0        -- 毛哥評論：有寫且打開才公開
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- 店家：review_status 是審核狀態，enabled 是上下架，兩者都通過才公開
