@@ -430,6 +430,7 @@ function label_form(PDO $db, string $csrf): string {
     . '<label>每人每日上限（以 IP 或 LINE 帳號計算；1～100）<input name="label_per" inputmode="numeric" value="' . $s['perUser'] . '"></label>'
     . '<label>辨識模型<select name="label_model">' . $opt . '</select></label>'
     . '<p>費用估算：每日上限 × 每張費用，例如 Opus 每天 50 張最多約 NT$30。</p>'
+    . '<p>收錄範圍：日本酒、Craft Sake、梅酒等利口酒、燒酎、泡盛。選 Opus 或 Sonnet 時，會先用 Haiku 快速判斷（每張多約 NT$0.02），很確定不在範圍內（威士忌、葡萄酒、不是酒標）就不做正式辨識；這種照片不扣使用者的每人張數，但仍算進全站每日張數。</p>'
     . '<button name="do" value="label_save" class="ok">儲存拍酒標辨識設定</button></form>';
 }
 function label_save(PDO $db, string $me): void {

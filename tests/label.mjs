@@ -6,7 +6,7 @@ import { sql, setup, pass, config, t, Browser, URL0, code, settle, secretOf, ser
 
 // 假的 Anthropic API：記下收到的請求，回傳測試指定的內容
 const AI_PORT = 8097, seen = [];
-let mode = 'ok', reply = { is_sake: true, brand: '十四代', brewery: '高木酒造', prefecture: '山形県', product: '十四代 本丸', grade: '特別本醸造', confidence: 'high' };
+let mode = 'ok', pre = { in_scope: true, what: '' }, reply = { kind: 'sake', brand: '十四代', brewery: '高木酒造', prefecture: '山形県', product: '十四代 本丸', grade: '特別本醸造', confidence: 'high' };
 const ai = http.createServer((q, r) => {
   let b = ''; q.on('data', c => { b += c; }); q.on('end', () => {
     seen.push({ path: q.url, headers: q.headers, body: b ? JSON.parse(b) : null });
@@ -14,7 +14,7 @@ const ai = http.createServer((q, r) => {
     const stop = mode === 'refusal' ? 'refusal' : 'end_turn';
     r.writeHead(200, { 'content-type': 'application/json' });
     r.end(JSON.stringify({ id: 'msg_test', type: 'message', role: 'assistant', model: 'claude-opus-5-6', stop_reason: stop, stop_sequence: null,
-      content: stop === 'refusal' ? [] : [{ type: 'text', text: JSON.stringify(reply) }], usage: { input_tokens: 1500, output_tokens: 80 } }));
+      content: stop === 'refusal' ? [] : [{ type: 'text', text: JSON.stringify(b && JSON.parse(b).output_config?.format?.schema?.properties?.in_scope ? pre : reply) }], usage: { input_tokens: 1500, output_tokens: 80 } }));
   });
 }).listen(AI_PORT);
 
@@ -57,15 +57,26 @@ try {
 
   // 3. 辨識與比對
   r = await send(); t('辨識成功', r.s === 200 && r.j.read?.brand === '十四代', JSON.stringify(r));
-  t('對到銘柄 144 且排第一', r.j.matches?.[0]?.id === 144 && r.j.matches[0].brewery === '高木酒造' && r.j.matches[0].area === '山形縣', JSON.stringify(r.j));
+  t('對到銘柄 144 且排第一', r.j.matches?.[0]?.byBrand === true && r.j.matches?.[0]?.id === 144 && r.j.matches[0].brewery === '高木酒造' && r.j.matches[0].area === '山形縣', JSON.stringify(r.j));
   t('同酒造的其他銘柄排在後面', r.j.matches?.some(m => m.id === 145) && !r.j.matches.some(m => m.id === 200), JSON.stringify(r.j));
-  const q = seen.at(-1);
+  const p0 = seen.at(-2), q = seen.at(-1);
+  t('先用 Haiku 判斷是否在收錄範圍', p0.body.model === 'claude-haiku-5-5' && !!p0.body.output_config?.format?.schema?.properties?.in_scope && p0.body.fallbacks === undefined, JSON.stringify(p0.body.model));
+  t('正式辨識要求回傳酒的種類', JSON.stringify(q.body.output_config?.format?.schema?.properties?.kind?.enum) === JSON.stringify(['sake', 'craft_sake', 'liqueur', 'shochu', 'other']));
   t('送出的模型正確', q.body.model === 'claude-opus-5-6', JSON.stringify(q.body.model));
   t('照片以 base64 送出', q.body.messages[0].content[0].type === 'image' && q.body.messages[0].content[0].source.media_type === 'image/png' && q.body.messages[0].content[0].source.data === IMG.toString('base64'));
   t('使用結構化輸出與 low effort', q.body.output_config?.format?.type === 'json_schema' && q.body.output_config.effort === 'low', JSON.stringify(q.body.output_config));
   t('Opus 開啟官方備援', q.body.fallbacks === 'default' && /server-side-fallback-2026-07-01/.test(q.headers['anthropic-beta'] || ''), JSON.stringify([q.body.fallbacks, q.headers['anthropic-beta']]));
   t('API 金鑰放在標頭', q.headers.authorization === 'Bearer ' + KEY || q.headers['x-api-key'] === KEY);
   t('沒有存照片', sql("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME LIKE '%photo%'") === '0');
+
+  // 3b. 不在收錄範圍：Haiku 先擋下（不做正式辨識）、不扣每人張數
+  pre = { in_scope: false, what: '山崎 12年 威士忌' }; let n0 = seen.length;
+  r = await send(); t('威士忌由 Haiku 擋下、不做正式辨識', r.s === 200 && r.j.read.kind === 'other' && r.j.read.product === '山崎 12年 威士忌' && r.j.refunded === true && seen.length === n0 + 1, JSON.stringify(r));
+  pre = { in_scope: true, what: '' }; reply = { kind: 'other', brand: '', brewery: '', prefecture: '', product: 'Lagavulin 16', grade: '', confidence: 'high' }; n0 = seen.length;
+  r = await send(); t('Haiku 放行但正式辨識判定其他酒類：也不扣', r.s === 200 && r.j.read.kind === 'other' && r.j.refunded === true && r.j.matches.length === 0 && seen.length === n0 + 2, JSON.stringify(r));
+  t('不在範圍的照片不扣每人張數、仍算全站', sql("SELECT n FROM label_usage WHERE who <> ''") === '1' && sql("SELECT n FROM label_usage WHERE who = ''") === '3');
+  sql("UPDATE label_usage SET n = 1 WHERE who = ''");
+  reply = { kind: 'sake', brand: '十四代', brewery: '高木酒造', prefecture: '山形県', product: '十四代 本丸', grade: '特別本醸造', confidence: 'high' };
 
   // 4. 張數上限：每人 2 張、全站 3 張（先佔名額再辨識）
   r = await send(); t('第 2 張可以', r.s === 200, JSON.stringify(r));
@@ -79,12 +90,15 @@ try {
 
   // 5. 其他模型、不是酒標、錯誤處理
   await save({ label_on: 'on', label_per: '50', label_daily: '100', label_model: 'claude-haiku-5-5' });
-  r = await send(); t('Haiku 不送備援參數', seen.at(-1).body.model === 'claude-haiku-5-5' && seen.at(-1).body.fallbacks === undefined && !/server-side-fallback/.test(seen.at(-1).headers['anthropic-beta'] || ''), JSON.stringify(seen.at(-1).body.fallbacks));
-  reply = { is_sake: false, brand: '', brewery: '', prefecture: '', product: '', grade: '', confidence: 'low' };
-  r = await send(); t('不是酒標時沒有比對結果', r.s === 200 && r.j.read.is_sake === false && r.j.matches.length === 0, JSON.stringify(r));
-  reply = { is_sake: false, brand: '弥久', brewery: '高木酒造', prefecture: '山形県', product: '弥久 三年梅酒', grade: '', confidence: 'high' };
-  r = await send(); t('梅酒等其他酒類：用酒造列出同酒造的日本酒', r.s === 200 && r.j.read.is_sake === false && r.j.matches.length > 0 && r.j.matches.every(m => m.brewery.includes('高木')), JSON.stringify(r));
-  reply = { is_sake: true, brand: '存在しない銘柄', brewery: '', prefecture: '', product: '', grade: '', confidence: 'medium' };
+  let n1 = seen.length; r = await send(); t('選 Haiku 時不再另外預先判斷', seen.length === n1 + 1);
+  t('Haiku 不送備援參數', seen.at(-1).body.model === 'claude-haiku-5-5' && seen.at(-1).body.fallbacks === undefined && !/server-side-fallback/.test(seen.at(-1).headers['anthropic-beta'] || ''), JSON.stringify(seen.at(-1).body.fallbacks));
+  reply = { kind: 'other', brand: '', brewery: '', prefecture: '', product: '', grade: '', confidence: 'low' };
+  r = await send(); t('不是酒標時沒有比對結果', r.s === 200 && r.j.read.kind === 'other' && r.j.matches.length === 0, JSON.stringify(r));
+  reply = { kind: 'liqueur', brand: '弥久', brewery: '高木酒造', prefecture: '山形県', product: '弥久 三年梅酒', grade: '', confidence: 'high' };
+  r = await send(); t('梅酒算收錄範圍：沒有這款時列出同酒造的日本酒', r.s === 200 && r.j.read.kind === 'liqueur' && r.j.read.is_sake === true && !r.j.refunded && r.j.matches.length > 0 && r.j.matches.every(m => m.brewery.includes('高木') && !m.byBrand), JSON.stringify(r));
+  reply = { kind: 'shochu', brand: '十四代', brewery: '高木酒造', prefecture: '山形県', product: '十四代 蘭引酒', grade: '', confidence: 'high' };
+  r = await send(); t('燒酎只用酒造比對（不用銘柄名配到日本酒）', r.s === 200 && r.j.read.kind === 'shochu' && r.j.matches.length > 0 && r.j.matches.every(m => !m.byBrand), JSON.stringify(r));
+  reply = { kind: 'sake', brand: '存在しない銘柄', brewery: '', prefecture: '', product: '', grade: '', confidence: 'medium' };
   r = await send(); t('沒有對應銘柄時回空清單', r.s === 200 && r.j.matches.length === 0, JSON.stringify(r));
   mode = 'refusal'; r = await send(); t('AI 拒絕時回友善訊息', r.s === 422 && /讀不出來/.test(r.j.error), JSON.stringify(r));
   mode = '429'; r = await send(); t('AI 太忙時回友善訊息', r.s === 422 && /過一分鐘/.test(r.j.error), JSON.stringify(r)); mode = 'ok';

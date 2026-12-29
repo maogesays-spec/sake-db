@@ -77,9 +77,10 @@ function label_match(PDO $db, array $r): array {
   foreach ($cand as $id => $x) {
     $p = 0;
     if ($brand !== '') { if ($x['name'] === $brand || $x['zh'] === $brand) $p += 60; elseif (mb_strpos($x['name'], $brand) !== false || mb_strpos($brand, $x['name']) !== false || mb_strpos($x['zh'], $brand) !== false) $p += 30; }
+    $byBrand = $p > 0;
     if ($brewCore !== '' && (mb_strpos($x['wn'], $brewCore) !== false || mb_strpos($x['wz'], $brewCore) !== false)) $p += 25;
     if ($pref !== '') { $pc = (string)preg_replace('/[都道府県縣]$/u', '', $pref); if ($pc !== '' && (mb_strpos($x['an'], $pc) !== false || mb_strpos($x['az'], $pc) !== false)) $p += 10; }
-    if ($p >= 30) $out[] = ['id' => $id, 'zh' => (string)$x['zh'], 'ja' => (string)$x['name'], 'brewery' => (string)$x['wz'], 'area' => (string)$x['az'], 'score' => $p];
+    if ($p >= 30) $out[] = ['id' => $id, 'zh' => (string)$x['zh'], 'ja' => (string)$x['name'], 'brewery' => (string)$x['wz'], 'area' => (string)$x['az'], 'score' => $p, 'byBrand' => $byBrand];
   }
   usort($out, function ($a, $b) { return $b['score'] <=> $a['score'] ?: $a['id'] <=> $b['id']; });
   return array_slice($out, 0, 3);
@@ -91,10 +92,25 @@ function label_run(PDO $db, string $who, string $bytes): array {
   $s = label_settings($db);
   $deny = label_take($db, $who, $s); if ($deny !== '') return ['ok' => false, 'error' => $deny];
   require_once __DIR__ . '/label-ai.php';
-  $r = label_ai_read($img, $s['model'], label_key());
+  $key = label_key(); $haiku = strpos($s['model'], 'claude-haiku') === 0;
+  // Opus、Sonnet：先用 Haiku（每張約 NT$0.02）擋掉很確定不是日本的酒的照片，省下正式辨識的費用
+  if (!$haiku) {
+    $c = label_ai_check($img, $key);
+    if ($c['ok'] && !$c['in_scope']) { label_refund($db, $who); return label_other($c['what']); }
+  }
+  $r = label_ai_read($img, $s['model'], $key);
   if (!$r['ok']) return ['ok' => false, 'error' => $r['error']];
   $x = $r['read'];
-  // 不是日本酒（梅酒、燒酎等）：不用銘柄名比對（容易配錯），只用酒造找「這間酒造的日本酒」
-  $m = $x['is_sake'] ? label_match($db, $x) : label_match($db, ['brand' => '', 'brewery' => $x['brewery'] ?? '', 'prefecture' => $x['prefecture'] ?? '']);
+  if ($x['kind'] === 'other') { label_refund($db, $who); return label_other($x['product'] !== '' ? $x['product'] : $x['brand']); }
+  // 燒酎、泡盛：資料庫（Sakenowa）沒有燒酎銘柄，用銘柄名比對容易配錯，只用酒造找「這間酒造的日本酒」
+  $m = $x['kind'] === 'shochu' ? label_match($db, ['brand' => '', 'brewery' => $x['brewery'], 'prefecture' => $x['prefecture']]) : label_match($db, $x);
   return ['ok' => true, 'error' => '', 'read' => $x, 'matches' => $m];
+}
+// 不在收錄範圍（威士忌、葡萄酒、不是酒標…）：退回這個人今天的張數（全站每日張數照算，控制費用）
+function label_refund(PDO $db, string $who): void {
+  $db->prepare('UPDATE label_usage SET n = GREATEST(n - 1, 0) WHERE day = CURDATE() AND who = ?')->execute([$who]);
+}
+function label_other(string $what): array {
+  return ['ok' => true, 'error' => '', 'refunded' => true, 'matches' => [],
+    'read' => ['kind' => 'other', 'is_sake' => false, 'brand' => '', 'brewery' => '', 'prefecture' => '', 'product' => $what, 'grade' => '', 'confidence' => 'low']];
 }

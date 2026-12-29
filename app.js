@@ -1337,23 +1337,29 @@ function scanResult(code) {
   out.innerHTML = `<p class="scan-msg">條碼 ${esc(v)}：毛哥還沒評過這支酒。</p><p>可以用<a href="${U('search')}">銘柄搜尋</a>找這個牌子的介紹、排名和台灣哪裡買；想看毛哥評這支酒，歡迎到 LINE 或粉絲頁跟毛哥說。</p>`;
 }
 // 拍酒標辨識：後台打開才顯示；照片先在手機上縮小（最長邊 1568 像素）再送出
+const LABEL_KIND = { sake: '日本酒', craft_sake: 'Craft Sake', liqueur: '梅酒・利口酒', shochu: '燒酎・泡盛' };
 function labelResult(j) {
   const out = document.getElementById('scan-out'); if (!out) return;
-  const r = j.read || {}, ms = j.matches || [];
-  const list = ms.map(m => { const t = `${esc(m.zh || m.ja)}${m.ja && m.ja !== m.zh ? `（${esc(m.ja)}）` : ''}<span class="muted">｜${esc(m.brewery)}・${esc(m.area)}</span>`; return `<li>${hasPage('brand', m.id) ? `<a href="${U('brand', m.id)}">${t}</a>` : t}</li>`; }).join('');
-  if (!r.is_sake) {
-    const what = [r.product || r.brand, r.brewery].filter(Boolean).join('・');
-    if (!what) { out.innerHTML = '<p class="scan-msg bad">這張讀不到酒標，換個角度、靠近酒標再拍一次。</p>'; return; }
-    ga('label_scan', { found: 0, other: 1 });
-    out.innerHTML = `<p class="scan-msg">AI 讀到：${esc(what)}</p><p>這瓶不是日本酒（可能是梅酒、燒酎或其他酒類），杉玉錄目前只收錄日本酒。</p>`
-      + (ms.length ? `<p>同一間酒造的日本酒：</p><ul class="scan-hits">${list}</ul>` : '');
+  const r = j.read || {}, ms = j.matches || [], kind = r.kind || (r.is_sake ? 'sake' : 'other');
+  const li = m => { const t = `${esc(m.zh || m.ja)}${m.ja && m.ja !== m.zh ? `（${esc(m.ja)}）` : ''}<span class="muted">｜${esc(m.brewery)}・${esc(m.area)}</span>`; return `<li>${hasPage('brand', m.id) ? `<a href="${U('brand', m.id)}">${t}</a>` : t}</li>`; };
+  const ul = a => `<ul class="scan-hits">${a.map(li).join('')}</ul>`;
+  if (kind === 'other') {
+    ga('label_scan', { found: 0, kind });
+    out.innerHTML = r.product
+      ? `<p class="scan-msg bad">AI 看到：${esc(r.product)}</p><p>拍酒標辨識只收日本酒、Craft Sake、梅酒、燒酎和泡盛，這張不在範圍內，<b>不扣你的辨識次數</b>。</p>`
+      : '<p class="scan-msg bad">這張讀不到酒標，換個角度、靠近酒標再拍一次（不扣你的辨識次數）。</p>';
     return;
   }
-  const seen = [r.brand, r.brewery, r.grade].filter(Boolean).join('・');
-  ga('label_scan', { found: ms.length ? 1 : 0 });
-  out.innerHTML = `<p class="scan-msg${ms.length ? ' ok' : ''}">AI 讀到：${esc(seen || '（看不清楚）')}</p>`
-    + (ms.length ? `<p>${ms.length > 1 ? '可能是這幾個銘柄：' : '對應的銘柄：'}</p><ul class="scan-hits">${list}</ul><p class="muted" style="font-size:13px">AI 辨識可能有誤，請以酒標為準。</p>`
-      : `<p>杉玉錄還沒有對應的銘柄。${r.brand ? `可以試試<a href="${U('search')}?q=${encodeURIComponent(r.brand)}">搜尋「${esc(r.brand)}」</a>。` : ''}</p>`);
+  const seen = [r.brand, r.brewery, r.grade].filter(Boolean).join('・') || r.product;
+  const own = ms.filter(m => m.byBrand), same = ms.filter(m => !m.byBrand);
+  ga('label_scan', { found: own.length ? 1 : 0, kind });
+  const tag = kind !== 'sake' ? `<span class="muted">（${LABEL_KIND[kind]}）</span>` : '';
+  let h = `<p class="scan-msg${own.length ? ' ok' : ''}">AI 讀到：${esc(seen || '（看不清楚）')}${tag}</p>`;
+  if (own.length) h += `<p>${own.length > 1 ? '可能是這幾個銘柄：' : '對應的銘柄：'}</p>${ul(own)}`;
+  else h += `<p>杉玉錄還沒有收錄這款${kind === 'sake' ? '' : LABEL_KIND[kind]}。${r.brand ? `可以試試<a href="${U('search')}?q=${encodeURIComponent(r.brand)}">搜尋「${esc(r.brand)}」</a>。` : ''}</p>`;
+  if (same.length) h += `<p>${own.length ? '同一間酒造的其他銘柄：' : '同一間酒造的日本酒：'}</p>${ul(same)}`;
+  if (ms.length) h += '<p class="muted" style="font-size:13px">AI 辨識可能有誤，請以酒標為準。</p>';
+  out.innerHTML = h;
 }
 async function labelSend(file) {
   const st = document.getElementById('scan-st'), out = document.getElementById('scan-out');

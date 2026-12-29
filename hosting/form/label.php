@@ -28,4 +28,4 @@ set_time_limit(60);
 try { $r = label_run($db, label_who('ip', visitor_ip($_SERVER)), $bytes); }
 catch (Throwable $e) { out(503, ['error' => $SORRY]); }
 if (!$r['ok']) out(422, ['error' => $r['error']]);
-out(200, ['read' => $r['read'], 'matches' => $r['matches']]);
+out(200, ['read' => $r['read'], 'matches' => $r['matches'], 'refunded' => !empty($r['refunded'])]);

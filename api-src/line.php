@@ -247,18 +247,23 @@ function labelReply(PDO $db, string $userId, string $bytes): string {
   $r = label_run($db, label_who('line', $userId), $bytes);
   if (!$r['ok']) return $r['error'];
   $x = $r['read'];
-  if (!$x['is_sake']) {
-    $what = implode('・', array_filter([$x['product'] !== '' ? $x['product'] : $x['brand'], $x['brewery']], 'strlen'));
-    if ($what === '') return "🤔 這張讀不到酒標。\n對準酒瓶正面的酒標再拍一次，或直接打酒名查詢。";
-    $t = "📸 AI 讀到：{$what}\n這瓶不是日本酒（可能是梅酒、燒酎或其他酒類），杉玉錄目前只收錄日本酒。";
-    if ($r['matches']) { $t .= "\n\n同一間酒造的日本酒："; foreach ($r['matches'] as $i => $m) $t .= "\n" . ($i + 1) . '. ' . ($m['zh'] !== '' ? $m['zh'] : $m['ja']) . "\n" . url('brand', (int)$m['id']); }
-    return $t;
-  }
+  if ($x['kind'] === 'other') return $x['product'] !== ''
+    ? "🤔 AI 看到：{$x['product']}\n拍酒標辨識只收日本酒、Craft Sake、梅酒、燒酎和泡盛，這張不在範圍內，不扣你的辨識次數。"
+    : "🤔 這張讀不到酒標。\n對準酒瓶正面的酒標再拍一次（不扣你的辨識次數），或直接打酒名查詢。";
+  $kinds = ['craft_sake' => 'Craft Sake', 'liqueur' => '梅酒・利口酒', 'shochu' => '燒酎・泡盛'];
   $seen = implode('・', array_filter([$x['brand'], $x['brewery'], $x['grade']], 'strlen'));
-  if (!$r['matches']) return "📸 AI 讀到：" . ($seen !== '' ? $seen : '（看不清楚）') . "\n杉玉錄還沒有對應的銘柄，可以直接打酒名查詢。\n\n" . $SITE . 'search/' . ($x['brand'] !== '' ? '?q=' . rawurlencode($x['brand']) : '');
-  $lines = [];
-  foreach ($r['matches'] as $i => $m) $lines[] = ($i + 1) . '. ' . ($m['zh'] !== '' ? $m['zh'] : $m['ja']) . '｜' . $m['brewery'] . '・' . $m['area'] . "\n" . url('brand', (int)$m['id']);
-  return "📸 AI 讀到：{$seen}\n\n" . (count($lines) > 1 ? "可能是這幾個銘柄：\n" : "對應的銘柄：\n") . implode("\n", $lines) . "\n\nAI 辨識可能有誤，請以酒標為準。";
+  if ($seen === '') $seen = $x['product'] !== '' ? $x['product'] : '（看不清楚）';
+  if (isset($kinds[$x['kind']])) $seen .= '（' . $kinds[$x['kind']] . '）';
+  $own = array_values(array_filter($r['matches'], function ($m) { return $m['byBrand']; }));
+  $same = array_values(array_filter($r['matches'], function ($m) { return !$m['byBrand']; }));
+  $fmt = function (array $a): string { $o = []; foreach ($a as $i => $m) $o[] = ($i + 1) . '. ' . ($m['zh'] !== '' ? $m['zh'] : $m['ja']) . '｜' . $m['brewery'] . '・' . $m['area'] . "\n" . url('brand', (int)$m['id']); return implode("\n", $o); };
+  $t = "📸 AI 讀到：{$seen}";
+  if ($own) $t .= "\n\n" . (count($own) > 1 ? "可能是這幾個銘柄：\n" : "對應的銘柄：\n") . $fmt($own);
+  else $t .= "\n杉玉錄還沒有收錄這款" . ($kinds[$x['kind']] ?? '') . "。";
+  if ($same) $t .= "\n\n" . ($own ? "同一間酒造的其他銘柄：\n" : "同一間酒造的日本酒：\n") . $fmt($same);
+  if (!$own && !$same) $t .= "可以直接打酒名查詢。\n\n" . $SITE . 'search/' . ($x['brand'] !== '' ? '?q=' . rawurlencode($x['brand']) : '');
+  if ($r['matches']) $t .= "\n\nAI 辨識可能有誤，請以酒標為準。";
+  return $t;
 }
 // 測試用：只允許指向本機（正式主機的 line-secrets.php 沒有這個設定）
 $base = isset($S['api']) && preg_match('#^http://127\.0\.0\.1:\d{2,5}$#', (string)$S['api']) ? (string)$S['api'] : 'https://api.line.me';
