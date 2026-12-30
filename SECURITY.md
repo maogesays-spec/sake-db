@@ -1,35 +1,47 @@
 # 資安說明與檢查紀錄
 
-## 架構與攻擊面
+## 架構與攻擊面（2026-12-30 更新）
 
-杉玉錄是放在 GitHub Pages 的靜態網站，沒有自己的伺服器、資料庫或會員系統，主要風險集中在：
+正式網站在遠振 cPanel（Apache／LiteSpeed＋PHP＋MySQL），GitHub Pages 只是不收錄的備份副本。程式用原生 PHP 與原生 JavaScript，沒有使用框架，所以框架原本內建的防護都由本站自己實作，並用自動測試確認。
 
-| 風險 | 說明 | 防護 |
+| 部分 | 對外入口 | 防護 |
 |---|---|---|
-| 跨站腳本（XSS） | 酒名、得獎、廣告等外部資料被插入網頁 | 所有文字一律跳脫；數字欄位強制轉數字；網址只接受 `https://` 或站內 `data/` 路徑；CSP 只允許本站腳本 |
-| 後台權杖外洩 | 後台用 GitHub 權杖登入，權杖存在瀏覽器 | 權杖只授權本 repo 的 Contents；建議 90 天到期；網站有 CSP 降低 XSS 竊取風險 |
-| 惡意連結 | 廣告、來源連結 | 擋掉 `javascript:`、`data:` 等；外部連結加 `rel="noopener"`，廣告加 `rel="sponsored"` |
-| 供應鏈 | 第三方程式被竄改 | GitHub Actions 鎖定 commit SHA；npm 套件鎖定版本並用 `npm ci`；後台程式放在本站，不從 CDN 載入 |
-| 點擊劫持 | 後台被嵌入其他網站 | 後台偵測到被嵌入 iframe 時自動跳出 |
-| 密碼外洩 | 金鑰被 commit 進 repo | 每次推送掃描目前檔案與 git 歷史 |
+| 前台網站 | 靜態 HTML＋`app.js` | 所有資料插入一律跳脫（`esc()`）；CSP `script-src 'self'`；網址只接受 `https://` 或站內路徑 |
+| 後台 `/manage/` | `index.php`（其餘檔案由 `.htaccess` 擋下，程式內也再檢查） | 帳密＋兩步驟驗證（TOTP）；登入失敗次數限制；所有 POST 檢查 CSRF token；session cookie `Secure`、`HttpOnly`、`SameSite=Strict`、路徑限 `/manage/`；後台 CSP 不允許外部與內嵌腳本 |
+| 自動化介面 | `manage/export.php`、`import.php`、`backup-files.php` | 需要 Header 金鑰（`hash_equals` 比對雜湊），錯誤時延遲回應；沒設定金鑰時回 404 |
+| 公開表單 | `/form/`（聯絡、店家登錄、拍酒標） | 檢查來源網站（Origin）；reCAPTCHA；每 IP 與全站每日上限；IP 只存雜湊；照片不存檔 |
+| API | `/api/` | 金鑰只存 SHA-256 雜湊；只輸出公開資料 |
+| LINE webhook | `/api/line.php` | 驗證 LINE 簽章（HMAC-SHA256）；LINE userId 只存雜湊；精確座標不寫紀錄 |
+| AI 功能（拍酒標、拍照建檔、問毛哥） | 經由上面的表單、後台、LINE | 後台開關預設關閉；每日與每人上限；照片不留存；紀錄不記是誰 |
+| 共用程式 `inc/`、資料 `api/_data/` | 不對外 | `.htaccess` 全部拒絕；目錄不列出清單 |
 
-## 網站設定
+**資料庫**：一律用 PDO prepared statement；少數動態的資料表名稱只取自程式內的固定清單。
 
-- **Content-Security-Policy**（`index.html`）：`script-src 'self'`，不允許內嵌或外部腳本；圖片只允許本站與 https；`object-src 'none'`；`base-uri 'self'`；`upgrade-insecure-requests`
-- **Referrer-Policy**：`strict-origin-when-cross-origin`
-- **HTTPS**：github.io 已列入瀏覽器 HSTS 預載清單，強制 HTTPS
-- 後台頁面加上 `noindex`，不會被搜尋引擎收錄
+**檔案上傳**：只收 JPG／PNG／WebP，伺服器重新壓成 JPG（去掉拍攝地點等 EXIF），存在 `uploads/`。
 
-## GitHub Pages 的限制
+## 金鑰與設定檔放在哪裡
 
-GitHub Pages 不能自訂 HTTP 標頭，所以以下項目無法設定：`X-Frame-Options`、`frame-ancestors`、`Permissions-Policy`、HTTP 標頭版的 CSP。前台沒有登入或付款功能，被嵌入 iframe 的風險低；後台另以程式防止被嵌入。若日後需要這些標頭，可改用 Cloudflare Pages 或 Netlify。
+| 金鑰 | 位置 | 不會出現在 |
+|---|---|---|
+| 資料庫帳密、`data_key`、`sync_key`、`github_token` 等 | 遠振主機上的 `sakego-config.php`，放在網站根目錄的上一層，網址打不到 | GitHub（`.gitignore` 排除） |
+| Anthropic API 金鑰 | GitHub Secret `ANTHROPIC_API_KEY`，部署時寫入主機 `inc/ai-secret.php`（`inc/` 網址打不到） | repo、建置產物（artifact） |
+| LINE Channel Secret／Access Token | GitHub Secrets，部署時寫入主機 `api/_data/line-secrets.php` | repo、建置產物 |
+| FTP 帳密 | GitHub Secrets | repo |
+| 備份私鑰 | 只在管理者自己的電腦 | 主機、repo |
+
+部署流程：建置（產生網站、存成 artifact）→ 部署（下載 artifact，**這時才**寫入 LINE 與 AI 金鑰檔，直接用 FTP 上傳）。金鑰檔不會存回 artifact。repo 是公開的，artifact 任何 GitHub 使用者都能下載（保存 1 天），裡面只有公開資料與程式。
 
 ## 帳號安全（請 repo 擁有者確認）
 
 - [ ] GitHub 帳號開啟兩步驟驗證（2FA）
-- [ ] Settings → Pages 勾選 **Enforce HTTPS**
-- [ ] 後台權杖使用 Fine-grained token、只授權本 repo、Contents 讀寫、設定到期日
-- [ ] Claude GitHub App 只授權本 repo（目前設定即是）
+- [ ] 遠振 cPanel 帳號使用強密碼並開啟兩步驟驗證
+- [ ] GitHub Secrets 只有 repo 擁有者能修改
+- [ ] 主機 PHP 版本保持在仍有安全更新的版本（目前程式需要 8.1 以上）
+- [ ] Claude GitHub App 只授權本 repo
+
+## 舊架構（2026-12 中以前）
+
+最早是 GitHub Pages 靜態網站加 Sveltia CMS（`admin/`，用 GitHub 權杖登入），沒有伺服器與資料庫。下面的檢查紀錄有部分是那個時期的。
 
 ## 檢查紀錄
 
@@ -92,3 +104,24 @@ GitHub Pages 不能自訂 HTTP 標頭，所以以下項目無法設定：`X-Fram
 - 店家登錄頁停用 Google Analytics（assets/ga.js 與換頁時都會切換）。
 - 公開的只有營業資訊；後台與表單都提醒勿填個人手機或住家地址。聯絡人資料不進入 data/shops.json。
 - 店家外部連結使用 rel="noopener noreferrer nofollow"；店家可隨時要求更正或下架。
+
+## 2026-12-30：完整檢查（原生 PHP 架構、AI 功能、酒結び匯入之後）
+
+| 項目 | 方法 | 結果 |
+|---|---|---|
+| 設定檔或金鑰放進 GitHub | 所有分支與整個 git 歷史：檔名（config、.env、.pem、.sql、.zip、備份）與內容（資料庫密碼、Anthropic、GitHub、LINE、FTP、私鑰的格式） | 0 筆；出現的都是測試程式產生的假金鑰 |
+| 建置產物（artifact）含金鑰 | 檢查部署流程寫入金鑰的時間點 | 金鑰在下載 artifact 之後才寫入，不在 artifact 裡 |
+| 從網址讀取敏感檔案 | 實際連線正式網站：`sakego-config.php`、`inc/ai-secret.php`、`inc/db.php`、`api/_data/line-secrets.php`、`.env`、`.git/config`、`manage/data.php` 等 | 全部 403 或 404 |
+| 目錄列出清單 | `data/`、`inc/`、`uploads/`、`api/_data/`、`data/guide-preview/` | 全部 403 |
+| 自動化介面沒有金鑰 | `manage/export.php`、`import.php`、`backup-files.php` | 401 |
+| 危險函式 | `eval`、`exec`、`system`、`unserialize`、`extract` 等 | 0 處 |
+| 動態載入檔案 | `include`／`require` 帶變數 | 都是程式內固定路徑 |
+| SQL 字串拼接 | 檢查所有 `query`／`exec`／`prepare` | 只有固定清單的資料表名稱與已轉整數的編號 |
+| 後台 session | cookie 設定 | `Secure`、`HttpOnly`、`SameSite=Strict`、路徑 `/manage/` |
+| 訪客 IP | 每人上限的 IP 判斷 | 只在連線來自 Cloudflare 網段時才採用 `CF-Connecting-IP`，無法偽造 |
+
+**建議（低風險，未變更）**
+1. `form/adtest.php`：廣告安全設定的試驗頁，參數都有驗證、不收錄。試驗結束後可以刪除（同時刪掉 `tests/admin.mjs` 的對應測試）。
+2. 專欄草稿的預覽檔 `data/guide-preview/{id}.json` 在正式網站上可以讀取，但檔名是 12 位隨機碼、目錄不能列出，猜不到。
+3. 暫存酒結び原始資料的 `musubi-fetch` 分支已經不需要，請在 GitHub 刪除（資料本身是 CC BY 4.0 公開資料）。
+
