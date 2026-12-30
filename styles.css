@@ -293,7 +293,7 @@ body.luxe .warn-bar{background:#0a0908;color:#f3ecdd;border-top:1px solid rgba(2
 body.luxe .logo-s{color:#c8a86b}
 @media(max-width:600px){.logo-img{height:40px}.logo-t{font-size:20px}}
 .logo-img{height:52px}
-body.luxe .logo-img{filter:brightness(1.45) saturate(1.15)}
+
 @media(max-width:600px){.logo-img{height:42px}}
 .intro .src{font-size:14px}
 .intro-h{font-size:15px;color:var(--mute);margin:18px 0 6px}
@@ -716,3 +716,8 @@ button.btn-join{border:0;font:inherit;font-weight:700;cursor:pointer}
 .facts b.long{font-size:17px;line-height:1.4;font-family:inherit}
 .scan-back{margin:18px 0 8px}.scan-back .btn{display:inline-flex;align-items:center;justify-content:center;background:transparent;color:var(--ink);border:1px solid var(--ink)}
 .scan-more{margin:16px 0}.scan-more summary{cursor:pointer;color:var(--accent,#b8321f);padding:8px 0}
+
+/* 沒有酒款照片：杉玉錄標誌（白底） */
+.sk-ph{background:#fff;border:1px solid var(--line,#e6e1d6)}
+.sake-ph{aspect-ratio:auto;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;background:#fff;padding:28px 16px 18px;border:1px solid var(--line,#e6e1d6)}
+.sake-ph img{width:100%;height:auto;display:block}

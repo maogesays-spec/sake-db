@@ -1037,7 +1037,7 @@ const awardTier = a => /冠軍|Champion|主席|Président/i.test(a.award) ? 1 : 
 const sakeAwards = s => (IDX.awardsByBrand.get(s.brandId) || []).filter(a => a.product && (a.product.includes(s.name) || s.name.includes(a.product)));
 function sakeCard(s) {
   const b = IDX.brand.get(s.brandId), bw = b && IDX.brewery.get(b.breweryId);
-  return `<a class="sk" href="${U('sake', s.id)}">${okImg(s.image) ? `<img src="${esc(asset(s.image))}" alt="${esc(sakeName(s))}" loading="lazy">` : '<span class="sk-ph" aria-hidden="true">酒</span>'}
+  return `<a class="sk" href="${U('sake', s.id)}">${okImg(s.image) ? `<img src="${esc(asset(s.image))}" alt="${esc(sakeName(s))}" loading="lazy">` : `<img class="sk-ph" src="${BASE}assets/noimg-card.jpg" alt="" aria-hidden="true" loading="lazy">`}
     <span class="sk-t"><b>${esc(sakeName(s))}</b><span>${[s.grade, bw && Z(bw)].filter(Boolean).map(esc).join('・')}</span>${s.summary ? `<span class="sk-d">${esc(s.summary)}</span>` : ''}</span>
     ${s.score != null ? `<span class="sk-s"><b>${s.score}</b><small>毛哥評分</small></span>` : ''}</a>`;
 }
@@ -1050,7 +1050,7 @@ function pageSake(id) {
   const others = (IDX.sakesByBrand.get(s.brandId) || []).filter(x => x.id !== id);
   return `<section class="band"><div class="wrap">
     <p class="crumbs">${bw ? `<a href="${U('area', bw.areaId)}">${areaName(bw.areaId)}</a> › <a href="${U('brewery', bw.id)}">${esc(Z(bw))}</a> › ` : ''}<a href="${U('brand', b.id)}">${esc(Z(b))}</a></p>
-    <div class="sake-hero">${okImg(s.image) ? `<img class="sake-img" src="${esc(asset(s.image))}" alt="${esc(sakeName(s))}">` : '<div class="sake-img sake-ph" aria-hidden="true"><span>酒</span><small>照片整理中</small></div>'}
+    <div class="sake-hero">${okImg(s.image) ? `<img class="sake-img" src="${esc(asset(s.image))}" alt="${esc(sakeName(s))}">` : `<div class="sake-img sake-ph" aria-hidden="true"><img src="${BASE}assets/noimg.jpg" alt="" width="900" height="600"><small>照片整理中</small></div>`}
       <div><h1>${esc(sakeName(s))}</h1><p class="lede">${[s.grade, bw && Z(bw), bw && Z(IDX.area.get(bw.areaId))].filter(Boolean).map(esc).join('・')}</p>
       ${s.summary ? `<p class="sake-sum">${esc(s.summary)}</p>` : ''}
       ${s.comment ? `<div class="sake-cmt"><h3>毛哥評論</h3><p>${esc(s.comment)}</p></div>` : ''}
