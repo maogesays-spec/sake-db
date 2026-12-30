@@ -364,7 +364,7 @@ function socialHtml() {
       <div class="ft-line-t"><b>加入毛哥說 LINE</b><span>新酒介紹・活動消息${L.id ? `・${esc(L.id)}` : ''}</span>
       <a class="line-btn" href="${esc(L.addFriendUrl)}" target="_blank" rel="noopener">${LINE_ICON}<span>加入好友</span></a></div></div>` : '';
   return `<div class="ft">
-    <div class="ft-brand"><div class="ft-id"><img src="${BASE}assets/logo-128.png" width="30" height="56" alt="毛哥說"><div><b>杉玉錄</b><span>毛哥說的日本酒資料庫</span></div></div>
+    <div class="ft-brand"><div class="ft-id"><img src="${BASE}assets/logo-sugidama.png" width="155" height="192" alt="杉玉錄"><div><b>杉玉錄</b><span>毛哥說的日本酒資料庫</span></div></div>
       ${pills ? `<div class="sns-row" aria-label="毛哥說社群">${pills}</div>` : ''}</div>
     ${line}</div>`;
 }
