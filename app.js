@@ -1398,21 +1398,27 @@ function labelResult(j) {
   ga('label_scan', { found: own.length || cs.length ? 1 : 0, kind });
   const tag = kind !== 'sake' ? `<span class="muted">（${LABEL_KIND[kind]}）</span>` : '';
   let h = `<p class="scan-msg${own.length || cs.length ? ' ok' : ''}">AI 讀到：${esc(seen || '（看不清楚）')}${tag}</p>`;
-  if (cs.length) {
-    h += cs[0].best ? '<p>最可能是這支（酒標上沒有讀到精米步合、酒精度可以核對，請確認是不是你手上的酒）：</p>' : `<p>${own.length ? '可能是這幾支，點你手上那支：' : '依製造者和規格，可能是這幾支，點你手上那支：'}</p>`;
-    h += `<ul class="scan-hits">${cs.map(c => `<li><a href="${U('sake', c.id)}">${esc(c.brewery)}｜${esc(c.brand)}｜${esc(c.name)}</a>${c.specs && c.specs.length ? `<span class="muted">（${esc(c.specs.join('、'))}吻合）</span>` : ''}</li>`).join('')}</ul>`;
-  }
+  const li2 = c => `<li><a href="${U('sake', c.id)}">${esc(c.brewery)}｜${esc(c.brand)}｜${esc(c.name)}</a>${c.specs && c.specs.length ? `<span class="muted">（${esc(c.specs.join('、'))}吻合）</span>` : ''}</li>`;
+  const backBtn = (j.photos || 1) < 2 && LABEL_FRONT ? '<p class="scan-back"><label class="btn">再拍一張背標，辨識更準<input type="file" accept="image/*" capture="environment" id="scan-back-file" hidden></label><br><span class="muted" style="font-size:13px">背標印有製造者、精米步合、酒精度，會和剛剛的正面一起判斷。</span></p>' : '';
+  if (cs.length && cs[0].best) {
+    // 品名唯一對上、但沒有規格可以核對：大大顯示這一支，請使用者確認
+    const b0 = IDX.sake.get(cs[0].id);
+    h += `<p>最可能是這支：<b>${esc(cs[0].brewery)}｜${esc(cs[0].brand)}｜${esc(cs[0].name)}</b></p><div class="sks one">${sakeCard(b0)}</div><p class="muted" style="font-size:13px">酒標上沒有讀到精米步合、酒精度可以核對，請確認是不是你手上的酒。</p>`;
+    if (cs.length > 1) h += `<p>其他可能：</p><ul class="scan-hits">${cs.slice(1).map(li2).join('')}</ul>`;
+  } else if (cs.length) h += `<p>${own.length ? '可能是這幾支，點你手上那支：' : '依製造者和規格，可能是這幾支，點你手上那支：'}</p><ul class="scan-hits">${cs.map(li2).join('')}</ul>`;
+  if (cs.length) h += backBtn;
   if (own.length) h += `<p>${own.length > 1 ? '可能是這幾個銘柄：' : '對應的銘柄：'}</p>${ul(own)}`;
   // 分不出是哪一支：列出這個銘柄已收錄的酒款讓使用者自己點，不硬猜
   const list = own.length ? (IDX.sakesByBrand.get(own[0].id) || []) : [];
-  if (list.length) h += `<p>${cs.length ? '都不是的話，這個銘柄收錄的酒款：' : '是哪一支？點你手上的酒款：'}</p><div class="sks">${list.slice(0, 12).map(sakeCard).join('')}</div>`;
+  if (list.length && cs.length) h += `<details class="scan-more"><summary>都不是？看這個銘柄收錄的 ${list.length} 支酒款</summary><div class="sks">${list.slice(0, 30).map(sakeCard).join('')}</div></details>`;
+  else if (list.length) h += `<p>是哪一支？點你手上的酒款：</p><div class="sks">${list.slice(0, 12).map(sakeCard).join('')}</div>`;
   if (own.length && j.drafted) h += '<p class="muted">這支酒款杉玉錄還沒收錄，已經記下來，整理後會上架。</p>';
   if (own.length && j.needName) h += LABEL_HINT;
   else if (!own.length && !cs.length && !r.brand && (r.grade || r.name)) h += `<p>只讀到「${esc(r.grade || r.name)}」這類酒的類型，全日本有幾百家都這樣寫，分不出是哪一家。請拍銘柄（通常是直書的漢字，字不一定最大）或背標的製造者。</p>`;
   else if (!cs.length) h += `<p>杉玉錄還沒有收錄這款${kind === 'sake' ? '' : LABEL_KIND[kind]}。${r.brand ? `可以試試<a href="${U('search')}?q=${encodeURIComponent(r.brand)}">搜尋「${esc(r.brand)}」</a>。` : ''}</p>`;
   if (same.length) h += `<p>${own.length ? '同一間酒造的其他銘柄：' : '同一間酒造的日本酒：'}</p>${ul(same)}`;
   // 背標印有製造者、精米步合、酒精度：和剛剛的正面一起判斷
-  if ((j.photos || 1) < 2 && LABEL_FRONT) h += '<p class="scan-back"><label class="btn">再拍一張背標，辨識更準<input type="file" accept="image/*" capture="environment" id="scan-back-file" hidden></label><br><span class="muted" style="font-size:13px">背標印有製造者、精米步合、酒精度，會和剛剛的正面一起判斷。</span></p>';
+  if (!cs.length) h += backBtn;
   if (ms.length || cs.length) h += '<p class="muted" style="font-size:13px">AI 辨識可能有誤，請以酒標為準。</p>';
   out.innerHTML = h;
   const bf = document.getElementById('scan-back-file');

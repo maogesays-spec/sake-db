@@ -715,3 +715,4 @@ button.btn-join{border:0;font:inherit;font-weight:700;cursor:pointer}
 
 .facts b.long{font-size:17px;line-height:1.4;font-family:inherit}
 .scan-back{margin:18px 0 8px}.scan-back .btn{display:inline-flex;align-items:center;justify-content:center;background:transparent;color:var(--ink);border:1px solid var(--ink)}
+.scan-more{margin:16px 0}.scan-more summary{cursor:pointer;color:var(--accent,#b8321f);padding:8px 0}
