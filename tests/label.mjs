@@ -118,7 +118,10 @@ try {
   rd('山廃純米 精米歩合60% 720ml 2026'); r = await send(); t('酒標印的精米步合、容量、年份不影響命中', r.j.sake?.id === '000144-004', JSON.stringify(r.j.sake));
   rd('山廃純米 無濾過生原酒'); r = await send(); t('選最具體的那一支', r.j.sake?.id === '000144-005', JSON.stringify(r.j.sake));
   rd('無濾過'); r = await send(); t('只讀到一部分且只有一支包含時命中', r.j.sake?.id === '000144-005', JSON.stringify(r.j.sake));
-  sql("DELETE FROM sakes WHERE id IN ('000144-004', '000144-005')");
+  sql("INSERT INTO sakes (id, seq, brand_id, name, notes) VALUES ('000144-006', 5, 144, '大吟釀', ''), ('000144-007', 6, 144, '純米大吟釀', '')");
+  rd('大吟', { grade: '', confidence: 'medium' }); r = await send(); t('酒標簡寫「大吟」對到大吟釀、不是純米大吟釀', r.j.sake?.id === '000144-006', JSON.stringify(r.j.sake));
+  rd('純大吟', { grade: '' }); r = await send(); t('簡寫「純大吟」對到純米大吟釀', r.j.sake?.id === '000144-007', JSON.stringify(r.j.sake));
+  sql("DELETE FROM sakes WHERE id IN ('000144-004', '000144-005', '000144-006', '000144-007')");
   rd('本丸', { grade: '特別本醸造' }); r = await send(); t('沒有數字的酒款也能命中', r.j.sake?.id === '000144-003', JSON.stringify(r.j.sake));
   rd('純米大吟醸 45', { confidence: 'low' }); r = await send(); t('看不清楚時不猜酒款', r.j.sake === null && !r.j.drafted, JSON.stringify(r.j));
   rd('純米大吟醸 4?', { name: '純米大吟醸' }); r = await send(); t('分不出 45 還是 39 時不硬猜', r.j.sake === null && r.j.matches[0].id === 144, JSON.stringify(r.j));

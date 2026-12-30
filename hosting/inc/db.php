@@ -67,8 +67,12 @@ function sake_tw(string $s): string { return strtr($s, ['醸' => '釀', '桜' =>
 // 店家自己貼的條碼（開頭 2 或 02）不是酒本身的 JAN
 function sake_jan_store(string $j): bool { return (strlen($j) === 13 && $j[0] === '2') || (strlen($j) === 13 && substr($j, 0, 2) === '02') || (strlen($j) === 8 && $j[0] === '2'); }
 // 比對用：全形轉半形、去空白與符號、統一新舊字體、小寫
+// 酒標常見的特定名稱簡寫：純大吟→純米大吟釀、大吟→大吟釀、純吟→純米吟釀、特純→特別純米、特本→特別本釀造
+function sake_abbr(string $s): string {
+  return (string)preg_replace(['/純大吟(?![醸釀])/u', '/(?<![純米])大吟(?![醸釀])/u', '/純吟(?![醸釀])/u', '/特純(?!米)/u', '/特本(?![醸釀])/u'], ['純米大吟釀', '大吟釀', '純米吟釀', '特別純米', '特別本釀造'], $s);
+}
 function sake_norm(string $s): string {
-  $s = mb_strtolower(sake_tw(sake_kanji_num(mb_convert_kana($s, 'asKV', 'UTF-8'))), 'UTF-8');
+  $s = mb_strtolower(sake_abbr(sake_tw(sake_kanji_num(mb_convert_kana($s, 'asKV', 'UTF-8')))), 'UTF-8');
   return (string)preg_replace('/[\s\p{P}\p{S}]+/u', '', $s);
 }
 // 酒款名裡的數字（45、23%，以及「二割三分」「三割九分」這種寫法），用來分辨 45 和 39
