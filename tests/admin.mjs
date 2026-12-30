@@ -2,7 +2,6 @@
 import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { join } from 'node:path';
-import { readFileSync, writeFileSync } from 'node:fs';
 import { ROOT, URL0, sql, setup, pass, config, t, Browser, code, wrong, settle, login, secretOf, codesOf, fresh, serve, finish } from './lib.mjs';
 
 config('');
