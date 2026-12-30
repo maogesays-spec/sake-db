@@ -18,6 +18,7 @@ function entities(): array {
       ['id', '酒款編號（存檔時自動產生：銘柄 6 位＋流水號 3 位，例 003338-001；會變成網址 /sake/編號/，之後不能改）', 'sakeid', false, null], ['brand_id', '所屬銘柄（輸入中文或日文名稱，點選後自動填入編號）', 'brand', true, null], ['name', '酒款名', 'text', true, 200],
       ['jan', 'JAN 條碼（選填：酒瓶背面條碼下方的 8 或 13 位數字，同一支酒不同容量填一個即可）', 'jan', false, 30], ['grade', '特定名稱', 'select', false, ['純米大吟釀', '大吟釀', '純米吟釀', '吟釀', '特別純米', '純米', '特別本釀造', '本釀造', '普通酒', '其他']],
       ['polish', '精米步合（%）', 'int', false, [1, 100]], ['abv', '酒精度（%，例 15 或 15-16）', 'abv', false, 10], ['ml', '容量（ml，例 720）', 'int', false, [50, 20000]], ['rice', '使用米（例 山田錦）', 'text', false, 100],
+      ['smv', '日本酒度（例 +3、-1.5）', 'smv', false, 10], ['acidity', '酸度（例 1.4）', 'acid', false, 10], ['yeast', '酵母（例 協会 9 號）', 'text', false, 100],
       ['summary', '簡易描述（一到兩句，酒款卡與酒款頁共用；資料不夠就留白）', 'text', false, 300],
       ['comment', '毛哥評論（一到兩句、毛哥第一人稱；沒喝過的只寫毛哥怎麼看）', 'text', false, 300], ['comment_on', '顯示毛哥評論（有寫評論才打開；關掉時酒款頁完全不出現這一區。另外要在「網站設定」打開毛哥評論總開關才會上線）', 'bool', false, null],
       ['score', '毛哥評分（0–100，沒喝過就留白）', 'int', false, [0, 100]], ['tasted_on', '品飲日期（例 2026-12-24）', 'date', false, 10], ['price', '參考價格（只存在後台，網站不顯示）', 'text', false, 100], ['featured', '代表酒款', 'bool', false, null], ['notes', '品飲筆記（長篇，選填）', 'area', false, 60000],
@@ -87,6 +88,8 @@ function read_fields(PDO $db, array $fields): array {
     if ($type === 'img' && !img_ok($v)) throw new DomainException("「{$label}」請填 https:// 網址或 data/uploads/檔名");
     if ($type === 'jan') { $v = (string)preg_replace('/[\s-]/', '', $v); if (!jan_ok($v)) throw new DomainException("「{$label}」要是 8、12 或 13 位數字，且最後一碼檢查碼要正確（請再對一次酒瓶上的數字）"); }
     if ($type === 'date' && !preg_match('/^\d{4}(-\d{2}){0,2}$/', $v)) throw new DomainException("「{$label}」格式例：2026-12-24");
+    if ($type === 'smv') { $v = str_replace(['＋', '－', '−', ' '], ['+', '-', '-', ''], $v); if (!preg_match('/^[+-]?\d{1,2}(\.\d)?$/', $v)) throw new DomainException("「{$label}」請填數字，例 +3 或 -1.5"); if ((float)$v > 0 && $v[0] !== '+') $v = '+' . $v; }
+    if ($type === 'acid' && !preg_match('/^\d(\.\d{1,2})?$/', $v)) throw new DomainException("「{$label}」請填數字，例 1.4");
     if ($type === 'abv') { $v = str_replace(['～', '~', '–', '%', ' '], ['-', '-', '-', '', ''], $v); if (!preg_match('/^\d{1,2}(\.\d)?(-\d{1,2}(\.\d)?)?$/', $v)) throw new DomainException("「{$label}」請填數字，例 15 或 15-16"); }
     $o[$c] = $v;
   }
@@ -154,12 +157,13 @@ function data_page(PDO $db, string $me, string $csrf, bool $isPost): void {
     $err = $GLOBALS['form_error'] ?? ''; $b = $tabs . '<p><a href="?p=data&amp;e=' . $e . '">← 回列表</a></p>' . ($err ? '<p class="msg bad">' . h($err) . '</p>' : '') . '<form method="post" enctype="multipart/form-data" class="card">' . $csrf . '<input type="hidden" name="id" value="' . ($new ? '' : h((string)$r[$key])) . '">';
     foreach ($x['fields'] as $f) { $v = $err ? ($f[2] === 'bool' ? isset($_POST[$f[0]]) : post($f[0], 60000)) : ($r[$f[0]] ?? ''); $b .= field_html($f, $v, !$new && $f[0] === $key); }
     $pend = $e === 'sakes' && !$new && ($r['status'] ?? '') === 'pending';
+    if ($e === 'sakes' && !$new && ($r['source'] ?? '') === 'musubi') $b = str_replace('<form method="post" enctype="multipart/form-data" class="card">', '<p class="msg">這支的規格來自酒結び石川縣開放資料（編號 ' . h((string)$r['source_id']) . '，CC BY 4.0），網站會標示出處。可以直接修改；重新匯入不會蓋掉你改的內容。</p><form method="post" enctype="multipart/form-data" class="card">', $b);
     if ($pend) $b = str_replace('<form method="post" enctype="multipart/form-data" class="card">', '<div class="card warn"><h2>待覆核：拍酒標辨識自動建立的草稿</h2><p>網友拍到這支酒款、杉玉錄還沒收錄，系統依 AI 讀到的酒標自動建立（被拍到 ' . (int)($r['seen'] ?? 0) . ' 次）。<b>還沒上架</b>，網站與 API 都看不到。請對照酒標核對銘柄和酒款名，補上規格後先按「儲存」，再按「准許上架」；不是正確的酒款就直接刪除。</p>'
       . '<form method="post">' . $csrf . '<input type="hidden" name="id" value="' . h((string)$r[$key]) . '"><button name="do" value="sake_approve" class="ok">准許上架</button></form></div><form method="post" enctype="multipart/form-data" class="card">', $b);
     page($x['title'] . ($new ? '：新增' : ($pend ? '：待覆核' : '')), $b . '<button name="do" value="data_save" class="ok">儲存</button></form>' . ($new ? '' : del_form($csrf, 'data_delete', (string)$r[$key])));
   }
   $b = $tabs . '<p><a href="?p=data&amp;e=' . $e . '&amp;id=new">＋ 新增</a></p>';
-  if ($e === 'sakes') { $np = (int)$db->query("SELECT COUNT(*) FROM sakes WHERE status = 'pending'")->fetchColumn(); if ($np) $b .= '<p class="msg">有 ' . $np . ' 支拍酒標辨識自動建立的酒款等你覆核（列在最上面，覆核後才會上架）。</p>'; $b .= '<p><a href="/manage/?p=labellog">看拍酒標紀錄 →</a></p>'; }
+  if ($e === 'sakes') { $np = (int)$db->query("SELECT COUNT(*) FROM sakes WHERE status = 'pending'")->fetchColumn(); if ($np) $b .= '<p class="msg">有 ' . $np . ' 支拍酒標辨識自動建立的酒款等你覆核（列在最上面，覆核後才會上架）。</p>'; $b .= '<p><a href="/manage/?p=labellog">看拍酒標紀錄 →</a>　<a href="/manage/?p=musubi">匯入酒結び開放資料 →</a></p>'; }
   $b .= '<table>';
   $ord = $e === 'sakes' ? "(status = 'pending') DESC, seen DESC, seq" : $x['order']; // 待覆核的排最上面，被拍越多次越前面
   foreach ($db->query("SELECT * FROM `$e` ORDER BY " . $ord) as $r) $b .= '<tr><td>' . (($r['status'] ?? '') === 'pending' ? '<span class="badge">待覆核・被拍 ' . (int)$r['seen'] . ' 次</span> ' : '') . '<a href="?p=data&amp;e=' . $e . '&amp;id=' . h(rawurlencode((string)$r[$key])) . '">' . h(implode('｜', array_filter(array_map(function ($c) use ($r) { return (string)$r[$c]; }, $x['name']), 'strlen'))) . '</a></tr>';
@@ -486,4 +490,52 @@ function label_log_page(PDO $db): void {
     $b .= '<tr><td>' . h(substr((string)$r['at'], 5, 11)) . '</td><td>' . ($r['src'] === 'line' ? 'LINE' : '網站') . '</td><td>' . h($read !== '' ? $read : '（看不清楚）') . '<br><small>' . h(($K[$r['kind']] ?? $r['kind']) . '・' . ($C[$r['confidence']] ?? '')) . '</small></td><td>' . $res . '</td></tr>';
   }
   page('拍酒標紀錄', $b . '</table></div>');
+}
+
+// ---- 匯入酒結び（Sake-Musubi）石川縣開放資料：先預覽、按確認才匯入 ----
+function musubi_page(PDO $db, string $me, string $csrf): void {
+  require_once dirname(__DIR__) . '/inc/musubi.php';
+  $do = $_SERVER['REQUEST_METHOD'] === 'POST' ? post('do', 30) : '';
+  $load = function (): string { // 上傳檔案優先，沒有就從酒結び下載
+    $f = $_FILES['musubi_file'] ?? null;
+    if (is_array($f) && ($f['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE) {
+      if ($f['error'] !== UPLOAD_ERR_OK || !is_uploaded_file($f['tmp_name']) || $f['size'] > MUSUBI_MAX_BYTES) throw new DomainException('檔案沒有上傳成功（上限 10 MB）');
+      return (string)file_get_contents($f['tmp_name']);
+    }
+    return musubi_fetch();
+  };
+  $b = '<div class="card"><h2>酒結び石川縣開放資料</h2><p>石川縣約 770 支酒款的規格（特定名稱、精米步合、酒精度、日本酒度、酸度、酵母、容量、使用米）。授權 CC BY 4.0：網站的酒款頁與服務條款會標示出處。</p>'
+    . '<ul><li>只匯能對回杉玉錄既有銘柄的酒款；對不上的列出來，不硬湊。</li><li>已經匯過的（以酒結び編號辨認）會跳過，不會重複、也不會蓋掉後台改過的內容。</li><li>簡易描述留白、毛哥評論關閉；匯入後就上架（網站' . site_eta() . '更新）。</li><li>網站不顯示「蔵元確認」，也不說是酒造官方數據。</li></ul>'
+    . '<p>已匯入 <b>' . count(musubi_have($db)) . '</b> 支。</p>'
+    . '<form method="post" enctype="multipart/form-data">' . $csrf . '<label>主機下載不到時，可以先用電腦下載 <a href="' . h(MUSUBI_URL) . '" target="_blank" rel="noopener">sake_ishikawa.json</a> 再上傳（選填）<input type="file" name="musubi_file" accept=".json,application/json"></label>'
+    . '<button name="do" value="musubi_preview">讀取最新資料並預覽</button></form></div>';
+  if ($do === 'musubi_preview' || $do === 'musubi_import') {
+    try { $plan = musubi_plan($db, musubi_parse($load())); }
+    catch (DomainException $e) { page('匯入酒結び', '<p class="msg bad">' . h($e->getMessage()) . '</p>' . $b); }
+    $have = musubi_have($db); $new = array_values(array_filter($plan['rows'], function ($r) use ($have) { return !isset($have[$r['source_id']]); }));
+    if ($do === 'musubi_import') {
+      if ((string)count($new) !== post('expect', 10)) go('p=musubi', '資料在預覽後有變動，請重新預覽再匯入。');
+      $db->beginTransaction();
+      try { $n = musubi_import($db, $plan); audit_any($db, $me, '匯入酒結び酒款', 'musubi:' . $plan['version'], null, ['added' => $n, 'version' => $plan['version']]); $db->commit(); }
+      catch (Throwable $e) { $db->rollBack(); go('p=musubi', '沒有匯入：' . ($e instanceof DomainException ? $e->getMessage() : '資料庫發生錯誤') . '。'); }
+      go('p=data&e=sakes', "已匯入 {$n} 支酒結び酒款，網站" . site_eta() . '自動更新。');
+    }
+    $byb = []; foreach ($new as $r) $byb[$r['brand']] = ($byb[$r['brand']] ?? 0) + 1; arsort($byb);
+    $pv = '<div class="card"><h2>預覽（資料版本 ' . h($plan['version']) . '）</h2><p>對得上銘柄 <b>' . count($plan['rows']) . '</b> 支，其中新的 <b>' . count($new) . '</b> 支、已匯過 ' . (count($plan['rows']) - count($new)) . ' 支；對不上 <b>' . count($plan['miss']) . '</b> 支。</p>';
+    if ($new) {
+      $pv .= '<p>新酒款分屬 ' . count($byb) . ' 個銘柄：' . h(implode('、', array_map(function ($k, $v) { return "$k $v"; }, array_keys($byb), $byb))) . '</p>';
+      $pv .= '<details><summary>看前 30 支會怎麼存</summary><table><tr><th>銘柄</th><th>酒款名</th><th>規格</th><th>酒結び原名</th></tr>';
+      foreach (array_slice($new, 0, 30) as $r) $pv .= '<tr><td>' . h($r['brand']) . '</td><td>' . h($r['name']) . '</td><td>' . h(implode('・', array_filter([$r['grade'], $r['polish'] !== null ? '精米' . $r['polish'] . '%' : '', $r['abv'] !== '' ? $r['abv'] . '%' : '', $r['smv'] !== '' ? '日本酒度' . $r['smv'] : '', $r['ml'] ? $r['ml'] . 'ml' : '']))) . '</td><td><small>' . h($r['orig']) . '</small></td></tr>';
+      $pv .= '</table></details>';
+      $pv .= '<form method="post" enctype="multipart/form-data">' . $csrf . '<input type="hidden" name="expect" value="' . count($new) . '"><p>確認後會重新下載一次再匯入' . (isset($_FILES['musubi_file']) && ($_FILES['musubi_file']['error'] ?? 4) === UPLOAD_ERR_OK ? '（剛才是上傳檔案的話，請再選一次同一個檔案）<input type="file" name="musubi_file" accept=".json,application/json">' : '') . '。</p><button name="do" value="musubi_import" class="ok">確認匯入 ' . count($new) . ' 支</button></form>';
+    } else $pv .= '<p class="msg">沒有新的酒款需要匯入。</p>';
+    if ($plan['miss']) {
+      $g = []; foreach ($plan['miss'] as $m) $g[$m['brewery'] . '｜' . $m['why']][] = $m['name']; uasort($g, function ($a, $b) { return count($b) <=> count($a); });
+      $pv .= '<details><summary>對不上的 ' . count($plan['miss']) . ' 支（多半是 Sakenowa 沒有收錄這個銘柄）</summary>';
+      foreach ($g as $k => $v) $pv .= '<p><b>' . h($k) . '</b>（' . count($v) . ' 支）：' . h(implode('、', $v)) . '</p>';
+      $pv .= '</details>';
+    }
+    page('匯入酒結び：預覽', $pv . '</div>' . $b);
+  }
+  page('匯入酒結び', $b);
 }

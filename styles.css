@@ -712,3 +712,5 @@ button.btn-join{border:0;font:inherit;font-weight:700;cursor:pointer}
 .scan-hint svg{width:100%;max-width:420px;height:auto;display:block;color:var(--ink)}
 .scan-hint .hl{fill:none;stroke:var(--seal);stroke-width:2.5}.scan-hint .hls{stroke:var(--seal)}.scan-hint .hlt{fill:var(--seal)}
 .scan-hint .lb{fill:currentColor;fill-opacity:.85}.scan-hint .lbt{fill:var(--bg)}.scan-hint .mt{fill:var(--mute)}
+
+.facts b.long{font-size:17px;line-height:1.4;font-family:inherit}

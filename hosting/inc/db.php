@@ -37,7 +37,10 @@ function sakes_ready(PDO $db): void {
   if (!$db->query("SHOW COLUMNS FROM sakes LIKE 'jan'")->fetch()) $db->exec("ALTER TABLE sakes ADD COLUMN jan VARCHAR(14) NOT NULL DEFAULT '' AFTER name");
   // 酒款層欄位：酒精度、容量、使用米、簡易描述、毛哥評論＋顯示開關
   $add = ['abv' => "VARCHAR(10) NOT NULL DEFAULT ''", 'ml' => 'INT NULL', 'rice' => "VARCHAR(100) NOT NULL DEFAULT ''", 'summary' => "VARCHAR(300) NOT NULL DEFAULT ''", 'comment' => "VARCHAR(300) NOT NULL DEFAULT ''", 'comment_on' => 'TINYINT(1) NOT NULL DEFAULT 0',
-    'status' => "VARCHAR(10) NOT NULL DEFAULT 'live'", 'seen' => 'INT NOT NULL DEFAULT 0'];
+    'status' => "VARCHAR(10) NOT NULL DEFAULT 'live'", 'seen' => 'INT NOT NULL DEFAULT 0',
+    // 日本酒度、酸度、酵母、味道 7 軸（JSON）、資料來源（空白＝自建、musubi＝酒結び）與對方編號
+    'smv' => "VARCHAR(10) NOT NULL DEFAULT ''", 'acidity' => "VARCHAR(10) NOT NULL DEFAULT ''", 'yeast' => "VARCHAR(100) NOT NULL DEFAULT ''", 'taste' => "VARCHAR(200) NOT NULL DEFAULT ''",
+    'source' => "VARCHAR(10) NOT NULL DEFAULT ''", 'source_id' => "VARCHAR(20) NOT NULL DEFAULT ''"];
   foreach ($add as $c => $t) if (!$db->query("SHOW COLUMNS FROM sakes LIKE '$c'")->fetch()) $db->exec("ALTER TABLE sakes ADD COLUMN `$c` $t"); // 欄位名稱與型別只取自上面的固定清單
   $done = true;
 }
@@ -59,7 +62,8 @@ function jan_ok(string $v): bool {
 const SAKE_GRADE_JA = ['純米大吟醸' => '純米大吟釀', '純米大吟釀' => '純米大吟釀', '大吟醸' => '大吟釀', '大吟釀' => '大吟釀', '純米吟醸' => '純米吟釀', '純米吟釀' => '純米吟釀', '吟醸' => '吟釀', '吟釀' => '吟釀',
   '特別純米' => '特別純米', '純米' => '純米', '特別本醸造' => '特別本釀造', '特別本釀造' => '特別本釀造', '本醸造' => '本釀造', '本釀造' => '本釀造', '普通酒' => '普通酒'];
 // 日本新字體 → 繁體（只換酒標常見的幾個字，其餘照酒標原樣，方便對照）
-function sake_tw(string $s): string { return strtr($s, ['醸' => '釀', '桜' => '櫻', '伝' => '傳', '蔵' => '藏', '剤' => '劑', '鉄' => '鐵', '竜' => '龍']); }
+function sake_tw(string $s): string { return strtr($s, ['醸' => '釀', '桜' => '櫻', '伝' => '傳', '蔵' => '藏', '剤' => '劑', '鉄' => '鐵', '竜' => '龍',
+  '県' => '縣', '会' => '會', '号' => '號', '栄' => '榮', '万' => '萬', '産' => '產', '廃' => '廢', '気' => '氣', '穂' => '穗', '沢' => '澤', '国' => '國', '黒' => '黑', '辺' => '邊', '雑' => '雜', '発' => '發', '芸' => '藝', '楽' => '樂', '鶴' => '鶴', '酔' => '醉', '仏' => '佛', '徳' => '德', '静' => '靜', '恵' => '惠', '巻' => '卷', '戸' => '戶', '浜' => '濱', '広' => '廣', '関' => '關', '晩' => '晚', '単' => '單', '亀' => '龜', '帰' => '歸', '囲' => '圍', '処' => '處', '薬' => '藥', '鋳' => '鑄', '満' => '滿', '与' => '與', '銭' => '錢', '弐' => '貳', '参' => '參', '拝' => '拜', '歳' => '歲', '殻' => '殼', '粋' => '粹', '験' => '驗', '転' => '轉', '軽' => '輕', '絵' => '繪', '継' => '繼', '続' => '續', '総' => '總', '緑' => '綠', '縁' => '緣', '桧' => '檜', '焼' => '燒', '覚' => '覺', '観' => '觀', '駅' => '驛', '鉱' => '礦', '経' => '經', '頼' => '賴', '顔' => '顏', '齢' => '齡', '収' => '收', '庁' => '廳', '舗' => '舖', '芦' => '蘆']); }
 // 店家自己貼的條碼（開頭 2 或 02）不是酒本身的 JAN
 function sake_jan_store(string $j): bool { return (strlen($j) === 13 && $j[0] === '2') || (strlen($j) === 13 && substr($j, 0, 2) === '02') || (strlen($j) === 8 && $j[0] === '2'); }
 // 比對用：全形轉半形、去空白與符號、統一新舊字體、小寫

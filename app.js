@@ -148,7 +148,9 @@ async function load() {
         video: /^https:\/\/(www\.|m\.)?(youtube\.com|youtu\.be|tiktok\.com|instagram\.com|facebook\.com|threads\.net)\//.test(video) ? video : '',
         date: /^\d{4}(-\d{2}){0,2}$/.test(str(s.date)) ? str(s.date) : '', featured: s.featured === true,
         abv: /^\d{1,2}(\.\d)?(-\d{1,2}(\.\d)?)?$/.test(str(s.abv)) ? str(s.abv) : '', ml: Number.isInteger(num(s.ml)) && num(s.ml) >= 50 && num(s.ml) <= 20000 ? num(s.ml) : null,
-        rice: str(s.rice), summary: str(s.summary), comment: str(s.comment) });
+        rice: str(s.rice), summary: str(s.summary), comment: str(s.comment),
+        smv: /^[+-]?\d{1,2}(\.\d)?$/.test(str(s.smv)) ? str(s.smv) : '', acidity: /^\d(\.\d{1,2})?$/.test(str(s.acidity)) ? str(s.acidity) : '', yeast: str(s.yeast).slice(0, 100),
+        source: s.source === 'musubi' ? 'musubi' : '' });
     }
   } catch (e) { } })());
   // 選填：台灣販售店家（後台「台灣店家」）
@@ -643,7 +645,7 @@ function pagePrivacy() {
     <ul><li><b>字型</b>：本站使用 Google Fonts 顯示字型，您的瀏覽器會向 Google 伺服器下載字型檔。</li>
     <li><b>廣告與外部連結</b>：本站廣告與贊助內容為圖片或文字連結，不使用廣告追蹤程式。點擊後會前往廣告主、LINE、Facebook、YouTube、TikTok 等網站，這些網站依各自的隱私權政策處理您的資料。</li>
     <li><b>毛哥說 LINE 官方帳號自動回覆</b>：您傳給毛哥說 LINE 官方帳號的文字或位置訊息，由 LINE 轉送到本站主機，只用來查詢並回覆清酒資訊與附近店家。本站主機不記錄、不儲存訊息內容、位置或 LINE 使用者識別碼；位置只用來計算與店家的距離。LINE 平台本身依 <a href="https://line.me/zh-hant/terms/policy/" target="_blank" rel="noopener">LINE 隱私權政策</a>處理您的資料。</li>
-    <li><b>酒類資料</b>：酒造、銘柄、排名與風味資料來自 <a href="https://sakenowa.com" target="_blank" rel="noopener">Sakenowa 資料計畫</a>，於本站建置時取得，瀏覽時不會將您的資料傳給 Sakenowa。</li></ul>
+    <li><b>酒類資料</b>：酒造、銘柄、排名與風味資料來自 <a href="https://sakenowa.com" target="_blank" rel="noopener">Sakenowa 資料計畫</a>，於本站建置時取得，瀏覽時不會將您的資料傳給 Sakenowa。部分酒款規格來自酒結び石川縣開放資料，同樣於建置時取得。</li></ul>
     <h2>聯絡方式</h2>
     <p>對本說明有任何疑問，請使用<a href="${U('contact')}?t=privacy">聯絡頁</a>，或來信：${okMail(c.email) ? `<a href="mailto:${esc(c.email)}?subject=${encodeURIComponent('杉玉錄 隱私權詢問')}">${esc(c.email)}</a>` : '本站社群帳號'}。</p>
     <h2>修訂</h2>
@@ -661,6 +663,7 @@ function pageTerms() {
     <p>依法未滿 18 歲不得飲酒或購買酒類。禁止酒駕，飲酒過量，有害健康。透過本站或 API 取得的資訊，若用於對外顯示，請一併標示飲酒警語。</p>
     <h2>三、資料來源與正確性</h2>
     <ul><li>酒造、銘柄、人氣排名與風味資料來自 <a href="https://sakenowa.com" target="_blank" rel="noopener">Sakenowa 資料計畫</a>，依其授權條款使用。</li>
+    <li>部分酒款規格（石川縣）來自 <a href="https://www.find-sake.me/open-data/" target="_blank" rel="noopener">酒結び（Sake-Musubi）「石川県のお酒 味わいデータ（オープンデータ）」</a>，依 <a href="https://creativecommons.org/licenses/by/4.0/deed.zh-hant" target="_blank" rel="noopener">CC BY 4.0</a> 授權使用；杉玉錄轉換為繁體中文並整理格式。這些數值不是酒造官方數據，也不代表酒結び或酒造為本站背書。</li>
     <li>得獎紀錄由杉玉錄整理，附原始來源；毛哥說評分與配餐建議為個人品飲意見。</li>
     <li>店家資訊由店家提供或杉玉錄整理，實際庫存、價格與營業資訊請以店家為準。</li>
     <li>本站盡力維持資料正確，但不保證完整、即時或無誤，也不對使用資訊造成的結果負責。</li></ul>
@@ -1038,6 +1041,8 @@ function sakeCard(s) {
     <span class="sk-t"><b>${esc(sakeName(s))}</b><span>${[s.grade, bw && Z(bw)].filter(Boolean).map(esc).join('・')}</span>${s.summary ? `<span class="sk-d">${esc(s.summary)}</span>` : ''}</span>
     ${s.score != null ? `<span class="sk-s"><b>${s.score}</b><small>毛哥評分</small></span>` : ''}</a>`;
 }
+// 酒結び開放資料的出處標示（CC BY 4.0）：不暗示對方或酒造背書、不說是酒造官方數據
+const MUSUBI_CREDIT = '<p class="muted src-credit" style="font-size:13px">酒款規格資料來源：<a href="https://www.find-sake.me/open-data/" target="_blank" rel="noopener">酒結び（Sake-Musubi）石川縣開放資料</a>，<a href="https://creativecommons.org/licenses/by/4.0/deed.zh-hant" target="_blank" rel="noopener">CC BY 4.0</a>。杉玉錄轉換為繁體中文並整理格式，數值不是酒造官方數據。</p>';
 function pageSake(id) {
   const s = IDX.sake.get(id); if (!s) return notFound();
   const b = IDX.brand.get(s.brandId), bw = IDX.brewery.get(b.breweryId), aw = sakeAwards(s);
@@ -1050,12 +1055,13 @@ function pageSake(id) {
       ${s.summary ? `<p class="sake-sum">${esc(s.summary)}</p>` : ''}
       ${s.comment ? `<div class="sake-cmt"><h3>毛哥評論</h3><p>${esc(s.comment)}</p></div>` : ''}
       ${(() => { // 有資料才顯示，缺的欄位整欄不出現
-        const f = [[s.polish != null && s.polish + '%', '精米步合'], [s.abv && s.abv + '%', '酒精度'], [s.ml && s.ml + ' ml', '容量'], [s.rice, '使用米'], [s.date, '品飲日期']].filter(x => x[0]);
+        const f = [[s.polish != null && s.polish + '%', '精米步合'], [s.abv && s.abv + '%', '酒精度'], [s.ml && s.ml + ' ml', '容量'], [s.smv, '日本酒度'], [s.acidity, '酸度'], [s.rice, '使用米'], [s.yeast, '酵母'], [s.date, '品飲日期']].filter(x => x[0]);
         const sc = s.score != null ? `<div class="sake-score"><b>${s.score}</b><span>毛哥評分／100（這支酒款）${rank ? `・評分榜第 ${rank} 名` : ''}</span></div>` : '';
-        return sc || f.length ? `<div class="facts">${sc}${f.map(([v, l]) => `<div><b>${esc(v)}</b><span>${l}</span></div>`).join('')}</div>` : ''; })()}
+        return sc || f.length ? `<div class="facts">${sc}${f.map(([v, l]) => `<div><b${String(v).length > 7 ? ' class="long"' : ''}>${esc(v)}</b><span>${l}</span></div>`).join('')}</div>` : ''; })()}
       ${(() => { const o = IDX.overall.get(b.id), ar = IDX.areaRank.get(b.id), sc = o?.score ?? ar?.score;
         return sc != null ? `<p class="sake-bscore"><b>${Number(sc).toFixed(2)}</b> <span>銘柄評分（${esc(Z(b))} 整個銘柄的 Sakenowa 人氣分數${o ? `・全國 ${o.rank} 位` : ar ? `・縣內 ${ar.rank} 位` : ''}，不是這支酒款的分數）</span></p>` : ''; })()}
       <p class="muted" style="font-size:13px">酒款編號 ${esc(s.id)}${s.jan ? `　JAN 條碼 ${esc(s.jan)}` : ''}</p>
+      ${s.source === 'musubi' ? MUSUBI_CREDIT : ''}
       ${s.notes ? `<h3>毛哥說品飲筆記</h3><div class="intro">${paras(s.notes)}</div>` : ''}
       ${s.video ? `<p><a class="btn-video" href="${esc(s.video)}" target="_blank" rel="noopener">▶ 看毛哥說的影片</a></p>` : ''}
       ${aw.length ? `<h3>得獎紀錄</h3><ul class="rank">${aw.map(a => `<li><span class="n" style="font-size:15px">${esc(a.year)}</span><span><span class="nm">${esc(a.competition)}</span><span class="sub">${esc(a.award)}・${esc(a.product)}</span></span></li>`).join('')}</ul>` : ''}

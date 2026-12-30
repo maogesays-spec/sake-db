@@ -74,7 +74,10 @@ CREATE TABLE IF NOT EXISTS sakes (
   abv VARCHAR(10) NOT NULL DEFAULT '', ml INT NULL, rice VARCHAR(100) NOT NULL DEFAULT '', -- 酒精度（例 15、15-16）、容量、使用米
   summary VARCHAR(300) NOT NULL DEFAULT '',                                                -- 簡易描述（酒款卡與酒款頁共用）
   comment VARCHAR(300) NOT NULL DEFAULT '', comment_on TINYINT(1) NOT NULL DEFAULT 0,       -- 毛哥評論：有寫且打開才公開
-  status VARCHAR(10) NOT NULL DEFAULT 'live', seen INT NOT NULL DEFAULT 0                  -- pending＝拍酒標辨識自動建的草稿，覆核後才上架；seen＝被拍到幾次
+  status VARCHAR(10) NOT NULL DEFAULT 'live', seen INT NOT NULL DEFAULT 0,                 -- pending＝拍酒標辨識自動建的草稿，覆核後才上架；seen＝被拍到幾次
+  smv VARCHAR(10) NOT NULL DEFAULT '', acidity VARCHAR(10) NOT NULL DEFAULT '', yeast VARCHAR(100) NOT NULL DEFAULT '', -- 日本酒度、酸度、酵母
+  taste VARCHAR(200) NOT NULL DEFAULT '',                                                   -- 味道 7 軸（酒結び估算，JSON）
+  source VARCHAR(10) NOT NULL DEFAULT '', source_id VARCHAR(20) NOT NULL DEFAULT ''        -- 資料來源：空白＝自建、musubi＝酒結び（CC BY 4.0）
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- 店家：review_status 是審核狀態，enabled 是上下架，兩者都通過才公開
