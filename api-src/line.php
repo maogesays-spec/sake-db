@@ -269,18 +269,26 @@ function labelReply(PDO $db, string $userId, string $bytes): string {
     return "🍶 找到了：{$nm} {$sk['name']}" . ($info ? "\n" . implode('・', $info) : '') . (!empty($sk['summary']) ? "\n" . $sk['summary'] : '')
       . "\n\n酒款介紹👉 " . url('sake', $sk['id']) . "\n有賣這個銘柄的店家👉 " . url('brand', (int)$r['sake']['brandId']) . "\n\nAI 辨識可能有誤，請以酒標為準。";
   }
+  // 中低信心：列候選讓使用者點（附酒造、銘柄、商品名），不硬猜單一答案
+  $cs = []; foreach ($r['cands'] ?? [] as $c) foreach ($D['brands'][(int)$c['brandId']]['sakes'] ?? [] as $s0) if ($s0['id'] === $c['id']) $cs[] = $c;
+  if ($cs) {
+    $o = []; foreach ($cs as $i => $c) $o[] = ($i + 1) . '. ' . $c['brewery'] . '｜' . $c['brand'] . '｜' . $c['name'] . (!empty($c['specs']) ? '（' . implode('、', $c['specs']) . '吻合）' : '') . "\n" . url('sake', $c['id']);
+    $t .= "\n\n" . (!empty($cs[0]['best']) ? "最可能是這支（酒標上沒讀到精米步合、酒精度可以核對，請確認）：\n" : "可能是這幾支，點你手上那支：\n") . implode("\n", $o);
+  }
   if ($own) {
     $t .= "\n\n" . (count($own) > 1 ? "可能是這幾個銘柄：\n" : "對應的銘柄：\n") . $fmt($own);
     // 對不準是哪一支酒款：列出這個銘柄已收錄的酒款讓使用者自己選，不硬猜
     $list = $D['brands'][(int)$own[0]['id']]['sakes'] ?? [];
-    if ($list) { $o = []; foreach (array_slice($list, 0, 8) as $s0) $o[] = '・' . $s0['name'] . "\n" . url('sake', $s0['id']); $t .= "\n\n分不出是哪一支，這個銘柄已收錄的酒款：\n" . implode("\n", $o); }
+    if ($list && !$cs) { $o = []; foreach (array_slice($list, 0, 8) as $s0) $o[] = '・' . $s0['name'] . "\n" . url('sake', $s0['id']); $t .= "\n\n分不出是哪一支，這個銘柄已收錄的酒款：\n" . implode("\n", $o); }
     if (!empty($r['drafted'])) $t .= "\n\n這支酒款杉玉錄還沒收錄，已經記下來，整理後會上架。";
     if (!empty($r['needName'])) $t .= "\n\n只讀到銘柄名，分不出是哪一支酒款。再拍一張印有品名的地方：\n① 瓶頸的小標籤（常寫純米、吟釀）\n② 背面的酒標（品名、規格、條碼）\n正面大字多半只有銘柄。背標有條碼的話，也可以直接傳條碼數字。";
   }
-  else $t .= "\n杉玉錄還沒有收錄這款" . ($kinds[$x['kind']] ?? '') . "。";
+  elseif (!$cs && $x['brand'] === '' && ($x['grade'] !== '' || $x['name'] !== '')) $t .= "\n\n只讀到「" . ($x['grade'] !== '' ? $x['grade'] : $x['name']) . "」這類酒的類型，全日本有幾百家都這樣寫，分不出是哪一家。請拍銘柄（通常是直書的漢字，字不一定最大）或背標的製造者。";
+  elseif (!$cs) $t .= "\n杉玉錄還沒有收錄這款" . ($kinds[$x['kind']] ?? '') . "。";
+  if (empty($r['needName'])) $t .= "\n\n📷 再傳一張背標照片，辨識更準（背標印有製造者、精米步合、酒精度）。";
   if ($same) $t .= "\n\n" . ($own ? "同一間酒造的其他銘柄：\n" : "同一間酒造的日本酒：\n") . $fmt($same);
-  if (!$own && !$same) $t .= "可以直接打酒名查詢。\n\n" . $SITE . 'search/' . ($x['brand'] !== '' ? '?q=' . rawurlencode($x['brand']) : '');
-  if ($r['matches']) $t .= "\n\nAI 辨識可能有誤，請以酒標為準。";
+  if (!$own && !$same && !$cs) $t .= "\n\n可以直接打酒名查詢。\n\n" . $SITE . 'search/' . ($x['brand'] !== '' ? '?q=' . rawurlencode($x['brand']) : '');
+  if ($r['matches'] || $cs) $t .= "\n\nAI 辨識可能有誤，請以酒標為準。";
   return $t;
 }
 // ---- 6. 「問毛哥」AI 問答（後台打開才會運作；優先順序：指定配對 ＞ 關鍵字直回 ＞ AI）----

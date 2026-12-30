@@ -714,3 +714,4 @@ button.btn-join{border:0;font:inherit;font-weight:700;cursor:pointer}
 .scan-hint .lb{fill:currentColor;fill-opacity:.85}.scan-hint .lbt{fill:var(--bg)}.scan-hint .mt{fill:var(--mute)}
 
 .facts b.long{font-size:17px;line-height:1.4;font-family:inherit}
+.scan-back{margin:18px 0 8px}.scan-back .btn{display:inline-flex;align-items:center;justify-content:center;background:transparent;color:var(--ink);border:1px solid var(--ink)}

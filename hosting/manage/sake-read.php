@@ -49,17 +49,15 @@ function sake_read_api(PDO $db, string $me): void {
   $j = $r['json']; $s = function ($k, int $n = 100) use ($j): string { return is_string($j[$k] ?? null) ? mb_substr(trim($j[$k]), 0, $n, 'UTF-8') : ''; };
   $kind = in_array($j['kind'] ?? '', LABEL_KINDS, true) ? $j['kind'] : 'other';
   $brand = $s('brand'); $name = $s('name', 200);
+  if (label_type_only($brand)) $brand = ''; // 特定名稱（純米吟醸…）不是銘柄
   if ($brand !== '' && mb_strpos($name, $brand) === 0) $name = trim(mb_substr($name, mb_strlen($brand)));
   $grade = str_replace([' ', '　'], '', $s('grade', 30)); $grade = SAKE_GRADE_JA[$grade] ?? '';
-  $num = function (string $v): string { return (string)preg_replace('/[^\d.\-]/', '', str_replace(['～', '~', '–', '−'], '-', mb_convert_kana($v, 'n', 'UTF-8'))); };
-  $polish = $num($s('polish', 10)); $polish = preg_match('/^\d{1,3}$/', $polish) && (int)$polish >= 1 && (int)$polish <= 100 ? (int)$polish : null;
-  $abv = $num($s('abv', 15)); $abv = preg_match('/^\d{1,2}(\.\d)?(-\d{1,2}(\.\d)?)?$/', $abv) ? $abv : '';
-  $ml = $num($s('ml', 10)); $ml = preg_match('/^\d{2,5}$/', $ml) && (int)$ml >= 50 && (int)$ml <= 20000 ? (int)$ml : null;
+  ['polish' => $polish, 'abv' => $abv, 'ml' => $ml] = label_specs($j);
   $jan = (string)preg_replace('/\D/', '', $s('jan', 20)); $janNote = '';
   if ($jan !== '' && sake_jan_store($jan)) { $janNote = '讀到的條碼 ' . $jan . ' 是店家自己貼的條碼（開頭 2），不是酒本身的 JAN，沒有填入。'; $jan = ''; }
   elseif ($jan !== '' && !jan_ok($jan)) { $janNote = '讀到的條碼 ' . $jan . ' 檢查碼對不上，可能讀錯一位，沒有填入，請對照酒瓶自己填。'; $jan = ''; }
   $read = ['kind' => $kind, 'brand' => $brand, 'brewery' => $s('brewery'), 'prefecture' => $s('prefecture'), 'name' => sake_tw($name), 'grade' => $grade, 'gradeRaw' => $s('grade', 30),
-    'polish' => $polish, 'abv' => $abv, 'ml' => $ml, 'rice' => $s('rice'), 'smv' => $s('smv', 10), 'acidity' => $s('acidity', 10), 'jan' => $jan, 'janNote' => $janNote,
+    'polish' => $polish, 'abv' => $abv, 'ml' => $ml, 'rice' => $s('rice'), 'smv' => $s('smv', 10), 'acidity' => $s('acidity', 10), 'jan' => $jan, 'janNote' => $janNote, 'typeOnly' => label_type_only($name),
     'confidence' => in_array($j['confidence'] ?? '', ['high', 'medium', 'low'], true) ? $j['confidence'] : 'low'];
   $m = $kind === 'other' ? [] : ($kind === 'shochu' ? label_match($db, ['brand' => '', 'brewery' => $read['brewery'], 'prefecture' => $read['prefecture']]) : label_match($db, $read));
   $g = $s('brand_guess');

@@ -42,7 +42,7 @@ function sake_read_ai(array $imgs, string $model, string $key): array {
     $content[] = ['type' => 'text', 'text' => $i === 0 ? '正面酒標：' : '背面酒標：'];
     $content[] = ['type' => 'image', 'source' => ['type' => 'base64', 'media_type' => $img['mime'], 'data' => $img['data']]];
   }
-  $content[] = ['type' => 'text', 'text' => SAKE_READ_PROMPT];
+  $content[] = ['type' => 'text', 'text' => LABEL_ORDER . "\n\n" . SAKE_READ_PROMPT];
   return sake_ai_call($model, $key, $content, $schema, 2000);
 }
 // 用規格＋銘柄風味寫簡易描述（產生一次就存進資料庫）

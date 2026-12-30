@@ -25,3 +25,5 @@ input,select,textarea,button{font:inherit;padding:8px;border:1px solid #aaa;bord
 .sr-b button{margin:4px 0}
 input.ai,select.ai,textarea.ai{background:#fff6c9!important;border-color:#d9b400!important}
 .card.warn{border:2px solid #d9b400;background:#fffbe6}
+.big{font-size:18px}
+nav a.home{font-weight:600;border-right:1px solid currentColor;padding-right:14px;margin-right:4px}

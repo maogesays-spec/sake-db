@@ -24,8 +24,8 @@ function label_log(PDO $db, string $src, array $x, array $r): void {
     $db->exec(LABEL_LOG_SQL);
     if (random_int(1, 50) === 1) $db->exec('DELETE FROM label_log WHERE at < NOW() - INTERVAL ' . LABEL_LOG_DAYS . ' DAY');
     $own = array_values(array_filter($r['matches'] ?? [], function ($a) { return $a['byBrand']; }));
-    $res = $x['kind'] === 'other' ? 'other' : (!empty($r['sake']) ? 'sake' : (!empty($r['drafted']) ? 'draft' : ($own ? (!empty($r['needName']) ? 'brand_only' : 'brand') : (!empty($r['matches']) ? 'brewery' : 'none'))));
-    $bid = !empty($r['sake']) ? (int)$r['sake']['brandId'] : ($own ? (int)$own[0]['id'] : null);
+    $res = $x['kind'] === 'other' ? 'other' : (!empty($r['sake']) ? 'sake' : (!empty($r['cands']) ? 'cands' : (!empty($r['drafted']) ? 'draft' : ($own ? (!empty($r['needName']) ? 'brand_only' : 'brand') : (!empty($r['matches']) ? 'brewery' : 'none')))));
+    $bid = !empty($r['sake']) ? (int)$r['sake']['brandId'] : ($own ? (int)$own[0]['id'] : (!empty($r['cands']) ? (int)$r['cands'][0]['brandId'] : null));
     $cut = function ($v): string { return mb_substr((string)$v, 0, 100, 'UTF-8'); };
     $db->prepare('INSERT INTO label_log (at, src, kind, brand, name, confidence, brand_id, sake_id, result) VALUES (NOW(), ?, ?, ?, ?, ?, ?, ?, ?)')
       ->execute([in_array($src, ['web', 'line'], true) ? $src : 'web', (string)$x['kind'], $cut($x['brand'] !== '' ? $x['brand'] : $x['product']), $cut($x['name'] ?? ''), (string)($x['confidence'] ?? ''), $bid, (string)($r['sake']['id'] ?? ''), $res]);
@@ -88,6 +88,9 @@ function label_match(PDO $db, array $r): array {
   $like = function (string $s): string { return '%' . addcslashes($s, '%_\\') . '%'; };
   $cand = [];
   if ($brand !== '') { $q = $db->prepare($sel . '(b.name = ? OR b.zh = ? OR b.name LIKE ? OR b.zh LIKE ?) LIMIT 40'); $q->execute([$brand, $brand, $like($brand), $like($brand)]); foreach ($q as $x) $cand[(int)$x['id']] = $x; }
+  // 酒造名很短（例「東酒造」去掉「酒造」只剩一個字）：用完整名稱找
+  $brewFull = trim((string)preg_replace('/(株式会社|（株）|\(株\)|合資会社|合名会社|有限会社)/u', '', $brew));
+  if ($brewFull !== '' && mb_strlen($brewCore, 'UTF-8') < 2) { $q = $db->prepare($sel . '(w.name = ? OR w.zh = ?) LIMIT 40'); $q->execute([$brewFull, sake_tw($brewFull)]); foreach ($q as $x) $cand[(int)$x['id']] = $x; }
   if ($brewCore !== '' && mb_strlen($brewCore, 'UTF-8') >= 2) { $q = $db->prepare($sel . '(w.name LIKE ? OR w.zh LIKE ?) LIMIT 40'); $q->execute([$like($brewCore), $like($brewCore)]); foreach ($q as $x) $cand[(int)$x['id']] = $x; }
   $out = [];
   foreach ($cand as $id => $x) {
@@ -102,22 +105,27 @@ function label_match(PDO $db, array $r): array {
   return array_slice($out, 0, 3);
 }
 // 完整流程：檢查 → 佔名額 → 辨識 → 比對。回傳 ['ok' => bool, 'error' => 給使用者看的訊息, 'read' => [...], 'matches' => [...]]
-function label_run(PDO $db, string $who, string $bytes, string $src = 'web'): array {
+function label_run(PDO $db, string $who, $bytes, string $src = 'web'): array {
   $ready = label_ready($db); if (!$ready['ok']) return ['ok' => false, 'error' => '拍酒標辨識目前沒有開放。'];
-  $img = label_image($bytes); if ($img === null) return ['ok' => false, 'error' => '照片格式不對，請用 JPG、PNG 或 WebP，4 MB 以內。'];
+  // 一張照片，或正面＋背面兩張（背標印有製造者與規格，辨識更準）
+  $imgs = []; foreach (array_slice(is_array($bytes) ? array_values($bytes) : [$bytes], 0, 2) as $b) { $i = label_image((string)$b); if ($i === null) return ['ok' => false, 'error' => '照片格式不對，請用 JPG、PNG 或 WebP，4 MB 以內。']; $imgs[] = $i; }
+  if (!$imgs) return ['ok' => false, 'error' => '照片格式不對，請用 JPG、PNG 或 WebP，4 MB 以內。'];
   $s = label_settings($db);
   $deny = label_take($db, $who, $s); if ($deny !== '') return ['ok' => false, 'error' => $deny];
   require_once __DIR__ . '/label-ai.php';
   $key = label_key(); $haiku = strpos($s['model'], 'claude-haiku') === 0;
   // Opus、Sonnet：先用 Haiku（每張約 NT$0.02）擋掉很確定不是日本的酒的照片，省下正式辨識的費用
   if (!$haiku) {
-    $c = label_ai_check($img, $key);
+    $c = label_ai_check($imgs[0], $key);
     if ($c['ok'] && !$c['in_scope']) { label_refund($db, $who); $o = label_other($c['what']); label_log($db, $src, $o['read'], $o); return $o; }
   }
-  $r = label_ai_read($img, $s['model'], $key);
+  $r = label_ai_read($imgs, $s['model'], $key);
   if (!$r['ok']) return ['ok' => false, 'error' => $r['error']];
-  $x = $r['read'];
+  $x = $r['read'] + ['polish' => null, 'abv' => '', 'ml' => null, 'rice' => ''];
   if ($x['kind'] === 'other') { label_refund($db, $who); $o = label_other($x['product'] !== '' ? $x['product'] : $x['brand']); label_log($db, $src, $x, $o); return $o; }
+  // 特定名稱（純米吟醸…）不是銘柄：AI 誤填時當作沒讀到銘柄
+  if (label_type_only($x['brand'])) $x['brand'] = '';
+  if (label_type_only($x['brandGuess'] ?? '')) $x['brandGuess'] = '';
   // 燒酎、泡盛：資料庫（Sakenowa）沒有燒酎銘柄，用銘柄名比對容易配錯，只用酒造找「這間酒造的日本酒」
   $m = $x['kind'] === 'shochu' ? label_match($db, ['brand' => '', 'brewery' => $x['brewery'], 'prefecture' => $x['prefecture']]) : label_match($db, $x);
   // 酒標只有羅馬拼音（例 NANAKANBA）時，用 AI 推測的日文寫法（七冠馬）再比對一次
@@ -126,54 +134,109 @@ function label_run(PDO $db, string $who, string $bytes, string $src = 'web'): ar
     $m2 = label_match($db, ['brand' => $g] + $x);
     if (array_filter($m2, function ($a) { return $a['byBrand']; })) { $m = $m2; $x['brand'] = $g; $x['guessed'] = true; }
   }
-  // 酒款：讀到的品名對到杉玉錄的酒款才算命中；對不準就不猜（交給畫面列出這個銘柄的酒款）
+  // 照準則：先定銘柄，再定商品，最後核對規格。銘柄沒定下來不定單一酒款
   $own = array_values(array_filter($m, function ($a) { return $a['byBrand']; }));
-  $sake = null; $drafted = false;
-  if ($own && $x['kind'] !== 'shochu') {
+  $sake = null; $cands = []; $drafted = false;
+  if ($x['kind'] !== 'shochu') {
     try {
-      $sake = label_sake_find($db, array_column($own, 'id'), $x);
-      // 杉玉錄還沒有這支酒款：銘柄很確定、品名讀得清楚時，自動建「待覆核」草稿（不會上網站，後台覆核後才上架）
-      if ($sake === null && count($own) === 1 && $own[0]['score'] >= 60 && $x['confidence'] === 'high') $drafted = label_draft($db, (int)$own[0]['id'], $x);
-    } catch (Throwable $e) { $sake = null; }
+      if ($own) {
+        $f = label_sake_find($db, array_column($own, 'id'), $x); $sake = $f['sake']; $cands = $f['cands'];
+        // 杉玉錄還沒有這支酒款：銘柄很確定、品名讀得清楚、不是只有類型描述、也不像任何已收錄的酒款時，自動建「待覆核」草稿（後台覆核後才上架）
+        $close = array_filter($cands, function ($a) { return $a['best']; });
+        if ($sake === null && !$close && count($own) === 1 && $own[0]['score'] >= 60 && $x['confidence'] === 'high' && !label_type_only($x['name'])) $drafted = label_draft($db, (int)$own[0]['id'], $x);
+      } elseif ($m && $x['brewery'] !== '') {
+        // 只讀到製造者（多半只拍了背標）：用製造者＋規格反查，只給候選
+        $cands = label_sake_find($db, array_column($m, 'id'), $x, false)['cands'];
+      }
+    } catch (Throwable $e) { $sake = null; $cands = []; }
   }
   // 只讀到銘柄名、讀不到是哪一支（例：正面只有大大的「七冠馬」）：畫面提示再拍瓶頸或背標
-  $needName = $own && $sake === null && !$drafted && trim($x['name']) === '' && trim((string)preg_replace('/^\s*' . preg_quote($x['brand'], '/') . '/u', '', $x['product'])) === '';
-  $out = ['ok' => true, 'error' => '', 'read' => $x, 'matches' => $m, 'sake' => $sake, 'drafted' => $drafted, 'needName' => $needName];
+  $needName = $own && $sake === null && !$cands && !$drafted && trim($x['name']) === '' && trim((string)preg_replace('/^\s*' . preg_quote($x['brand'], '/') . '/u', '', $x['product'])) === '';
+  $out = ['ok' => true, 'error' => '', 'read' => $x, 'matches' => $m, 'sake' => $sake, 'cands' => $cands, 'drafted' => $drafted, 'needName' => $needName, 'photos' => count($imgs)];
   label_log($db, $src, $x, $out);
   return $out;
 }
-// 讀到的品名（銘柄以外的部分＋特定名稱）跟這些銘柄已上架的酒款比對；只有一支明顯最像、數字也對得上才回傳
-function label_sake_find(PDO $db, array $brandIds, array $x): ?array {
-  if ($x['confidence'] === 'low') return null;
+// 酒標印的規格（精米步合、酒精度、容量、使用米），AI 讀出的文字整理成固定格式；看不懂的留空
+function label_specs(array $j): array {
+  $s = function ($k, int $n) use ($j): string { return is_string($j[$k] ?? null) ? mb_substr(trim($j[$k]), 0, $n, 'UTF-8') : ''; };
+  $num = function (string $v): string { $v = (string)preg_replace('/度?以上/u', '-', mb_convert_kana($v, 'n', 'UTF-8')); return (string)preg_replace('/[^\d.\-]/', '', str_replace(['～', '~', '–', '−', '〜'], '-', $v)); }; // 「15度以上16度未満」→ 15-16
+  $polish = $num($s('polish', 10)); $polish = preg_match('/^\d{1,3}$/', $polish) && (int)$polish >= 1 && (int)$polish <= 100 ? (int)$polish : null;
+  $abv = $num($s('abv', 15)); $abv = preg_match('/^\d{1,2}(\.\d)?(-\d{1,2}(\.\d)?)?$/', $abv) ? $abv : '';
+  $ml = $num($s('ml', 10)); $ml = preg_match('/^\d{2,5}$/', $ml) && (int)$ml >= 50 && (int)$ml <= 20000 ? (int)$ml : null;
+  return ['polish' => $polish, 'abv' => $abv, 'ml' => $ml, 'rice' => $s('rice', 100)];
+}
+// 只有類型描述（純米吟醸、生酛純米、無濾過生原酒…）：全日本都有同名的，不能拿來定酒款，也不能當銘柄
+const LABEL_TYPE_WORDS = '純米大吟釀|大吟釀|純米吟釀|特別純米|特別本釀造|本釀造|吟釀|純米|普通酒|生酛|山廢|生原酒|生詰|生貯藏|生酒|無濾過|原酒|生|樽酒|古酒|濁酒|にごり|仕込|造|清酒|日本酒|酒|特撰|上撰|佳撰|辛口|甘口|超';
+function label_type_only(string $s): bool {
+  $n = sake_norm($s); return $n !== '' && preg_replace('/(?:' . LABEL_TYPE_WORDS . ')/u', '', $n) === '';
+}
+function label_abv(string $v): ?array {
+  if (!preg_match('/^(\d{1,2}(?:\.\d)?)(?:-(\d{1,2}(?:\.\d)?))?$/', trim($v), $m)) return null;
+  $a = (float)$m[1]; $b = isset($m[2]) ? (float)$m[2] : $a; return [min($a, $b), max($a, $b)];
+}
+// 酒標規格和這支酒款的資料逐項核對：回傳 [對上的項目, 對不上的項目]
+function label_spec_check(array $x, array $row): array {
+  $ok = []; $bad = [];
+  if (($x['polish'] ?? null) !== null && $row['polish'] !== null && (int)$row['polish'] > 0) { if ((int)$row['polish'] === (int)$x['polish']) $ok[] = '精米步合'; else $bad[] = '精米步合'; }
+  $a = label_abv((string)($x['abv'] ?? '')); $b = label_abv((string)$row['abv']);
+  if ($a && $b) { if ($a[0] <= $b[1] + 0.01 && $b[0] <= $a[1] + 0.01) $ok[] = '酒精度'; else $bad[] = '酒精度'; }
+  $ra = sake_norm((string)($x['rice'] ?? '')); $rb = sake_norm((string)$row['rice']); $gen = ['國產米', '国產米', '國產', '米', '酒造好適米', '日本產米'];
+  if ($ra !== '' && $rb !== '' && !in_array($ra, $gen, true) && (mb_strpos($ra, $rb) !== false || mb_strpos($rb, $ra) !== false)) $ok[] = '使用米';
+  return [$ok, $bad];
+}
+// 照準則比對：銘柄 → 品名 → 規格。回傳 ['sake' => 直接命中（銘柄＋品名＋至少一項規格吻合）, 'cands' => 候選清單]
+// $byBrand = false：只讀到製造者（多半只拍了背標），用製造者＋規格反查，只給候選，不定單一酒款
+function label_sake_find(PDO $db, array $brandIds, array $x, bool $byBrand = true): array {
+  $none = ['sake' => null, 'cands' => []];
+  if ($x['confidence'] === 'low' || !$brandIds) return $none;
   $read = trim($x['name'] !== '' ? $x['name'] : (string)preg_replace('/^\s*' . preg_quote($x['brand'], '/') . '/u', '', $x['product']));
-  if ($read === '') return null;
+  $hasSpec = ($x['polish'] ?? null) !== null || ($x['abv'] ?? '') !== '' || ($x['rice'] ?? '') !== '';
+  if ($read === '' && (!$hasSpec || $byBrand)) return $none;
   sakes_ready($db);
-  $ids = implode(',', array_map('intval', $brandIds));
-  $rows = $db->query("SELECT id, brand_id, name, polish, abv, ml FROM sakes WHERE status = 'live' AND brand_id IN ($ids)")->fetchAll(); // 編號已轉成整數
-  $r = sake_norm($read . ($x['grade'] !== '' && mb_strpos($read, $x['grade']) === false ? $x['grade'] : '')); $rn = sake_nums($read);
-  // 計分：完全一樣 100；酒標字比較多、包含資料庫整個名稱時，越具體（名稱越長）分數越高；
-  // 資料庫名稱比較長、包含酒標讀到的字（例 酒標「山廃純米」、資料庫「山廢純米 無濾過生原酒」）只有唯一一支才算
-  $best = []; $wide = 0; $rr = sake_norm($read);
+  $ids = implode(',', array_map('intval', array_slice($brandIds, 0, 40)));
+  $rows = $db->query("SELECT s.id, s.brand_id, s.name, s.polish, s.abv, s.ml, s.rice, b.name bn, b.zh bz, w.zh wz FROM sakes s JOIN brands b ON b.id = s.brand_id JOIN breweries w ON w.id = b.brewery_id WHERE s.status = 'live' AND s.brand_id IN ($ids)")->fetchAll(); // 編號已轉成整數
+  $typeOnly = $read === '' || label_type_only($read);
+  $strip = function (string $n, array $names): string { foreach ($names as $b) if ($b !== '' && mb_strlen($b) >= 2) $n = str_replace($b, '', $n); return $n; };
+  $brandNorm = $x['brand'] !== '' ? [sake_norm($x['brand'])] : [];
+  $r = $strip(sake_norm($read . ($x['grade'] !== '' && mb_strpos($read, $x['grade']) === false ? $x['grade'] : '')), $brandNorm); $rr = $strip(sake_norm($read), $brandNorm); $rn = sake_nums($read);
+  $L = function (string $s): int { return max(1, mb_strlen($s, 'UTF-8')); };
+  // 品名計分：完全一樣 100；酒標字比較多、包含資料庫整個名稱時，越具體分數越高；資料庫名稱包含酒標讀到的字 80（只有唯一一支才算）
+  $name = function (string $n) use ($r, $rr, $L): int {
+    if ($n === '' || $rr === '') return 0;
+    if ($n === $r || $n === $rr) return 100;
+    if (mb_strpos($r, $n) !== false || mb_strpos($rr, $n) !== false) return 80 + (int)floor(19 * $L($n) / $L(mb_strpos($rr, $n) !== false ? $rr : $r));
+    if (mb_strpos($n, $rr) !== false || mb_strpos($n, $r) !== false) return 80;
+    similar_text($n, $r, $pct); return $pct >= 75 ? 60 : 0;
+  };
+  $all = [];
   foreach ($rows as $row) {
-    $n = sake_norm((string)$row['name']); if ($n === '') continue;
+    $n0 = sake_norm((string)$row['name']); if ($n0 === '') continue;
     $sn = sake_nums((string)$row['name']);
     // 酒標常印的精米步合、酒精度、容量、年份（例 50%、16 度、720ml、2026、R7BY）不算品名數字
-    $spec = array_filter([(int)$row['polish'], (int)$row['abv'], (int)$row['ml'], 720, 1800, 300, 500], function ($v) { return $v > 0; });
+    $spec = array_filter([(int)$row['polish'], (int)$row['abv'], (int)$row['ml'], (int)($x['polish'] ?? 0), (int)($x['ml'] ?? 0), 720, 1800, 300, 500], function ($v) { return $v > 0; });
     $yr = function ($v) { return $v >= 1990 && $v <= 2100; };
     $sn2 = array_values(array_filter($sn, function ($v) use ($yr) { return !$yr($v); }));
     $rn2 = array_values(array_filter($rn, function ($v) use ($yr, $spec, $sn2) { return !$yr($v) && (in_array($v, $sn2, true) || !in_array($v, $spec, true)); }));
-    if (array_diff($sn2, $rn2) || array_diff($rn2, $sn2)) continue; // 45 和 39、二割三分和三割九分不能混
-    $sn = $sn2;
-    $L = function (string $s): int { return max(1, mb_strlen($s, 'UTF-8')); };
-    if ($n === $r || $n === $rr) $p = 100;
-    elseif (mb_strpos($r, $n) !== false || mb_strpos($rr, $n) !== false) $p = 80 + (int)floor(19 * $L($n) / $L(mb_strpos($rr, $n) !== false ? $rr : $r));
-    elseif (mb_strpos($n, $rr) !== false || mb_strpos($n, $r) !== false) { $p = 80; $wide++; }
-    else { similar_text($n, $r, $pct); $p = $sn && $pct >= 70 ? 80 : ($pct >= 75 ? 60 : 0); } // 數字一樣、其餘大致相同（例「磨き」有無）也算
-    if ($p >= 80) $best[] = ['id' => (string)$row['id'], 'brandId' => (int)$row['brand_id'], 'name' => (string)$row['name'], 'p' => $p];
+    $numsOk = !array_diff($sn2, $rn2) && !array_diff($rn2, $sn2); // 45 和 39、二割三分和三割九分不能混
+    // 資料庫的酒款名有時把銘柄寫在裡面（例「SEVEN神泉 純米吟釀」）：拿掉銘柄名再比一次
+    $p = max($name($n0), $name($strip($n0, [sake_norm((string)$row['bn']), sake_norm((string)$row['bz'])])));
+    if (!$numsOk) $p = 0;
+    elseif ($sn2 && $p < 80 && $rr !== '') { similar_text($n0, $r, $pct); if ($pct >= 70) $p = 80; } // 數字一樣、其餘大致相同（例「磨き」有無）也算
+    [$ok, $bad] = label_spec_check($x, $row);
+    if ($bad) continue; // 規格對不上就不是這支，不硬湊
+    if (!$byBrand && !$ok) continue;
+    $all[] = ['id' => (string)$row['id'], 'brandId' => (int)$row['brand_id'], 'name' => (string)$row['name'], 'brand' => (string)$row['bz'], 'brewery' => (string)$row['wz'], 'p' => $p, 'ok' => $ok, 'sc' => $p + 5 * count($ok)];
   }
-  usort($best, function ($a, $b) { return $b['p'] <=> $a['p']; });
-  if (!$best || (isset($best[1]) && $best[1]['p'] >= $best[0]['p'] - 1)) return null; // 同分或只差一點：分不出來就不猜
-  return ['id' => $best[0]['id'], 'brandId' => $best[0]['brandId'], 'name' => $best[0]['name']];
+  usort($all, function ($a, $b) { return $b['sc'] <=> $a['sc'] ?: strcmp($a['id'], $b['id']); });
+  $top = array_values(array_filter($all, function ($a) { return $a['p'] >= 80; }));
+  $unique = $top && (!isset($top[1]) || $top[1]['sc'] < $top[0]['sc'] - 1);
+  $out = function (array $a, bool $best = false): array { return ['id' => $a['id'], 'brandId' => $a['brandId'], 'name' => $a['name'], 'brand' => $a['brand'], 'brewery' => $a['brewery'], 'specs' => $a['ok'], 'best' => $best]; };
+  // 高信心：銘柄確定＋品名唯一對上＋至少一項規格吻合，而且品名不是只有類型描述
+  if ($byBrand && $unique && $top[0]['ok'] && !$typeOnly) return ['sake' => $out($top[0]), 'cands' => []];
+  // 其他：列候選讓使用者點（品名唯一對上但沒有規格可以核對時，那一支排第一、標「最可能」）
+  $c = $byBrand ? array_values(array_filter($all, function ($a) { return $a['p'] >= 60; })) : array_values(array_filter($all, function ($a) { return count($a['ok']) >= 1; }));
+  $c = array_slice($c, 0, 5);
+  return ['sake' => null, 'cands' => array_map(function ($a, $i) use ($out, $unique, $byBrand, $typeOnly) { return $out($a, $i === 0 && $byBrand && $unique && !$typeOnly); }, $c, array_keys($c))];
 }
 // 自動建「待覆核」酒款草稿；同一支（同銘柄、整理後同名，含已上架與待覆核）只把被拍次數加一
 const LABEL_DRAFT_MAX = 500; // 待覆核草稿上限，避免被大量灌入
@@ -200,5 +263,5 @@ function label_refund(PDO $db, string $who): void {
 }
 function label_other(string $what): array {
   return ['ok' => true, 'error' => '', 'refunded' => true, 'matches' => [],
-    'read' => ['kind' => 'other', 'is_sake' => false, 'brand' => '', 'brandGuess' => '', 'brewery' => '', 'prefecture' => '', 'product' => $what, 'grade' => '', 'confidence' => 'low']];
+    'cands' => [], 'read' => ['kind' => 'other', 'is_sake' => false, 'brand' => '', 'brandGuess' => '', 'brewery' => '', 'prefecture' => '', 'product' => $what, 'grade' => '', 'confidence' => 'low']];
 }

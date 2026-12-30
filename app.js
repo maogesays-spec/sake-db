@@ -1393,28 +1393,46 @@ function labelResult(j) {
       <p><a href="${U('sake', hit.id)}">看酒款介紹、規格和有賣這個銘柄的店家 →</a></p><p class="muted" style="font-size:13px">AI 辨識可能有誤，請以酒標為準。</p>`;
     return;
   }
-  ga('label_scan', { found: own.length ? 1 : 0, kind });
+  // 中低信心：列候選讓使用者點（附酒造與銘柄），不硬猜單一答案
+  const cs = (j.cands || []).filter(c => IDX.sake.get(c.id));
+  ga('label_scan', { found: own.length || cs.length ? 1 : 0, kind });
   const tag = kind !== 'sake' ? `<span class="muted">（${LABEL_KIND[kind]}）</span>` : '';
-  let h = `<p class="scan-msg${own.length ? ' ok' : ''}">AI 讀到：${esc(seen || '（看不清楚）')}${tag}</p>`;
+  let h = `<p class="scan-msg${own.length || cs.length ? ' ok' : ''}">AI 讀到：${esc(seen || '（看不清楚）')}${tag}</p>`;
+  if (cs.length) {
+    h += cs[0].best ? '<p>最可能是這支（酒標上沒有讀到精米步合、酒精度可以核對，請確認是不是你手上的酒）：</p>' : `<p>${own.length ? '可能是這幾支，點你手上那支：' : '依製造者和規格，可能是這幾支，點你手上那支：'}</p>`;
+    h += `<ul class="scan-hits">${cs.map(c => `<li><a href="${U('sake', c.id)}">${esc(c.brewery)}｜${esc(c.brand)}｜${esc(c.name)}</a>${c.specs && c.specs.length ? `<span class="muted">（${esc(c.specs.join('、'))}吻合）</span>` : ''}</li>`).join('')}</ul>`;
+  }
   if (own.length) h += `<p>${own.length > 1 ? '可能是這幾個銘柄：' : '對應的銘柄：'}</p>${ul(own)}`;
   // 分不出是哪一支：列出這個銘柄已收錄的酒款讓使用者自己點，不硬猜
   const list = own.length ? (IDX.sakesByBrand.get(own[0].id) || []) : [];
-  if (list.length) h += `<p>是哪一支？點你手上的酒款：</p><div class="sks">${list.slice(0, 12).map(sakeCard).join('')}</div>`;
+  if (list.length) h += `<p>${cs.length ? '都不是的話，這個銘柄收錄的酒款：' : '是哪一支？點你手上的酒款：'}</p><div class="sks">${list.slice(0, 12).map(sakeCard).join('')}</div>`;
   if (own.length && j.drafted) h += '<p class="muted">這支酒款杉玉錄還沒收錄，已經記下來，整理後會上架。</p>';
   if (own.length && j.needName) h += LABEL_HINT;
-  else h += `<p>杉玉錄還沒有收錄這款${kind === 'sake' ? '' : LABEL_KIND[kind]}。${r.brand ? `可以試試<a href="${U('search')}?q=${encodeURIComponent(r.brand)}">搜尋「${esc(r.brand)}」</a>。` : ''}</p>`;
+  else if (!own.length && !cs.length && !r.brand && (r.grade || r.name)) h += `<p>只讀到「${esc(r.grade || r.name)}」這類酒的類型，全日本有幾百家都這樣寫，分不出是哪一家。請拍銘柄（通常是直書的漢字，字不一定最大）或背標的製造者。</p>`;
+  else if (!cs.length) h += `<p>杉玉錄還沒有收錄這款${kind === 'sake' ? '' : LABEL_KIND[kind]}。${r.brand ? `可以試試<a href="${U('search')}?q=${encodeURIComponent(r.brand)}">搜尋「${esc(r.brand)}」</a>。` : ''}</p>`;
   if (same.length) h += `<p>${own.length ? '同一間酒造的其他銘柄：' : '同一間酒造的日本酒：'}</p>${ul(same)}`;
-  if (ms.length) h += '<p class="muted" style="font-size:13px">AI 辨識可能有誤，請以酒標為準。</p>';
+  // 背標印有製造者、精米步合、酒精度：和剛剛的正面一起判斷
+  if ((j.photos || 1) < 2 && LABEL_FRONT) h += '<p class="scan-back"><label class="btn">再拍一張背標，辨識更準<input type="file" accept="image/*" capture="environment" id="scan-back-file" hidden></label><br><span class="muted" style="font-size:13px">背標印有製造者、精米步合、酒精度，會和剛剛的正面一起判斷。</span></p>';
+  if (ms.length || cs.length) h += '<p class="muted" style="font-size:13px">AI 辨識可能有誤，請以酒標為準。</p>';
   out.innerHTML = h;
+  const bf = document.getElementById('scan-back-file');
+  if (bf) bf.addEventListener('change', e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) labelSend(f, true); });
 }
-async function labelSend(file) {
+let LABEL_FRONT = null; // 這次辨識的正面照（只留在這個網頁裡，給「再拍一張背標」一起送出）
+const labelShrink = async file => {
+  const bmp = await createImageBitmap(file), k = Math.min(1, 1568 / Math.max(bmp.width, bmp.height));
+  const cv = document.createElement('canvas'); cv.width = Math.round(bmp.width * k); cv.height = Math.round(bmp.height * k); cv.getContext('2d').drawImage(bmp, 0, 0, cv.width, cv.height);
+  return new Promise(ok => cv.toBlob(ok, 'image/jpeg', 0.85));
+};
+async function labelSend(file, back = false) {
   const st = document.getElementById('scan-st'), out = document.getElementById('scan-out');
-  st.textContent = 'AI 辨識中，大約 5～15 秒…'; out.innerHTML = '';
+  st.textContent = back ? 'AI 正在一起看正面和背標，大約 10～20 秒…' : 'AI 辨識中，大約 5～15 秒…'; out.innerHTML = '';
   try {
-    const bmp = await createImageBitmap(file), k = Math.min(1, 1568 / Math.max(bmp.width, bmp.height));
-    const cv = document.createElement('canvas'); cv.width = Math.round(bmp.width * k); cv.height = Math.round(bmp.height * k); cv.getContext('2d').drawImage(bmp, 0, 0, cv.width, cv.height);
-    const blob = await new Promise(ok => cv.toBlob(ok, 'image/jpeg', 0.85));
-    const r = await fetch(BASE + 'form/label.php', { method: 'POST', headers: { 'Content-Type': 'image/jpeg' }, body: blob });
+    const blob = await labelShrink(file);
+    let body = blob, headers = { 'Content-Type': 'image/jpeg' };
+    if (back && LABEL_FRONT) { body = new FormData(); body.append('front', LABEL_FRONT, 'front.jpg'); body.append('back', blob, 'back.jpg'); headers = {}; }
+    else LABEL_FRONT = blob;
+    const r = await fetch(BASE + 'form/label.php', { method: 'POST', headers, body });
     const j = await r.json().catch(() => ({}));
     st.textContent = '';
     if (!r.ok) { out.innerHTML = `<p class="scan-msg bad">${esc(j.error || '辨識暫時失敗，請再試一次。')}</p>`; return; }

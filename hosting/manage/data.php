@@ -158,7 +158,8 @@ function data_page(PDO $db, string $me, string $csrf, bool $isPost): void {
     foreach ($x['fields'] as $f) { $v = $err ? ($f[2] === 'bool' ? isset($_POST[$f[0]]) : post($f[0], 60000)) : ($r[$f[0]] ?? ''); $b .= field_html($f, $v, !$new && $f[0] === $key); }
     $pend = $e === 'sakes' && !$new && ($r['status'] ?? '') === 'pending';
     if ($e === 'sakes' && !$new && ($r['source'] ?? '') === 'musubi') $b = str_replace('<form method="post" enctype="multipart/form-data" class="card">', '<p class="msg">這支的規格來自酒結び石川縣開放資料（編號 ' . h((string)$r['source_id']) . '，CC BY 4.0），網站會標示出處。可以直接修改；重新匯入不會蓋掉你改的內容。</p><form method="post" enctype="multipart/form-data" class="card">', $b);
-    if ($pend) $b = str_replace('<form method="post" enctype="multipart/form-data" class="card">', '<div class="card warn"><h2>待覆核：拍酒標辨識自動建立的草稿</h2><p>網友拍到這支酒款、杉玉錄還沒收錄，系統依 AI 讀到的酒標自動建立（被拍到 ' . (int)($r['seen'] ?? 0) . ' 次）。<b>還沒上架</b>，網站與 API 都看不到。請對照酒標核對銘柄和酒款名，補上規格後先按「儲存」，再按「准許上架」；不是正確的酒款就直接刪除。</p>'
+    $who3 = ''; if ($e === 'sakes' && !$new) { $q3 = $db->prepare('SELECT w.zh wz, b.zh bz FROM brands b JOIN breweries w ON w.id = b.brewery_id WHERE b.id = ?'); $q3->execute([(int)$r['brand_id']]); $w3 = $q3->fetch(); if ($w3) $who3 = '<p class="big"><b>' . h($w3['wz']) . '｜' . h($w3['bz']) . '｜' . h((string)$r['name']) . '</b>（酒造｜銘柄｜商品名）</p>'; }
+    if ($pend) $b = str_replace('<form method="post" enctype="multipart/form-data" class="card">', '<div class="card warn"><h2>待覆核：拍酒標辨識自動建立的草稿</h2>' . $who3 . '<p>網友拍到這支酒款、杉玉錄還沒收錄，系統依 AI 讀到的酒標自動建立（被拍到 ' . (int)($r['seen'] ?? 0) . ' 次）。<b>還沒上架</b>，網站與 API 都看不到。請對照酒標核對銘柄和酒款名，補上規格後先按「儲存」，再按「准許上架」；不是正確的酒款就直接刪除。</p>'
       . '<form method="post">' . $csrf . '<input type="hidden" name="id" value="' . h((string)$r[$key]) . '"><button name="do" value="sake_approve" class="ok">准許上架</button></form></div><form method="post" enctype="multipart/form-data" class="card">', $b);
     page($x['title'] . ($new ? '：新增' : ($pend ? '：待覆核' : '')), $b . '<button name="do" value="data_save" class="ok">儲存</button></form>' . ($new ? '' : del_form($csrf, 'data_delete', (string)$r[$key])));
   }
@@ -166,7 +167,10 @@ function data_page(PDO $db, string $me, string $csrf, bool $isPost): void {
   if ($e === 'sakes') { $np = (int)$db->query("SELECT COUNT(*) FROM sakes WHERE status = 'pending'")->fetchColumn(); if ($np) $b .= '<p class="msg">有 ' . $np . ' 支拍酒標辨識自動建立的酒款等你覆核（列在最上面，覆核後才會上架）。</p>'; $b .= '<p><a href="/manage/?p=labellog">看拍酒標紀錄 →</a>　<a href="/manage/?p=musubi">匯入酒結び開放資料 →</a></p>'; }
   $b .= '<table>';
   $ord = $e === 'sakes' ? "(status = 'pending') DESC, seen DESC, seq" : $x['order']; // 待覆核的排最上面，被拍越多次越前面
-  foreach ($db->query("SELECT * FROM `$e` ORDER BY " . $ord) as $r) $b .= '<tr><td>' . (($r['status'] ?? '') === 'pending' ? '<span class="badge">待覆核・被拍 ' . (int)$r['seen'] . ' 次</span> ' : '') . '<a href="?p=data&amp;e=' . $e . '&amp;id=' . h(rawurlencode((string)$r[$key])) . '">' . h(implode('｜', array_filter(array_map(function ($c) use ($r) { return (string)$r[$c]; }, $x['name']), 'strlen'))) . '</a></tr>';
+  // 酒款列表：「酒造｜銘柄｜商品名」三段併列，覆核時一眼看出是哪一家的哪一支
+  $sq = $e === 'sakes' ? "SELECT s.*, w.zh wz, b.zh bz FROM sakes s LEFT JOIN brands b ON b.id = s.brand_id LEFT JOIN breweries w ON w.id = b.brewery_id ORDER BY (s.status = 'pending') DESC, s.seen DESC, s.seq" : "SELECT * FROM `$e` ORDER BY " . $ord;
+  if ($e === 'sakes') $x['name'] = ['id', 'wz', 'bz', 'name'];
+  foreach ($db->query($sq) as $r) $b .= '<tr><td>' . (($r['status'] ?? '') === 'pending' ? '<span class="badge">待覆核・被拍 ' . (int)$r['seen'] . ' 次</span> ' : '') . '<a href="?p=data&amp;e=' . $e . '&amp;id=' . h(rawurlencode((string)$r[$key])) . '">' . h(implode('｜', array_filter(array_map(function ($c) use ($r) { return (string)$r[$c]; }, $x['name']), 'strlen'))) . '</a></tr>';
   page($x['title'], $b . '</table>');
 }
 
@@ -472,7 +476,7 @@ function label_save(PDO $db, string $me): void {
 function label_log_page(PDO $db): void {
   require_once dirname(__DIR__) . '/inc/label.php';
   $db->exec(LABEL_LOG_SQL);
-  $R = ['sake' => '命中酒款', 'draft' => '建了待覆核草稿', 'brand' => '只到銘柄', 'brand_only' => '只讀到銘柄名（已提示再拍）', 'brewery' => '只對到同酒造', 'none' => '沒對到', 'other' => '不在收錄範圍'];
+  $R = ['sake' => '命中酒款', 'cands' => '列出候選讓使用者選', 'draft' => '建了待覆核草稿', 'brand' => '只到銘柄', 'brand_only' => '只讀到銘柄名（已提示再拍）', 'brewery' => '只對到同酒造', 'none' => '沒對到', 'other' => '不在收錄範圍'];
   $K = ['sake' => '日本酒', 'craft_sake' => 'Craft Sake', 'liqueur' => '梅酒・利口酒', 'shochu' => '燒酎・泡盛', 'other' => '其他'];
   $C = ['high' => '清楚', 'medium' => '部分猜測', 'low' => '看不清'];
   $sum = []; foreach ($db->query('SELECT result, COUNT(*) n FROM label_log WHERE at >= NOW() - INTERVAL 30 DAY GROUP BY result') as $r) $sum[$r['result']] = (int)$r['n'];

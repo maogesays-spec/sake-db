@@ -12,8 +12,18 @@ use Anthropic\Core\Exceptions\PermissionDeniedException;
 use Anthropic\Core\Exceptions\RateLimitException;
 use GuzzleHttp\Client as GuzzleClient;
 
+const LABEL_ORDER = <<<'TXT'
+讀標順序（先定酒造／銘柄，再定商品）：
+1. 銘柄是主鍵：通常是漢字，多為直書或書法體，常在標籤右側或中央，字不一定最大。先找到它。
+2. 大型英文字、羅馬字、藝術字多半是系列名（例如「Seven」「Silver 7」），不是銘柄，不要填進 brand；系列名寫進 name。
+3. 純米大吟醸、純米吟醸、生酛純米這類特定名稱全日本都有，只填進 grade 與 name，永遠不可以當成 brand。
+4. 背標（裏ラベル）印有製造者名稱、地址、アルコール分、原料米、精米歩合、容量：製造者填 brewery，規格照抄。
+5. 瓶色、標籤顏色、構圖只能幫你找字，不能拿來決定銘柄。
+例：深藍瓶、標籤上巨大的藝術字「Seven」、右側直書小字「神泉」、小字「純米吟醸」→ brand「神泉」、name「Seven 純米吟醸」、grade「純米吟醸」。
+找不到銘柄時 brand 填空字串，不要用系列名或特定名稱代替。
+TXT;
 const LABEL_PROMPT = <<<'TXT'
-這是一張照片，可能是日本的酒（日本酒、燒酎、泡盛、梅酒等）的酒標。請讀出酒標上的文字並填入欄位：
+這是照片（一張，或同一支酒的正面和背面），可能是日本的酒（日本酒、燒酎、泡盛、梅酒等）的酒標。請讀出酒標上的文字並填入欄位：
 - kind：酒的種類
   - sake：日本酒（清酒），包括純米、吟釀、本釀造、生酒、濁酒、古酒等
   - craft_sake：Craft Sake（クラフトサケ），以米釀造、加了水果或啤酒花等材料的酒（日本法規上多為「その他の醸造酒」）
@@ -27,6 +37,10 @@ const LABEL_PROMPT = <<<'TXT'
 - product：酒標上的完整商品名（other 時填看得出來的酒名，例如「山崎 12年」，看不出來就填空字串）
 - name：商品名中「銘柄名以外」的部分，連規格字一起照抄，例如「獺祭 純米大吟醸 磨き二割三分」就填「純米大吟醸 磨き二割三分」、「十四代 本丸」填「本丸」；看不清楚的字不要猜，填空字串
 - grade：特定名稱，例如「純米大吟醸」「本醸造」；沒有就填空字串
+- polish：精米歩合的數字，例如「45%」填「45」；沒印就空字串
+- abv：アルコール分，例如「16度」填「16」、「15度以上16度未満」填「15-16」；沒印就空字串
+- ml：內容量換算成 ml，例如「720ml」填「720」、「1.8L」填「1800」；沒印就空字串
+- rice：原料米／使用米的品種，例如「山田錦」；沒印就空字串
 - confidence：讀得很清楚填 high，部分猜測填 medium，大多看不清填 low
 只填酒標上看得到的文字，看不到的不要猜。
 TXT;
@@ -43,7 +57,14 @@ function label_ai_client(string $key): Client {
   return new Client(apiKey: $key, baseUrl: $base, requestOptions: ['transporter' => new GuzzleClient(['timeout' => 45.0]), 'maxRetries' => 1]);
 }
 // 送一張照片和提示，取回結構化的 JSON；失敗時回 ['ok' => false, 'error' => 給使用者看的訊息]
-function label_ai_ask(array $img, string $model, string $key, string $prompt, array $schema): array {
+function label_ai_ask(array $imgs, string $model, string $key, string $prompt, array $schema): array {
+  if (isset($imgs['mime'])) $imgs = [$imgs];
+  $content = [];
+  foreach ($imgs as $i => $img) {
+    if (count($imgs) > 1) $content[] = ['type' => 'text', 'text' => $i === 0 ? '正面酒標：' : '背面酒標：'];
+    $content[] = ['type' => 'image', 'source' => ['type' => 'base64', 'media_type' => $img['mime'], 'data' => $img['data']]];
+  }
+  $content[] = ['type' => 'text', 'text' => $prompt];
   $client = label_ai_client($key);
   // Opus、Sonnet：被安全機制拒絕時，由 API 自動改用適合的模型重試（Haiku 沒有這個功能）
   $fallback = strpos($model, 'claude-haiku') !== 0;
@@ -51,10 +72,7 @@ function label_ai_ask(array $img, string $model, string $key, string $prompt, ar
     $m = $client->beta->messages->create(
       model: $model,
       maxTokens: 4000,
-      messages: [['role' => 'user', 'content' => [
-        ['type' => 'image', 'source' => ['type' => 'base64', 'media_type' => $img['mime'], 'data' => $img['data']]],
-        ['type' => 'text', 'text' => $prompt],
-      ]]],
+      messages: [['role' => 'user', 'content' => $content]],
       outputConfig: ['effort' => 'low', 'format' => ['type' => 'json_schema', 'schema' => $schema]],
       fallbacks: $fallback ? 'default' : null,
       betas: $fallback ? ['server-side-fallback-2026-07-01'] : null,
@@ -79,16 +97,16 @@ function label_ai_check(array $img, string $key): array {
   if (!is_bool($r['json']['in_scope'] ?? null)) return ['ok' => true, 'in_scope' => true, 'what' => '']; // 看不懂就交給正式辨識
   return ['ok' => true, 'in_scope' => $r['json']['in_scope'], 'what' => label_ai_str($r['json']['what'] ?? '')];
 }
-function label_ai_read(array $img, string $model, string $key): array {
-  $schema = ['type' => 'object', 'additionalProperties' => false, 'required' => ['kind', 'brand', 'brand_guess', 'brewery', 'prefecture', 'product', 'name', 'grade', 'confidence'], 'properties' => [
+function label_ai_read(array $imgs, string $model, string $key): array {
+  $schema = ['type' => 'object', 'additionalProperties' => false, 'required' => ['kind', 'brand', 'brand_guess', 'brewery', 'prefecture', 'product', 'name', 'grade', 'polish', 'abv', 'ml', 'rice', 'confidence'], 'properties' => [
     'kind' => ['type' => 'string', 'enum' => LABEL_KINDS], 'brand' => ['type' => 'string'], 'brand_guess' => ['type' => 'string'], 'brewery' => ['type' => 'string'], 'prefecture' => ['type' => 'string'],
-    'product' => ['type' => 'string'], 'name' => ['type' => 'string'], 'grade' => ['type' => 'string'], 'confidence' => ['type' => 'string', 'enum' => ['high', 'medium', 'low']],
+    'product' => ['type' => 'string'], 'name' => ['type' => 'string'], 'grade' => ['type' => 'string'], 'polish' => ['type' => 'string'], 'abv' => ['type' => 'string'], 'ml' => ['type' => 'string'], 'rice' => ['type' => 'string'], 'confidence' => ['type' => 'string', 'enum' => ['high', 'medium', 'low']],
   ]];
-  $a = label_ai_ask($img, $model, $key, LABEL_PROMPT, $schema);
+  $a = label_ai_ask($imgs, $model, $key, LABEL_ORDER . "\n\n" . LABEL_PROMPT, $schema);
   if (!$a['ok']) return $a;
   $r = $a['json'];
   if (!in_array($r['kind'] ?? null, LABEL_KINDS, true)) return ['ok' => false, 'error' => '這張照片讀不出來，換個角度、靠近酒標再拍一次。'];
   $s = 'label_ai_str';
   return ['ok' => true, 'read' => ['kind' => $r['kind'], 'is_sake' => $r['kind'] !== 'other', 'brand' => $s($r['brand'] ?? ''), 'brandGuess' => $s($r['brand_guess'] ?? ''), 'brewery' => $s($r['brewery'] ?? ''), 'prefecture' => $s($r['prefecture'] ?? ''),
-    'product' => $s($r['product'] ?? ''), 'name' => $s($r['name'] ?? ''), 'grade' => $s($r['grade'] ?? ''), 'confidence' => in_array($r['confidence'] ?? '', ['high', 'medium', 'low'], true) ? $r['confidence'] : 'low']];
+    'product' => $s($r['product'] ?? ''), 'name' => $s($r['name'] ?? ''), 'grade' => $s($r['grade'] ?? '')] + label_specs($r) + ['confidence' => in_array($r['confidence'] ?? '', ['high', 'medium', 'low'], true) ? $r['confidence'] : 'low']];
 }

@@ -113,9 +113,10 @@ document.querySelectorAll('input[data-brand]').forEach(inp => {
       if (img && !F('image').value) { try { const dt = new DataTransfer(); dt.items.add(new File([front], 'sake.jpg', { type: 'image/jpeg' })); img.files = dt.files; photo = true; } catch {} }
       const kinds = { sake: '日本酒', craft_sake: 'Craft Sake', liqueur: '梅酒・利口酒', shochu: '燒酎・泡盛' };
       const conf = { high: '讀得很清楚', medium: '部分是猜的，請仔細核對', low: '大多看不清楚，請仔細核對' }[read.confidence];
-      const rows = [['種類', kinds[read.kind]], ['銘柄', read.brand], ['酒造', [read.brewery, read.prefecture].filter(Boolean).join('・')], ['特定名稱（酒標原文）', read.gradeRaw], ['日本酒度', read.smv], ['酸度', read.acidity]].filter(r => r[1]);
+      const rows = [['酒造', [read.brewery, read.prefecture].filter(Boolean).join('・')], ['銘柄', read.brand], ['種類', kinds[read.kind]], ['特定名稱（酒標原文）', read.gradeRaw], ['日本酒度', read.smv], ['酸度', read.acidity]].filter(r => r[1]);
       out.innerHTML = `<p class="msg"></p><dl class="sr-dl"></dl><div class="sr-b"></div>`;
-      out.querySelector('.msg').textContent = `已填入 ${filled} 個欄位（${conf}）。${photo ? '正面照已放進「酒款照片」，按儲存才會上傳。' : ''}${read.janNote ? ' ' + read.janNote : ''}`;
+      out.querySelector('.msg').textContent = `已填入 ${filled} 個欄位（${conf}）。請先確認酒造與銘柄，再看其他欄位。${photo ? '正面照已放進「酒款照片」，按儲存才會上傳。' : ''}${read.janNote ? ' ' + read.janNote : ''}`;
+      if (read.typeOnly) { const w = document.createElement('p'); w.className = 'msg bad'; w.textContent = `酒款名只讀到類型（${read.name}），全日本很多酒款都這樣寫。請對照酒標補上系列名或商品名（例「Seven 純米吟醸」），不要只存類型。`; out.prepend(w); }
       out.querySelector('.sr-dl').innerHTML = rows.map(() => '<dt></dt><dd></dd>').join(''); rows.forEach(([k, v], i) => { out.querySelectorAll('dt')[i].textContent = k; out.querySelectorAll('dd')[i].textContent = v; });
       const bb = out.querySelector('.sr-b');
       if (!m.length) { bb.innerHTML = '<p class="msg bad"></p>'; bb.firstChild.textContent = `杉玉錄找不到「${read.brand || read.brewery || '這個銘柄'}」。請用下面「所屬銘柄」的搜尋自己選；若杉玉錄沒有這個銘柄，就還不能建這支酒款。`; }
