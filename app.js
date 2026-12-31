@@ -1788,6 +1788,7 @@ function route() {
   else if (k === '404') app.innerHTML = notFound();
   else { app.innerHTML = pageHome(); bindCarousel(); }
   document.querySelectorAll('a[data-nav=scan]').forEach(a => { a.hidden = !SITE.scanEnabled; });
+  if (typeof topClose === 'function') topClose();
   showForms();
   unlinkMissing(app);
   applyMeta(pageMeta(k === '404' ? '404' : k, v));
@@ -1819,6 +1820,26 @@ document.getElementById('q').addEventListener('input', e => { clearTimeout(qt); 
   const q = e.target.value.trim(), onSearch = parsePath()[0] === 'search';
   if (q) go(U('search') + '?q=' + encodeURIComponent(q), onSearch); else if (onSearch) go(U());
 }, 200); });
+
+// 頁首（手機版）：☰ 開合選單、🔍 展開搜尋框；換頁或按 Esc 會收起來
+const TOP = document.querySelector('.top');
+function topToggle(cls, btn, open) {
+  if (!TOP || !btn) return; open = open ?? !TOP.classList.contains(cls);
+  TOP.classList.toggle(cls, open); btn.setAttribute('aria-expanded', open);
+  if (cls === 'menu-open') btn.setAttribute('aria-label', open ? '關閉選單' : '開啟選單');
+  return open;
+}
+const MENU_BTN = document.querySelector('.menu-btn'), Q_BTN = document.querySelector('.q-btn');
+function topClose() { topToggle('menu-open', MENU_BTN, false); if (!document.getElementById('q')?.value) topToggle('q-open', Q_BTN, false); }
+MENU_BTN?.addEventListener('click', () => { if (topToggle('menu-open', MENU_BTN)) { topToggle('q-open', Q_BTN, false); ga('menu_open', {}); } });
+Q_BTN?.addEventListener('click', () => { if (topToggle('q-open', Q_BTN)) { topToggle('menu-open', MENU_BTN, false); document.getElementById('q').focus(); ga('search_open', {}); } });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') topClose(); });
+// GA：頁首每個入口的點擊（item＝ranking／areas／awards／shops／guide／scan／logo）
+TOP?.addEventListener('click', e => {
+  const a = e.target.closest('a'); if (!a) return;
+  const item = a.dataset.nav || (a.classList.contains('logo') ? 'logo' : '');
+  if (item) ga('nav_click', { item, label: a.textContent.trim().replace(/^📷/, '').trim(), from: location.pathname, layout: MENU_BTN && getComputedStyle(MENU_BTN).display !== 'none' ? 'mobile' : 'desktop' });
+});
 
 if (window.__SSR__) {
   // 建置時（scripts/build-site.mjs）由 jsdom 呼叫，預先產生每一頁的 HTML

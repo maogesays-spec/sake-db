@@ -22,18 +22,21 @@
       <img class="logo-img" src="{{BASE}}assets/logo-sugidama.png" width="155" height="192" alt="杉玉錄">
       <span class="logo-name"><span class="logo-t">杉玉錄</span><span class="logo-s">日本酒銘柄總覽</span></span>
     </a>
-    <nav class="nav">
-      <a href="{{BASE}}areas/" data-nav="areas">地區</a>
-      <a href="{{BASE}}ranking/" data-nav="ranking">排名</a>
-      <a href="{{BASE}}awards/" data-nav="awards">得獎</a>
-      <a href="{{BASE}}shops/" data-nav="shops">店家</a>
-      <a href="{{BASE}}guide/" data-nav="guide">專欄</a>
-      <a href="{{BASE}}scan/" data-nav="scan" title="掃條碼查酒">查酒</a>
+    <nav class="nav" id="nav" aria-label="主選單">
+      <a href="{{BASE}}ranking/" data-nav="ranking">清酒排行</a>
+      <a href="{{BASE}}areas/" data-nav="areas">產地探索</a>
+      <a href="{{BASE}}awards/" data-nav="awards">得獎清酒</a>
+      <a href="{{BASE}}shops/" data-nav="shops">購酒店家</a>
+      <a href="{{BASE}}guide/" data-nav="guide">毛哥說指南</a>
     </nav>
-    <label class="search">
+    <label class="search" id="q-box">
       <span class="sr">搜尋銘柄或酒造</span>
+      <svg class="q-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg>
       <input id="q" type="search" placeholder="搜尋 銘柄・酒造" autocomplete="off">
     </label>
+    <a class="scan-cta" href="{{BASE}}scan/" data-nav="scan" title="掃條碼或拍酒標查酒"><span aria-hidden="true">📷</span><span class="scan-l">掃碼／拍酒標</span><span class="scan-s">掃碼</span></a>
+    <button class="hd-btn q-btn" type="button" aria-label="搜尋" aria-controls="q-box" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg></button>
+    <button class="hd-btn menu-btn" type="button" aria-label="開啟選單" aria-controls="nav" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
   </div>
 </header>
 <main id="app" aria-live="polite"><!--MAIN--><div class="band"><p class="muted">載入資料中…</p></div><!--/MAIN--></main>
