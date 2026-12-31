@@ -111,6 +111,12 @@ try {
   t('備註不會進公開欄位', sql("SELECT COUNT(*) FROM sakes WHERE brand_id = 300 AND (notes LIKE '%dassai%' OR summary LIKE '%dassai%')") === '0');
   await upload(a, dassai);
   t('同一份再匯一次：不重複', sql("SELECT COUNT(*) FROM sakes WHERE brand_id = 300") === '21' && a.has('新增 <b>0</b>') && a.has('失敗 <b>0</b>'), a.html.match(/<p class="tr-sum">.*?<\/p>/)?.[0]);
+  // 修正版：酒造改用杉玉錄現有名稱「獺祭」、每格加引號、沒有 BOM、多一支 21 → 21 支（同名的會更新）
+  sql("DELETE FROM sakes WHERE brand_id = 300");
+  const v2 = readFileSync(new URL('./fixtures/sake-import-dassai-v2.csv', import.meta.url), 'utf8');
+  await upload(a, v2);
+  t('修正版獺祭清單全部匯入成草稿', a.has('失敗 <b>0</b>') && sql("SELECT COUNT(*) FROM sakes WHERE brand_id = 300 AND status = 'pending'") === String(v2.trim().split('\n').length - 1), a.html.match(/<p class="tr-sum">.*?<\/p>/)?.[0] + (a.html.match(/<table>.*?<\/table>/s)?.[0] || ''));
+  t('修正版：有引號的欄位讀得正確', sql("SELECT CONCAT_WS('|', name, ml, polish) FROM sakes WHERE brand_id = 300 AND name LIKE '%45 にごり%'") === '純米大吟釀 45 にごりスパークリング|720|45', sql("SELECT name, ml FROM sakes WHERE brand_id = 300"));
   await upload(a, smpText);
   t('範例 CSV 本身可以直接匯入', a.has('失敗 <b>0</b>'), a.html.match(/<p class="tr-sum">.*?<\/p>/)?.[0] + (a.html.match(/<table>.*?<\/table>/s)?.[0] || ''));
   srv.noWarnings();
