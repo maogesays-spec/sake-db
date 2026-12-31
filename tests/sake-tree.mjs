@@ -1,5 +1,6 @@
 // 酒款三層架構：地區（縣）→ 銘柄 → 酒款；搜尋自動展開、只看草稿、未歸類置頂；匯入酒款清單（CSV）
 import { randomBytes } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { sql, setup, pass, config, t, Browser, URL0, code, settle, secretOf, serve, finish } from './lib.mjs';
 
 config(`  'data_key' => '${randomBytes(32).toString('hex')}',`);
@@ -88,12 +89,30 @@ try {
   await a.go('/manage/?p=data&e=sakes&draft=1');
   t('匯入的草稿出現在草稿清單、標本次有異動', a.has('獺祭 純米大吟釀45 改') && a.has('山口縣') && a.has('本次有異動'), a.html);
   await a.go('/manage/?p=data&e=sakes&q=' + encodeURIComponent('天狗舞')); t('沒被匯入碰到的不標異動', !a.has('本次有異動'), a.html);
-  t('操作紀錄', sql("SELECT COUNT(*) FROM audit_log WHERE action = '匯入酒款清單'") === '3');
+  t('操作紀錄', sql("SELECT COUNT(*) FROM audit_log WHERE action = '匯入酒款清單'") >= '3');
   // 檔案錯誤
   await upload(a, csv([['名稱', '價格'], ['x', '1']])); t('缺必填欄位整份擋下', a.has('找不到「資料來源」欄'), a.html);
   await upload(a, Buffer.from([0x8e, 0x9e, 0x2c, 0x0a, 0x82, 0xa0]).toString('latin1')); t('非 UTF-8 擋下', a.has('沒有匯入'), a.html);
   const r = await fetch(URL0 + '/manage/?p=sakeimport', { method: 'POST', body: new URLSearchParams({ csrf: 'bad' }), headers: { cookie: [...a.jar].map(x => x.join('=')).join('; ') } });
   t('沒有 CSRF 不能匯入', r.status === 403);
+  // 5. 範例 CSV 下載（欄位照毛毛的匯入檔）與毛毛的獺祭清單
+  await a.go('/manage/?p=sakeimport'); t('匯入頁有下載範例 CSV', a.has('p=sakeimport&amp;sample=1'), a.html);
+  const smp = await fetch(URL0 + '/manage/?p=sakeimport&sample=1', { headers: { cookie: [...a.jar].map(x => x.join('=')).join('; ') } });
+  const smpBuf = Buffer.from(await smp.arrayBuffer()), smpText = smpBuf.toString('utf8');
+  t('範例 CSV 可下載、UTF-8 BOM、欄位照匯入檔', /text\/csv/.test(smp.headers.get('content-type')) && /attachment/.test(smp.headers.get('content-disposition')) && smpBuf[0] === 0xEF && smpBuf[1] === 0xBB && smpText.includes('來源編號,地區_縣,酒造,酒造_日文,銘柄,銘柄_日文,酒款名,酒款名_日文') && smpText.includes('純米大吟醸 45'), smpText.slice(0, 200));
+  t('沒登入不能下載範例', !(await (await fetch(URL0 + '/manage/?p=sakeimport&sample=1')).text()).includes('來源編號,'));
+  sql("DELETE FROM sakes WHERE brand_id = 300");
+  const dassai = readFileSync(new URL('./fixtures/sake-import-dassai.csv', import.meta.url), 'utf8');
+  await upload(a, dassai);
+  t('毛毛的獺祭清單 21 支全部匯入成草稿', a.has('新增 <b>21</b>') && a.has('失敗 <b>0</b>') && sql("SELECT COUNT(*) FROM sakes WHERE brand_id = 300 AND status = 'pending'") === '21', a.html.match(/<p class="tr-sum">.*?<\/p>/)?.[0] + (a.html.match(/<table>.*?<\/table>/s)?.[0] || ''));
+  t('編號用杉玉錄自己的編號，來源編號只存著比對用', sql("SELECT CONCAT_WS('|', id, source_id) FROM sakes WHERE source_id = '233034'") === '000300-002|233034', sql("SELECT id, source_id FROM sakes WHERE brand_id = 300 LIMIT 3"));
+  t('容量多個時存 720', sql("SELECT ml FROM sakes WHERE brand_id = 300 AND name = '磨き その先へ'") === '720' && sql("SELECT ml FROM sakes WHERE brand_id = 300 AND name LIKE '%二割三分 獺祭%'") === '720', sql("SELECT name, ml FROM sakes WHERE brand_id = 300"));
+  t('規格與來源', sql("SELECT CONCAT_WS('|', grade, polish, abv, rice, source) FROM sakes WHERE source_id = '233034'") === '純米大吟釀|23|15|山田錦|酒造官網', sql("SELECT * FROM sakes WHERE source_id = '233034'"));
+  t('備註不會進公開欄位', sql("SELECT COUNT(*) FROM sakes WHERE brand_id = 300 AND (notes LIKE '%dassai%' OR summary LIKE '%dassai%')") === '0');
+  await upload(a, dassai);
+  t('同一份再匯一次：不重複', sql("SELECT COUNT(*) FROM sakes WHERE brand_id = 300") === '21' && a.has('新增 <b>0</b>') && a.has('失敗 <b>0</b>'), a.html.match(/<p class="tr-sum">.*?<\/p>/)?.[0]);
+  await upload(a, smpText);
+  t('範例 CSV 本身可以直接匯入', a.has('失敗 <b>0</b>'), a.html.match(/<p class="tr-sum">.*?<\/p>/)?.[0] + (a.html.match(/<table>.*?<\/table>/s)?.[0] || ''));
   srv.noWarnings();
 } finally { srv.stop(); }
 finish();

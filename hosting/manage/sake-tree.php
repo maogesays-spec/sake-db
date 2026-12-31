@@ -126,9 +126,10 @@ function sake_brand_head(PDO $db, int $brand): string {
 // 欄位用表頭名稱對應（中文或英文都可以）；價格欄一律不讀（站方原則：不填價格）
 const SAKE_CSV_COLS = [
   'source' => ['資料來源', '來源', 'source'], 'source_id' => ['來源編號', 'source_id', 'sourceid'],
-  'pref' => ['縣', '都道府縣', '地區', 'prefecture', 'area'], 'brewery' => ['酒造', '酒造名', 'brewery'], 'brand' => ['銘柄', 'brand'], 'name' => ['酒款名', '商品名', '酒款', 'name'],
-  'grade' => ['特定名稱', 'grade'], 'polish' => ['精米步合', '精米歩合', 'polish'], 'abv' => ['酒精度', 'アルコール分', 'abv'], 'ml' => ['容量', 'ml'], 'rice' => ['使用米', '原料米', 'rice'],
-  'smv' => ['日本酒度', 'smv'], 'acidity' => ['酸度', 'acidity'], 'yeast' => ['酵母', 'yeast'], 'jan' => ['jan', 'jan條碼', '條碼'],
+  'pref' => ['地區_縣', '縣', '都道府縣', '地區', 'prefecture', 'area'], 'brewery' => ['酒造', '酒造名', 'brewery'], 'brewery_ja' => ['酒造_日文'], 'brand' => ['銘柄', 'brand'], 'brand_ja' => ['銘柄_日文'],
+  'name' => ['酒款名', '商品名', '酒款', 'name'], 'name_ja' => ['酒款名_日文'], 'summary' => ['簡易描述', 'summary'],
+  'grade' => ['特定名稱', 'grade'], 'polish' => ['精米步合', '精米歩合', 'polish'], 'abv' => ['酒精度', 'アルコール分', 'abv'], 'ml' => ['容量_ml', '容量', 'ml'], 'rice' => ['使用米', '原料米', 'rice'],
+  'smv' => ['日本酒度', 'smv'], 'acidity' => ['酸度', 'acidity'], 'yeast' => ['酵母', 'yeast'], 'jan' => ['jan碼', 'jan', 'jan條碼', '條碼'],
 ];
 const SAKE_CSV_MAX_ROWS = 5000;
 
@@ -154,7 +155,7 @@ function sake_csv_brand(PDO $db, string $brand, string $brew, string $pref): arr
   $n = sake_norm($brand); if ($n === '') return [null, '銘柄是空白'];
   $c = array_values(array_filter($all, function ($r) use ($n) { return sake_norm($r['name']) === $n || sake_norm($r['zh']) === $n; }));
   if (!$c) return [null, '杉玉錄沒有「' . $brand . '」這個銘柄'];
-  $core = function (string $s): string { return sake_norm((string)preg_replace('/(株式会社|（株）|\(株\)|合資会社|合名会社|有限会社)/u', '', $s)); };
+  $core = function (string $s): string { return sake_norm((string)preg_replace('/(株式会社|株式會社|（株）|\(株\)|合資会社|合資會社|合名会社|合名會社|有限会社|有限會社)/u', '', $s)); };
   if (count($c) > 1 && $brew !== '') { $bc = $core($brew); $c2 = array_values(array_filter($c, function ($r) use ($bc, $core) { return $bc !== '' && ($core($r['wn']) === $bc || $core($r['wz']) === $bc || mb_strpos($core($r['wn']), $bc) !== false || mb_strpos($bc, $core($r['wn'])) !== false); })); if ($c2) $c = $c2; }
   if (count($c) > 1 && $pref !== '') { $pc = sake_norm((string)preg_replace('/[都道府県縣]$/u', '', $pref)); $c2 = array_values(array_filter($c, function ($r) use ($pc) { return $pc !== '' && (mb_strpos(sake_norm($r['an']), $pc) === 0 || mb_strpos(sake_norm($r['az']), $pc) === 0); })); if ($c2) $c = $c2; }
   if (count($c) > 1) return [null, '同名的「' . $brand . '」有 ' . count($c) . ' 個（' . implode('、', array_map(function ($r) { return $r['wz'] . '・' . $r['az']; }, array_slice($c, 0, 4))) . '），請填酒造或縣'];
@@ -167,13 +168,16 @@ function sake_csv_brand(PDO $db, string $brand, string $brew, string $pref): arr
 function sake_csv_fields(array $row, array $map): array {
   $g = function (string $k, int $n = 200) use ($row, $map): string { return isset($map[$k]) ? trim(mb_substr((string)($row[$map[$k]] ?? ''), 0, $n, 'UTF-8')) : ''; };
   $src = sake_csv_source($g('source', 30)); if ($src === '') return [null, '資料來源是空白（必填）'];
-  $name = sake_tw($g('name')); if ($name === '') return [null, '酒款名是空白'];
+  $name = sake_tw($g('name') !== '' ? $g('name') : $g('name_ja')); if ($name === '') return [null, '酒款名是空白'];
+  // 容量可以寫多個（180;300;720;1800）：有 720 就用 720，否則用第一個
+  $mlList = array_values(array_filter(array_map('trim', preg_split('/[;；、,，\/]+/u', $g('ml', 60)) ?: []), 'strlen'));
+  $mlOne = in_array('720', array_map(function ($v) { return (string)preg_replace('/\D/', '', $v); }, $mlList), true) ? '720' : ($mlList[0] ?? '');
   require_once dirname(__DIR__) . '/inc/label.php';
-  $sp = label_specs(['polish' => $g('polish', 10), 'abv' => $g('abv', 15), 'ml' => $g('ml', 10)]);
-  foreach (['polish' => '精米步合', 'abv' => '酒精度', 'ml' => '容量'] as $k => $t) if ($g($k, 15) !== '' && ($sp[$k] === null || $sp[$k] === '')) return [null, $t . '「' . $g($k, 15) . '」看不懂'];
+  $sp = label_specs(['polish' => $g('polish', 10), 'abv' => $g('abv', 15), 'ml' => $mlOne]);
+  foreach (['polish' => [$g('polish', 15), '精米步合'], 'abv' => [$g('abv', 15), '酒精度'], 'ml' => [$mlOne, '容量']] as $k => [$raw, $t]) if ($raw !== '' && ($sp[$k] === null || $sp[$k] === '')) return [null, $t . '「' . $raw . '」看不懂'];
   $gr = $g('grade', 30); $grade = $gr === '' ? '' : (SAKE_GRADE_JA[str_replace([' ', '　'], '', $gr)] ?? null); if ($grade === null) return [null, '特定名稱「' . $gr . '」看不懂（例：純米大吟醸、本醸造）'];
   $jan = (string)preg_replace('/\D/', '', $g('jan', 20)); if ($jan !== '' && !jan_ok($jan)) return [null, 'JAN「' . $g('jan', 20) . '」檢查碼不對'];
-  return [['source' => $src, 'source_id' => $g('source_id', 20), 'pref' => $g('pref', 20), 'brewery' => $g('brewery'), 'brand' => $g('brand'), 'name' => $name, 'grade' => $grade,
+  return [['source' => $src, 'source_id' => $g('source_id', 20), 'pref' => $g('pref', 20), 'brewery' => $g('brewery'), 'brewery_ja' => $g('brewery_ja'), 'brand' => $g('brand') !== '' ? $g('brand') : $g('brand_ja'), 'name' => $name, 'summary' => $g('summary', 300), 'grade' => $grade,
     'polish' => $sp['polish'], 'abv' => $sp['abv'], 'ml' => $sp['ml'], 'rice' => sake_tw($g('rice', 100)), 'smv' => $g('smv', 10), 'acidity' => $g('acidity', 10), 'yeast' => $g('yeast', 100), 'jan' => $jan], ''];
 }
 // 匯入：新增一律進草稿；已存在（來源編號，或 酒造＋銘柄＋酒款名）就更新並標「本次有異動」
@@ -184,14 +188,15 @@ function sake_csv_import(PDO $db, string $raw, string $me): array {
   foreach (['source' => '資料來源', 'brand' => '銘柄', 'name' => '酒款名'] as $k => $t) if (!isset($map[$k])) throw new DomainException('找不到「' . $t . '」欄（第一列要是欄位名稱）');
   if (count($rows) - 1 > SAKE_CSV_MAX_ROWS) throw new DomainException('一次最多 ' . SAKE_CSV_MAX_ROWS . ' 列');
   $now = date('Y-m-d H:i:s'); $res = ['new' => 0, 'upd' => 0, 'same' => 0, 'fail' => []];
-  $fields = ['grade', 'polish', 'abv', 'ml', 'rice', 'smv', 'acidity', 'yeast', 'jan'];
+  $fields = ['grade', 'polish', 'abv', 'ml', 'rice', 'smv', 'acidity', 'yeast', 'jan', 'summary'];
   $db->beginTransaction();
   try {
     $seq = (int)$db->query('SELECT COALESCE(MAX(seq), -1) + 1 FROM sakes')->fetchColumn();
     foreach (array_slice($rows, 1) as $i => $row) {
       $line = $i + 2; if (count(array_filter($row, function ($v) { return trim((string)$v) !== ''; })) === 0) continue;
       [$f, $why] = sake_csv_fields($row, $map); if (!$f) { $res['fail'][] = [$line, $why]; continue; }
-      [$bid, $why] = sake_csv_brand($db, $f['brand'], $f['brewery'], $f['pref']); if (!$bid) { $res['fail'][] = [$line, $why]; continue; }
+      [$bid, $why] = sake_csv_brand($db, $f['brand'], $f['brewery'] !== '' ? $f['brewery'] : $f['brewery_ja'], $f['pref']);
+      if (!$bid && $f['brewery_ja'] !== '' && $f['brewery_ja'] !== $f['brewery']) { [$bid2] = sake_csv_brand($db, $f['brand'], $f['brewery_ja'], $f['pref']); if ($bid2) $bid = $bid2; } if (!$bid) { $res['fail'][] = [$line, $why]; continue; }
       $old = false;
       if ($f['source_id'] !== '') { $q = $db->prepare('SELECT * FROM sakes WHERE source = ? AND source_id = ?'); $q->execute([$f['source'], $f['source_id']]); $old = $q->fetch(); }
       if (!$old) { $q = $db->prepare('SELECT * FROM sakes WHERE brand_id = ?'); $q->execute([$bid]); foreach ($q as $r) if (sake_norm((string)$r['name']) === sake_norm($f['name'])) { $old = $r; break; } }
@@ -205,8 +210,8 @@ function sake_csv_import(PDO $db, string $raw, string $me): array {
         if (count($set) > 1) $res['upd']++; else $res['same']++;
       } else {
         $id = next_sake_id($db, $bid);
-        $db->prepare("INSERT INTO sakes (id, seq, brand_id, name, grade, polish, abv, ml, rice, smv, acidity, yeast, jan, notes, status, seen, source, source_id, touched_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,'','pending',0,?,?,?)")
-          ->execute([$id, $seq++, $bid, $f['name'], $f['grade'], $f['polish'], $f['abv'], $f['ml'], $f['rice'], $f['smv'], $f['acidity'], $f['yeast'], $f['jan'], $f['source'], $f['source_id'], $now]);
+        $db->prepare("INSERT INTO sakes (id, seq, brand_id, name, grade, polish, abv, ml, rice, smv, acidity, yeast, jan, summary, notes, status, seen, source, source_id, touched_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,'','pending',0,?,?,?)")
+          ->execute([$id, $seq++, $bid, $f['name'], $f['grade'], $f['polish'], $f['abv'], $f['ml'], $f['rice'], $f['smv'], $f['acidity'], $f['yeast'], $f['jan'], $f['summary'], $f['source'], $f['source_id'], $now]);
         $res['new']++;
       }
     }
@@ -216,8 +221,19 @@ function sake_csv_import(PDO $db, string $raw, string $me): array {
   } catch (Throwable $e) { if ($db->inTransaction()) $db->rollBack(); throw $e; }
   return $res;
 }
+// 範例 CSV：表頭＋兩列範例（UTF-8 加 BOM，Excel 直接打開不會亂碼）
+const SAKE_CSV_SAMPLE = [ // 欄位照毛毛的匯入檔（2026-12-31 山口縣獺祭修正版）
+  ['來源編號', '地區_縣', '酒造', '酒造_日文', '銘柄', '銘柄_日文', '酒款名', '酒款名_日文', '特定名稱', '使用米', '精米步合', '酒精度', '日本酒度', '酸度', '酵母', '容量_ml', 'JAN碼', '資料來源', '來源網址', '蔵元確認', '狀態', '簡易描述', '備註'],
+  ['', '山口縣', '旭酒造株式會社', '旭酒造株式会社', '獺祭', '獺祭', '純米大吟醸 45', '純米大吟醸45', '純米大吟醸', '山田錦', '45', '15', '', '', '', '180;300;720;1800', '', '酒造官網', 'https://dassai.com/product/main/45.html', '1', '草稿', '', '範例列：來源編號沒有就留空'],
+  ['', '石川縣', '東酒造', '東酒造', '神泉', '神泉', '純米吟醸 Seven', '純米吟醸 Seven', '純米吟醸', '五百万石', '55', '15-16', '+3', '1.4', '金沢酵母', '720', '', '酒造官網', '', '', '草稿', '', ''],
+];
+function sake_csv_sample(): void {
+  header('Content-Type: text/csv; charset=utf-8'); header('Content-Disposition: attachment; filename="sake-import-sample.csv"'); header('Cache-Control: no-store');
+  $h = fopen('php://output', 'w'); fwrite($h, "\xEF\xBB\xBF"); foreach (SAKE_CSV_SAMPLE as $r) fputcsv($h, $r, ',', '"', ''); fclose($h); exit;
+}
 function sake_import_page(PDO $db, string $me, string $csrf, bool $isPost): void {
   sakes_ready($db); $db->exec(SETTINGS_SQL); $out = '';
+  if (!$isPost && ($_GET['sample'] ?? '') === '1') sake_csv_sample();
   if ($isPost) {
     $u = $_FILES['csv'] ?? null;
     if (!is_array($u) || ($u['error'] ?? 1) !== UPLOAD_ERR_OK || !is_uploaded_file((string)$u['tmp_name'])) $out = '<p class="msg bad">請選擇 CSV 檔案。</p>';
@@ -236,7 +252,8 @@ function sake_import_page(PDO $db, string $me, string $csrf, bool $isPost): void
   $cols = []; foreach (SAKE_CSV_COLS as $k => $n) $cols[] = '<code>' . h($n[0]) . '</code>';
   page('匯入酒款清單', '<p><a href="?p=data&amp;e=sakes">← 回酒款</a></p>' . $out
     . '<form method="post" enctype="multipart/form-data" class="card">' . $csrf . '<label>CSV 檔案（UTF-8，第一列是欄位名稱）<input type="file" name="csv" accept=".csv,text/csv" required></label><button class="ok">匯入</button></form>'
-    . '<div class="card"><h2>格式</h2><p>可以用的欄位：' . implode('、', $cols) . '。<b>資料來源、銘柄、酒款名</b>必填；縣、酒造用來分辨同名銘柄，建議都填。價格欄不會讀取。</p>'
+    . '<p><a class="dl" href="/manage/?p=sakeimport&amp;sample=1" download>⬇ 下載範例 CSV</a>　用 Excel 打開、照欄位填好，另存成「CSV UTF-8」再上傳。</p>'
+    . '<div class="card"><h2>格式</h2><p>可以用的欄位：' . implode('、', $cols) . '。<b>資料來源、銘柄、酒款名</b>必填；縣、酒造用來分辨同名銘柄，建議都填。容量可以寫多個（例 180;300;720），會存 720，沒有 720 就存第一個。來源網址、蔵元確認、狀態、備註、價格不會匯入（一律先進草稿）。</p>'
     . '<ul><li>同一支酒：有來源編號時用「資料來源＋來源編號」比對，沒有時用「酒造＋銘柄＋酒款名」比對。重複的會更新那一支，不會多一筆。</li>'
     . '<li>新增的一律是草稿，人工覆核才上線；已上線的酒款只補空白欄位，不覆蓋已經有的內容。</li>'
     . '<li>資料來源填「酒結び」時，網站會標示 CC BY 4.0 出處。</li><li>對不到銘柄的列會列出原因，不會硬湊。</li></ul></div>');
