@@ -153,7 +153,7 @@ try {
   rd('雪月花', { confidence: 'medium' }); r = await send(); t('讀得不夠清楚時不建草稿', !r.j.drafted && sql("SELECT COUNT(*) FROM sakes WHERE status = 'pending'") === '1', JSON.stringify(r.j));
   const draft = sql("SELECT id FROM sakes WHERE status = 'pending'");
   rd('龍泉 純米大吟醸', { grade: '' }); r = await send(); t('待覆核的草稿不會被當成命中', r.j.sake === null, JSON.stringify(r.j.sake));
-  await a.go('/manage/?p=data&e=sakes'); t('後台列表標出待覆核', a.has('待覆核・被拍 3 次') && a.has('等你覆核'), a.html);
+  await a.go('/manage/?p=data&e=sakes'); t('後台列表標出待覆核', a.has('被拍 3 次') && a.has('dot pend') && /草稿待審 <b>[1-9]/.test(a.html), a.html);
   await a.go('/manage/?p=data&e=sakes&id=' + draft); t('草稿頁有准許上架按鈕', a.has('value="sake_approve"') && a.has('還沒上架'), a.html);
   await a.go('/manage/?p=data&e=sakes&id=' + draft, { do: 'sake_approve', id: draft });
   t('准許上架', sql(`SELECT status FROM sakes WHERE id = '${draft}'`) === 'live' && sql("SELECT COUNT(*) FROM audit_log WHERE action = '准許上架酒款'") === '1', a.html);

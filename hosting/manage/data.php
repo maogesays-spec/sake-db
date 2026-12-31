@@ -107,6 +107,8 @@ function del_form(string $csrf, string $do, string $id): string {
   return '<form method="post" class="card diff">' . $csrf . '<input type="hidden" name="id" value="' . h($id) . '"><label class="c"><input type="checkbox" name="sure" required> 我確定要刪除這筆資料</label><button name="do" value="' . h($do) . '" class="no">刪除</button></form>';
 }
 
+require_once __DIR__ . '/sake-tree.php'; // 酒款三層列表、新增酒款先選銘柄、匯入酒款清單
+
 // ---- 得獎、銘柄補充、酒款 ----
 function data_page(PDO $db, string $me, string $csrf, bool $isPost): void {
   $E = entities(); $e = 'awards'; foreach (array_keys($E) as $k) if ($k === ($_GET['e'] ?? null)) $e = $k; // 資料表名稱只取自程式內的清單
@@ -134,6 +136,7 @@ function data_page(PDO $db, string $me, string $csrf, bool $isPost): void {
           $db->prepare("INSERT INTO `$e` (`" . implode('`,`', $cols) . '`) VALUES (' . implode(',', array_fill(0, count($cols), '?')) . ')')->execute($vals);
           $id = isset($n[$key]) ? (string)$n[$key] : (string)$db->lastInsertId();
         }
+        if ($e === 'sakes') $db->prepare('UPDATE sakes SET edited_at = NOW() WHERE id = ?')->execute([$id]); // 最近編輯過的銘柄在列表預設展開
         audit_any($db, $me, ($old ? '修改' : '新增') . $x['title'], $e . ':' . $id, $old, $find($id)); $db->commit();
       } catch (DomainException $er) { if ($db->inTransaction()) $db->rollBack(); $GLOBALS['form_error'] = '沒有儲存：' . $er->getMessage() . '。'; }
       catch (Throwable $er) { if ($db->inTransaction()) $db->rollBack(); $GLOBALS['form_error'] = '沒有儲存：資料庫發生錯誤。'; }
@@ -152,9 +155,11 @@ function data_page(PDO $db, string $me, string $csrf, bool $isPost): void {
     } else go($base, '沒有這個動作。');
   }
   $tabs = '<div class="tabs">'; foreach ($E as $k => $v) $tabs .= '<a href="?p=data&amp;e=' . $k . '"' . ($k === $e ? ' class="on"' : '') . '>' . h($v['title']) . ' ' . (int)$db->query("SELECT COUNT(*) FROM `$k`")->fetchColumn() . '</a>'; $tabs .= '</div>';
+  if ($e === 'sakes' && ($_GET['id'] ?? null) === 'new' && !$isPost && (int)($_GET['brand'] ?? 0) <= 0) sake_new_pick($db, $tabs); // 新增酒款：先選地區、銘柄
   if (isset($_GET['id'])) {
     $new = $_GET['id'] === 'new'; $r = $new ? [] : $find($kid($_GET['id'])); if ($r === null) fail('找不到這筆資料。', 404);
     $err = $GLOBALS['form_error'] ?? ''; $b = $tabs . '<p><a href="?p=data&amp;e=' . $e . '">← 回列表</a></p>' . ($err ? '<p class="msg bad">' . h($err) . '</p>' : '') . '<form method="post" enctype="multipart/form-data" class="card">' . $csrf . '<input type="hidden" name="id" value="' . ($new ? '' : h((string)$r[$key])) . '">';
+    if ($e === 'sakes' && $new && !$err && ($nb = (int)($_GET['brand'] ?? 0)) > 0) { $r['brand_id'] = $nb; $b .= sake_brand_head($db, $nb); } // 新增酒款：帶入剛選的銘柄
     foreach ($x['fields'] as $f) { $v = $err ? ($f[2] === 'bool' ? isset($_POST[$f[0]]) : post($f[0], 60000)) : ($r[$f[0]] ?? ''); $b .= field_html($f, $v, !$new && $f[0] === $key); }
     $pend = $e === 'sakes' && !$new && ($r['status'] ?? '') === 'pending';
     if ($e === 'sakes' && !$new && ($r['source'] ?? '') === 'musubi') $b = str_replace('<form method="post" enctype="multipart/form-data" class="card">', '<p class="msg">這支的規格來自酒結び石川縣開放資料（編號 ' . h((string)$r['source_id']) . '，CC BY 4.0），網站會標示出處。可以直接修改；重新匯入不會蓋掉你改的內容。</p><form method="post" enctype="multipart/form-data" class="card">', $b);
@@ -163,6 +168,7 @@ function data_page(PDO $db, string $me, string $csrf, bool $isPost): void {
       . '<form method="post">' . $csrf . '<input type="hidden" name="id" value="' . h((string)$r[$key]) . '"><button name="do" value="sake_approve" class="ok">准許上架</button></form></div><form method="post" enctype="multipart/form-data" class="card">', $b);
     page($x['title'] . ($new ? '：新增' : ($pend ? '：待覆核' : '')), $b . '<button name="do" value="data_save" class="ok">儲存</button></form>' . ($new ? '' : del_form($csrf, 'data_delete', (string)$r[$key])));
   }
+  if ($e === 'sakes') sakes_tree_page($db, $tabs); // 酒款：地區 → 銘柄 → 酒款 三層
   $b = $tabs . '<p><a href="?p=data&amp;e=' . $e . '&amp;id=new">＋ 新增</a></p>';
   if ($e === 'sakes') { $np = (int)$db->query("SELECT COUNT(*) FROM sakes WHERE status = 'pending'")->fetchColumn(); if ($np) $b .= '<p class="msg">有 ' . $np . ' 支拍酒標辨識自動建立的酒款等你覆核（列在最上面，覆核後才會上架）。</p>'; $b .= '<p><a href="/manage/?p=labellog">看拍酒標紀錄 →</a>　<a href="/manage/?p=musubi">匯入酒結び開放資料 →</a></p>'; }
   $b .= '<table>';

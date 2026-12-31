@@ -131,3 +131,8 @@ document.querySelectorAll('input[data-brand]').forEach(inp => {
     finally { $('go').disabled = false; }
   });
 })();
+// 新增酒款「選銘柄」：輸入文字即時篩選
+document.querySelectorAll('input[data-filter]').forEach(inp => inp.addEventListener('input', () => {
+  const q = inp.value.trim().toLowerCase();
+  document.querySelectorAll(inp.dataset.filter).forEach(a => { a.hidden = q !== '' && !a.textContent.toLowerCase().includes(q); });
+}));

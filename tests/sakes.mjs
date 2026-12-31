@@ -23,7 +23,11 @@ try {
   t('列表連到新編號', a.has('id=000144-001'), a.html);
 
   // 2. 新增：編號自動產生
-  await a.go('/manage/?p=data&e=sakes&id=new'); t('表單有銘柄搜尋欄位', a.has('data-brand="one"') && a.has('儲存後自動產生'), a.html);
+  // 新增酒款：先選地區 → 銘柄，再填酒款
+  await a.go('/manage/?p=data&e=sakes&id=new'); t('新增先選地區', a.has('這支酒在哪個縣') && a.has('area=1') && a.has('栃木縣'), a.html);
+  await a.go('/manage/?p=data&e=sakes&id=new&area=1'); t('再選銘柄（只列這個縣、不列停用的）', a.has('brand=3338') && a.has('七冠馬') && !a.has('brand=144') && !a.has('已停用銘柄'), a.html);
+  await a.go('/manage/?p=data&e=sakes&id=new&brand=3338'); t('選好銘柄後表單帶入銘柄', a.has('栃木縣 ＞ 菊之里酒造｜七冠馬') && a.has('value="3338"'), a.html);
+  await a.go('/manage/?p=data&e=sakes&id=new&brand=3338'); t('表單有銘柄搜尋欄位', a.has('data-brand="one"') && a.has('儲存後自動產生'), a.html);
   t('表單有 JAN 欄位', a.has('name="jan"'), a.html);
   await a.go('/manage/?p=data&e=sakes&id=new', { do: 'data_save', id: '', brand_id: '3338', name: '七冠馬 純米 一番槍', jan: '' });
   t('七冠馬第 1 支是 003338-001', a.has('酒款編號 003338-001') && sql("SELECT name FROM sakes WHERE id = '003338-001'") === '七冠馬 純米 一番槍', a.html.match(/<p class="msg[^\n]{0,300}/)?.[0] + sql('SELECT id, name FROM sakes'));
@@ -51,7 +55,7 @@ try {
   await a.go('/manage/?p=data&e=sakes&id=x%27or1'); t('奇怪的編號回 404', a.status === 404);
   // 酒款層欄位：酒精度、容量、使用米、簡易描述、毛哥評論＋顯示開關
   t('補上酒款層欄位', sql("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'sakes' AND COLUMN_NAME IN ('abv','ml','rice','summary','comment','comment_on')") === '6');
-  await a.go('/manage/?p=data&e=sakes&id=new'); t('表單有新欄位', ['abv', 'ml', 'rice', 'summary', 'comment', 'comment_on'].every(c => a.has(`name="${c}"`)), a.html);
+  await a.go('/manage/?p=data&e=sakes&id=new&brand=144'); t('表單有新欄位', ['abv', 'ml', 'rice', 'summary', 'comment', 'comment_on'].every(c => a.has(`name="${c}"`)), a.html);
   await bad('酒精度要是數字', { brand_id: '144', abv: '很高' }, '例 15 或 15-16');
   await bad('容量超出範圍', { brand_id: '144', ml: '9' }, '要在 50～20000 之間');
   await bad('開了評論開關但沒寫評論', { brand_id: '144', comment_on: '1', comment: '' }, '毛哥評論是空白的');

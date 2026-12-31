@@ -27,3 +27,21 @@ input.ai,select.ai,textarea.ai{background:#fff6c9!important;border-color:#d9b400
 .card.warn{border:2px solid #d9b400;background:#fffbe6}
 .big{font-size:18px}
 nav a.home{font-weight:600;border-right:1px solid currentColor;padding-right:14px;margin-right:4px}
+/* 酒款三層：地區 → 銘柄 → 酒款 */
+.tr-sum{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}.tr-sum span{background:#fff;border:1px solid #ddd;border-radius:8px;padding:6px 12px;font-size:14px}.tr-sum b{font-size:18px;margin-left:4px}.tr-sum .bad{color:#a3261c;border-color:#e3a59f}
+.tr-links{display:flex;gap:6px 16px;flex-wrap:wrap}.tr-tools{display:flex;gap:8px 12px;flex-wrap:wrap;align-items:center;margin:8px 0 12px}.tr-tools input[type=search]{flex:1 1 220px;min-width:0}.tr-tools .ck{display:flex;gap:6px;align-items:center;white-space:nowrap}
+details.tr-area{background:#fff;border-radius:8px;margin:0 0 10px;overflow:hidden;border:1px solid #d9d6cc}
+.tr-area>summary,.tr-brand>summary{display:flex;align-items:center;gap:8px;cursor:pointer;list-style:none;min-width:0}.tr-area>summary::-webkit-details-marker,.tr-brand>summary::-webkit-details-marker{display:none}
+.tr-area>summary{background:#2b2a26;color:#fff;padding:10px 14px}.tr-area>summary .muted{color:#c9c4b5;font-size:13px}.tr-area>summary::before,.tr-brand>summary::before{content:"▸";flex:none;width:12px}.tr-area[open]>summary::before,.tr-brand[open]>summary::before{content:"▾"}
+.tr-orph>summary{background:#7a1d15}.tr-orph>summary .muted{color:#f3cfc9;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.cnt{margin-left:auto;flex:none;white-space:nowrap;background:#e8e4d8;color:#222;border-radius:20px;padding:1px 10px;font-size:13px;font-weight:600}.tr-area>summary .cnt{background:#c9a24a;color:#1b1a17}.cnt.bad{background:#fff;color:#a3261c}
+.tr-brand{border-top:1px solid #eee}.tr-brand>summary{padding:9px 14px}.tr-brand>summary .bw{color:#666;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:0 1 auto}.tr-brand>summary .sep{color:#aaa}.tr-brand>summary b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.tr-sake{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:7px 14px 7px 40px;border-top:1px dashed #eee;text-decoration:none;color:#222}.tr-sake:hover{background:#f6f5f1}.tr-sake code{font-size:12px;color:#777}.tr-sake .nm{color:#1f5f3a}
+.tr-sake .g{background:#eef3ef;color:#1f5f3a;border-radius:4px;padding:0 6px;font-size:12px}.tr-sake .tag{background:#fff3d6;color:#8a5a00;border-radius:4px;padding:0 6px;font-size:12px}
+.dot{width:10px;height:10px;border-radius:50%;flex:none;display:inline-block}.dot.live{background:#2e9b55}.dot.pend{background:#e08a1e}
+.tr-orph .tr-sake{padding-left:14px}
+.tr-steps{display:flex;gap:6px;list-style:none;padding:0;margin:8px 0;counter-reset:s}.tr-steps li{padding:4px 12px;border-radius:20px;background:#e8e4d8;color:#777;font-size:14px}.tr-steps li.on{background:#1f5f3a;color:#fff}.tr-steps li.done{background:#cfe3d6;color:#1f5f3a}
+.tr-pick{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}.tr-pick h3{grid-column:1/-1;margin:10px 0 0;font-size:15px;color:#666}.tr-pick a{display:flex;flex-direction:column;padding:8px 10px;border:1px solid #ccc;border-radius:8px;text-decoration:none;background:#fff}.tr-pick a small{color:#777}
+.tr-pick.list{grid-template-columns:1fr}.tr-pick.list a{flex-direction:row;gap:4px;align-items:baseline;flex-wrap:wrap}.tr-pick.list a small{margin-left:auto}.tr-filter{width:100%}
+@media(max-width:600px){.tr-sake{padding-left:28px}.tr-area>summary .muted{display:none}}
+.tr-pick a[hidden]{display:none}

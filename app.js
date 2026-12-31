@@ -278,6 +278,9 @@ function unlinkMissing(root) {
 const brandLink = b => `<a href="${U('brand', b.id)}">${esc(Z(b))}</a>`;
 const brewName = id => esc(Z(IDX.brewery.get(id)) || '—');
 const areaName = id => esc(Z(IDX.area.get(id)) || '—');
+// 麵包屑全站統一：首頁 ＞ 地區 ＞ 縣 ＞ 銘柄 ＞ 酒款（酒造不另開一層）；最後一段是目前這一頁
+const geoTrail = areaId => [['首頁', U()], ['地區', U('areas')], IDX.area.has(areaId) && [Z(IDX.area.get(areaId)), U('area', areaId)]];
+const crumbBar = list => `<nav class="crumbs" aria-label="麵包屑">${list.filter(Boolean).map(([n, p], i, l) => i === l.length - 1 ? `<span aria-current="page">${esc(n)}</span>` : `<a href="${p}">${esc(n)}</a>`).join(' / ')}</nav>`;
 
 // 名次升降：scope 'all'＝全國、數字＝該縣；沒有上個月資料時不顯示
 function rankMove(brandId, rank, scope) {
@@ -398,21 +401,21 @@ function pageMeta(k, v) {
   } else if (k === 'areas') {
     m.title = `依產地瀏覽日本酒｜47 都道府縣酒造地圖｜${SITE_NAME}`;
     m.desc = '用日本地圖瀏覽各都道府縣的酒造與日本酒銘柄數量，查看各縣人氣銘柄。';
-    m.ld.push(crumbs([home, ['產地地圖', m.path]]));
+    m.ld.push(crumbs([home, ['地區', m.path]]));
   } else if (k === 'area') {
     const a = IDX.area.get(v); if (!a) return { ...m, title: `找不到這一頁｜${SITE_NAME}`, robots: 'noindex,follow' };
     const brews = IDX.brewByArea.get(v) || [], top = (IDX.areaRankList.get(v) || []).slice(0, 3).map(r => IDX.brand.get(r.brandId)).filter(Boolean).map(Z);
     m.title = `${Z(a)}的日本酒：${brews.length} 間酒造、${IDX.brandCountByArea.get(v) || 0} 個銘柄與人氣排名｜${SITE_NAME}`;
     m.desc = cut(`${Z(a)}共收錄 ${brews.length} 間酒造。${top.length ? `人氣銘柄：${top.join('、')}。` : ''}依人氣排序的酒造名錄與縣內銘柄排名。`, 150);
     if (!brews.length) m.robots = 'noindex,follow';
-    m.ld.push(crumbs([home, ['產地地圖', U('areas')], [Z(a), m.path]]));
+    m.ld.push(crumbs([home, ['地區', U('areas')], [Z(a), m.path]]));
   } else if (k === 'brewery') {
     const b = IDX.brewery.get(v); if (!b) return { ...m, title: `找不到這一頁｜${SITE_NAME}`, robots: 'noindex,follow' };
     const a = IDX.area.get(b.areaId), bs = (IDX.brandByBrew.get(v) || []).slice().sort(brandSort);
     m.title = `${Z(b)}（${Z(a)}）的日本酒銘柄｜${SITE_NAME}`;
     m.desc = cut(`${Z(b)}位於${Z(a)}，收錄 ${bs.length} 個銘柄${bs.length ? `：${bs.slice(0, 6).map(Z).join('、')}` : ''}。附人氣排名、風味圖與得獎紀錄。`, 150);
     if (!bs.length) m.robots = 'noindex,follow';
-    m.ld.push(crumbs([home, [Z(a), U('area', b.areaId)], [Z(b), m.path]]),
+    m.ld.push(crumbs([home, ['地區', U('areas')], a && [Z(a), U('area', b.areaId)], [Z(b), m.path]]),
       { '@context': 'https://schema.org', '@type': 'Organization', name: Z(b), alternateName: b.name !== Z(b) ? b.name : undefined, address: { '@type': 'PostalAddress', addressRegion: Z(a), addressCountry: 'JP' },
         brand: bs.slice(0, 20).map(x => ({ '@type': 'Brand', name: Z(x) })) });
   } else if (k === 'brand') {
@@ -422,7 +425,7 @@ function pageMeta(k, v) {
     m.desc = cut(x?.description || describe(b), 155);
     if (!brandIndexable(v)) m.robots = 'noindex,follow';
     if (x?.image) m.image = x.image;
-    m.ld.push(crumbs([home, a && [Z(a), U('area', a.id)], bw && [Z(bw), U('brewery', bw.id)], [Z(b), m.path]]),
+    m.ld.push(crumbs([home, ['地區', U('areas')], a && [Z(a), U('area', a.id)], [Z(b), m.path]]),
       // 銘柄是品牌：用 Brand（不賣酒、沒有價格，不能用 Product；Google 會要求 offers／review／aggregateRating）
       { '@context': 'https://schema.org', '@type': 'Brand', ...(absUrl(m.path) ? { '@id': absUrl(m.path) + '#brand', url: absUrl(m.path) } : {}),
         name: Z(b), alternateName: b.name !== Z(b) ? b.name : undefined, description: m.desc,
@@ -447,7 +450,7 @@ function pageMeta(k, v) {
     m.title = `${sakeName(s)}${s.grade ? `｜${s.grade}` : ''}${s.score != null ? `｜毛哥評分 ${s.score}` : ''}｜${SITE_NAME}`;
     m.desc = cut(s.summary || s.notes || `${sakeName(s)}${s.grade ? `（${s.grade}）` : ''}，${bw ? Z(bw) + '釀造' : ''}${s.score != null ? `，毛哥說評分 ${s.score} 分` : ''}。`, 155);
     if (s.image) m.image = s.image;
-    m.ld.push(crumbs([home, a && [Z(a), U('area', a.id)], bw && [Z(bw), U('brewery', bw.id)], [Z(b), U('brand', b.id)], [s.name, m.path]]));
+    m.ld.push(crumbs([home, ['地區', U('areas')], a && [Z(a), U('area', a.id)], [Z(b), U('brand', b.id)], [sakeName(s), m.path]]));
     // 有評分＝評論（Product 搭配 review 符合 Google 規範，不需價格）
     if (s.score != null) m.ld.push({ '@context': 'https://schema.org', '@type': 'Product', name: sakeName(s), category: s.grade ? `日本酒・${s.grade}` : '日本酒', ...(s.jan ? { [s.jan.length === 8 ? 'gtin8' : s.jan.length === 12 ? 'gtin12' : 'gtin13']: s.jan } : {}),
       brand: { '@type': 'Brand', name: Z(b) }, ...(s.image && absUrl(U()) ? { image: /^https:/.test(s.image) ? s.image : absUrl(U()) + s.image } : {}),
@@ -965,18 +968,20 @@ function pageArea(id) {
   const rk = IDX.areaRankList.get(id) || [];
   const br = breweryRanking(brews, id).slice(0, 10);
   const region = REGIONS.find(([, p]) => p.some(x => short(x) === short(a.name)))?.[0] || '';
+  // 有酒款的銘柄排前面（酒造依旗下酒款有無，再依縣內人氣）
+  const nSake = z => IDX.sakesByBrand.get(z.id)?.length || 0, hasSake = b => (IDX.brandByBrew.get(b.id) || []).some(nSake) ? 0 : 1;
   brews.sort((x, y) => {
     const s = b => Math.min(999, ...(IDX.brandByBrew.get(b.id) || []).map(z => IDX.areaRank.get(z.id)?.areaId === id ? IDX.areaRank.get(z.id).rank : 999));
-    return s(x) - s(y) || x.name.localeCompare(y.name, 'ja');
+    return hasSake(x) - hasSake(y) || s(x) - s(y) || x.name.localeCompare(y.name, 'ja');
   });
   const ledger = brews.map(b => {
-    const bs = (IDX.brandByBrew.get(b.id) || []).slice().sort(brandSort);
+    const bs = (IDX.brandByBrew.get(b.id) || []).slice().sort((x, y) => (nSake(x) ? 0 : 1) - (nSake(y) ? 0 : 1) || brandSort(x, y));
     return `<li data-s="${esc((b.name + ' ' + Z(b) + ' ' + bs.map(x => x.name + ' ' + Z(x)).join(' ')).toLowerCase())}"><a class="bw" href="${U('brewery', b.id)}">${esc(Z(b))}</a>
-      <div class="chips">${bs.map(x => `<a class="chip${IDX.overall.has(x.id) || IDX.areaRank.has(x.id) ? ' hot' : ''}${IDX.awardsByBrand.has(x.id) ? ' award' : ''}" href="${U('brand', x.id)}">${esc(Z(x))}${IDX.areaRank.has(x.id) ? `<em>${IDX.areaRank.get(x.id).rank}位</em>` : ''}</a>`).join('') || '<span class="muted">—</span>'}</div></li>`;
+      <div class="chips">${bs.map(x => `<a class="chip${IDX.overall.has(x.id) || IDX.areaRank.has(x.id) ? ' hot' : ''}${IDX.awardsByBrand.has(x.id) ? ' award' : ''}" href="${U('brand', x.id)}">${esc(Z(x))}${IDX.areaRank.has(x.id) ? `<em>${IDX.areaRank.get(x.id).rank}位</em>` : ''}${nSake(x) ? `<small class="ns">酒款 ${nSake(x)} 支</small>` : ''}</a>`).join('') || '<span class="muted">—</span>'}</div></li>`;
   }).join('');
   return `<section class="band"><div class="wrap">
-    <div class="crumbs"><a href="${U()}">全國</a> / ${esc(region)}</div>
-    <div class="ph"><div><h1>${esc(Z(a))}</h1><p class="lede">${fmt(brews.length)} 間酒造・${fmt(IDX.brandCountByArea.get(id) || 0)} 個銘柄</p></div></div>
+    ${crumbBar([...geoTrail(null), [Z(a)]])}
+    <div class="ph"><div><h1>${esc(Z(a))}</h1><p class="lede">${region ? esc(region) + '・' : ''}${fmt(brews.length)} 間酒造・${fmt(IDX.brandCountByArea.get(id) || 0)} 個銘柄</p></div></div>
     <div class="cols"><div><h2>縣內銘柄排名</h2>${rankList(rk, { showArea: false, scope: id })}</div>
     <div><h2>縣內酒造排名</h2><p class="muted" style="font-size:13px;margin:4px 0 0">依旗下最高分銘柄排序</p>
       ${br.length ? `<ol class="rank">${br.map((r, i) => `<li><span class="n">${i + 1}</span><span><span class="nm"><a href="${U('brewery', r.b.id)}">${esc(Z(r.b))}</a></span>
@@ -994,7 +999,7 @@ function pageBrewery(id) {
   const best = bs.map(x => IDX.overall.get(x.id)).filter(Boolean).sort((x, y) => x.rank - y.rank)[0];
   const aw = bs.reduce((s, x) => s + (IDX.awardsByBrand.get(x.id)?.length || 0), 0);
   return `<section class="band"><div class="wrap">
-    <div class="crumbs"><a href="${U()}">全國</a> / <a href="${U('area', b.areaId)}">${areaName(b.areaId)}</a></div>
+    ${crumbBar([...geoTrail(b.areaId), [Z(b)]])}
     <div class="ph"><div><h1>${esc(Z(b))}</h1><p class="lede">${areaName(b.areaId)}</p>${ja(b)}${extLinks(null, b)}</div>
       <div class="figs"><div><b>${bs.length}</b><span>銘柄</span></div><div><b>${best ? best.rank + '位' : '—'}</b><span>全國最佳排名</span></div><div><b>${aw}</b><span>得獎紀錄</span></div></div></div>
     ${sponsorCard()}
@@ -1049,7 +1054,7 @@ function pageSake(id) {
   const rank = [...IDX.sake.values()].filter(x => x.score != null).sort((x, y) => y.score - x.score).findIndex(x => x.id === id) + 1;
   const others = (IDX.sakesByBrand.get(s.brandId) || []).filter(x => x.id !== id);
   return `<section class="band"><div class="wrap">
-    <p class="crumbs">${bw ? `<a href="${U('area', bw.areaId)}">${areaName(bw.areaId)}</a> › <a href="${U('brewery', bw.id)}">${esc(Z(bw))}</a> › ` : ''}<a href="${U('brand', b.id)}">${esc(Z(b))}</a></p>
+    ${crumbBar([...geoTrail(bw?.areaId), [Z(b), U('brand', b.id)], [sakeName(s)]])}
     <div class="sake-hero">${okImg(s.image) ? `<img class="sake-img" src="${esc(asset(s.image))}" alt="${esc(sakeName(s))}">` : `<div class="sake-img sake-ph" aria-hidden="true"><img src="${BASE}assets/noimg.jpg" alt="" width="900" height="600"><small>照片整理中</small></div>`}
       <div><h1>${esc(sakeName(s))}</h1><p class="lede">${[s.grade, bw && Z(bw), bw && Z(IDX.area.get(bw.areaId))].filter(Boolean).map(esc).join('・')}</p>
       ${s.summary ? `<p class="sake-sum">${esc(s.summary)}</p>` : ''}
@@ -1164,10 +1169,10 @@ function pageBrand(id) {
   const aws = IDX.awardsByBrand.get(id) || [];
   const sib = (IDX.brandByBrew.get(b.breweryId) || []).filter(x => x.id !== id).sort(brandSort);
   return `<section class="band"><div class="wrap">
-    <div class="crumbs"><a href="${U()}">全國</a> / ${bw ? `<a href="${U('area', bw.areaId)}">${areaName(bw.areaId)}</a> / <a href="${U('brewery', bw.id)}">${esc(Z(bw))}</a>` : ''}</div>
+    ${crumbBar([...geoTrail(bw?.areaId), [Z(b)]])}
     <div class="label">${(() => { const x = D.extra.get(id); return okImg(x?.image) ? `<figure class="photo"><img src="${esc(asset(x.image))}" alt="${esc(Z(b))} 酒標" loading="lazy">${x.imageCredit ? `<figcaption>圖片：${esc(x.imageCredit)}</figcaption>` : ''}</figure>` : ''; })() || `<div class="label-card"><span class="small">${bw ? esc(Z(bw)) : ''}<br>${bw ? areaName(bw.areaId) : ''}</span><span class="big">${esc(Z(b))}</span>
       ${o && o.rank <= 10 ? `<span class="stamp">全國<br>${o.rank}位</span>` : aws.length ? '<span class="stamp">得獎</span>' : ''}</div>`}
-    <div><h1>${esc(Z(b))}</h1>${ja(b)}
+    <div><h1>${esc(Z(b))}</h1>${ja(b)}${bw ? `<p class="by">酒造：<a href="${U('brewery', bw.id)}">${esc(Z(bw))}</a></p>` : ''}
       <div class="intro">${paras(D.extra.get(id)?.description)}${D.extra.get(id)?.description && /^https:\/\//.test(D.extra.get(id).source || '') ? `<p class="src"><a href="${esc(D.extra.get(id).source)}" target="_blank" rel="noopener">介紹來源 ↗</a></p>` : ''}${D.extra.get(id)?.description ? '<h3 class="intro-h">數據摘要</h3>' : ''}<p>${esc(describe(b))}</p></div>${extLinks(b, bw)}${lineShare(U('brand', id))}${whereToBuy(id, b)}${sponsorCard()}
       <div class="facts"><div><b>${o ? o.rank + ' 位' : '—'}${o ? rankMove(id, o.rank, 'all') : ''}</b><span>全國排名</span></div><div><b>${ar ? ar.rank + ' 位' : '—'}${ar ? rankMove(id, ar.rank, ar.areaId) : ''}</b><span>縣內排名</span></div>
       <div><b>${o ? Number(o.score).toFixed(2) : ar ? Number(ar.score).toFixed(2) : '—'}</b><span>人氣分數</span></div><div><b>${aws.length}</b><span>得獎紀錄</span></div></div>
@@ -1177,7 +1182,7 @@ function pageBrand(id) {
     </div></div>
   </div></section>
   ${twInfo(id)}${(IDX.guidesByBrand.get(id) || []).length ? `<section class="band"><div class="wrap"><h2 style="margin-bottom:16px">相關專欄</h2><div class="g-cards">${IDX.guidesByBrand.get(id).slice(0, 3).map(guideCard).join('')}</div></div></section>` : ''}
-  ${(IDX.sakesByBrand.get(id) || []).length ? `<section class="band"><div class="wrap"><h2 style="margin-bottom:16px">${esc(Z(b))} 的酒款</h2><div class="sks">${IDX.sakesByBrand.get(id).map(sakeCard).join('')}</div></div></section>` : ''}
+  ${(IDX.sakesByBrand.get(id) || []).length ? `<section class="band"><div class="wrap"><h2 style="margin-bottom:16px">${esc(Z(b))} 的酒款</h2><div class="sks">${IDX.sakesByBrand.get(id).slice().sort((x, y) => x.id < y.id ? -1 : x.id > y.id ? 1 : 0).map(sakeCard).join('')}</div></div></section>` : ''}
   ${sib.length ? `<section class="band" style="background:var(--paper)"><div class="wrap"><h2 style="margin-bottom:16px">同酒造的其他銘柄</h2><div class="cards">${sib.map(brandCard).join('').replaceAll('class="card"', 'class="card" style="background:var(--bg)"')}</div></div></section>` : ''}`;
 }
 
