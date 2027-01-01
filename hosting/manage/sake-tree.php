@@ -30,24 +30,55 @@ function sake_areas(PDO $db): array {
   return $a;
 }
 
-function sakes_tree_page(PDO $db, string $tabs): void {
-  $q = trim(mb_substr((string)($_GET['q'] ?? ''), 0, 50, 'UTF-8')); $draft = ($_GET['draft'] ?? '') === '1'; $open = (string)($_GET['open'] ?? '');
-  $rows = $db->query("SELECT s.id, s.name, s.grade, s.status, s.seen, s.brand_id, s.touched_at, s.edited_at,
+// 篩選條件（GET）：搜尋、縣、銘柄、狀態、匯入批次；draft=1 是舊網址（＝只看草稿）
+function sake_filter(): array {
+  $g = function (string $k, int $n = 100): string { return is_string($_GET[$k] ?? null) ? trim(mb_substr($_GET[$k], 0, $n, 'UTF-8')) : ''; };
+  $st = $g('st', 10); if (!in_array($st, ['pending', 'live'], true)) $st = ($_GET['draft'] ?? '') === '1' ? 'pending' : '';
+  return ['q' => $g('q', 50), 'st' => $st, 'area' => max(0, (int)$g('area', 9)), 'brand' => max(0, (int)$g('brand', 9)), 'batch' => $g('batch', 100)];
+}
+function sake_filter_qs(array $f): string {
+  $o = ['p' => 'data', 'e' => 'sakes']; foreach (['q', 'st', 'batch'] as $k) if ($f[$k] !== '') $o[$k] = $f[$k]; foreach (['area', 'brand'] as $k) if ($f[$k]) $o[$k] = $f[$k];
+  return http_build_query($o);
+}
+// 給紀錄看的篩選條件文字
+function sake_filter_text(PDO $db, array $f): string {
+  $t = [];
+  if ($f['area']) { $q = $db->prepare('SELECT zh FROM areas WHERE id = ?'); $q->execute([$f['area']]); $t[] = '縣：' . ($q->fetchColumn() ?: $f['area']); }
+  if ($f['brand']) { $q = $db->prepare('SELECT zh FROM brands WHERE id = ?'); $q->execute([$f['brand']]); $t[] = '銘柄：' . ($q->fetchColumn() ?: $f['brand']); }
+  if ($f['st']) $t[] = '狀態：' . ($f['st'] === 'pending' ? '草稿' : '已上線');
+  if ($f['batch'] !== '') $t[] = '匯入批次：' . $f['batch'];
+  if ($f['q'] !== '') $t[] = '搜尋：' . $f['q'];
+  return $t ? implode('、', $t) : '沒有篩選';
+}
+
+function sakes_tree_page(PDO $db, string $tabs, string $csrf = ''): void {
+  sake_ops_ready($db);
+  $f = sake_filter(); $q = $f['q']; $draft = $f['st'] === 'pending'; $open = (string)($_GET['open'] ?? '');
+  $rows = $db->query("SELECT s.id, s.name, s.grade, s.status, s.seen, s.brand_id, s.touched_at, s.edited_at, s.batch,
       b.zh bz, b.name bn, b.seq bseq, w.id wid, w.zh wz, w.name wn, a.id aid, a.name an, a.zh az
     FROM sakes s LEFT JOIN brands b ON b.id = s.brand_id LEFT JOIN breweries w ON w.id = b.brewery_id LEFT JOIN areas a ON a.id = w.area_id ORDER BY s.id")->fetchAll();
   $lastImport = (string)($db->query("SELECT v FROM settings WHERE k = 'sake_import_at'")->fetchColumn() ?: '');
   // 頂部總覽：全部即時計算
   $orph = function (array $r): bool { return $r['aid'] === null || $r['bseq'] === null; };
-  $nAll = count($rows); $nPend = 0; $nOrph = 0; $brandSet = [];
-  foreach ($rows as $r) { if ($r['status'] === 'pending') $nPend++; if ($orph($r)) $nOrph++; else $brandSet[(int)$r['brand_id']] = 1; }
+  $nAll = count($rows); $nPend = 0; $nOrph = 0; $brandSet = []; $areaOpt = []; $brandOpt = []; $batchOpt = [];
+  foreach ($rows as $r) {
+    if ($r['status'] === 'pending') $nPend++;
+    if ($orph($r)) { $nOrph++; } else { $brandSet[(int)$r['brand_id']] = 1; $areaOpt[(int)$r['aid']] = [$r['az'], $r['an']]; if (!$f['area'] || (int)$r['aid'] === $f['area']) $brandOpt[(int)$r['brand_id']] = $r['wz'] . '｜' . $r['bz']; }
+    if ($r['batch'] !== '') $batchOpt[$r['batch']] = ($batchOpt[$r['batch']] ?? 0) + 1;
+  }
   // 篩選與搜尋（酒造、銘柄、酒款名、編號任一層）
   $qn = $q !== '' ? sake_norm($q) : '';
-  $hit = function (array $r) use ($qn, $q): bool {
+  $hit = function (array $r) use ($qn, $q, $f): bool {
+    if ($f['st'] !== '' && $r['status'] !== $f['st']) return false;
+    if ($f['area'] && (int)$r['aid'] !== $f['area']) return false;
+    if ($f['brand'] && (int)$r['brand_id'] !== $f['brand']) return false;
+    if ($f['batch'] !== '' && $r['batch'] !== $f['batch']) return false;
     if ($qn === '') return true;
     foreach ([$r['wz'], $r['wn'], $r['bz'], $r['bn'], $r['name']] as $v) if ($v !== null && mb_strpos(sake_norm((string)$v), $qn) !== false) return true;
     return strpos((string)$r['id'], $q) === 0;
   };
-  $show = array_values(array_filter($rows, function ($r) use ($draft, $hit) { return (!$draft || $r['status'] === 'pending') && $hit($r); }));
+  $show = array_values(array_filter($rows, $hit));
+  $filtered = $f['area'] || $f['brand'] || $f['batch'] !== '' || $q !== '';
   $recent = date('Y-m-d H:i:s', time() - SAKE_RECENT_DAYS * 86400);
   // 分組：未歸類永遠置頂；其餘 地區 → 銘柄 → 酒款
   $orphans = []; $tree = [];
@@ -61,18 +92,30 @@ function sakes_tree_page(PDO $db, string $tabs): void {
   uksort($tree, function ($x, $y) use ($tree) { return sake_area_pos($tree[$x]['an'])[1] <=> sake_area_pos($tree[$y]['an'])[1] ?: $x <=> $y; });
   $sakeRow = function (array $r) use ($lastImport): string {
     $p = $r['status'] === 'pending';
-    return '<a class="tr-sake" href="?p=data&amp;e=sakes&amp;id=' . h(rawurlencode((string)$r['id'])) . '"><i class="dot ' . ($p ? 'pend' : 'live') . '" title="' . ($p ? '草稿' : '已上線') . '"></i><code>' . h((string)$r['id']) . '</code><span class="nm">' . h((string)$r['name']) . '</span>'
+    return '<div class="tr-sake"><input type="checkbox" class="bk-s" data-id="' . h((string)$r['id']) . '" aria-label="選取 ' . h((string)$r['id']) . '"><a class="tr-link" href="?p=data&amp;e=sakes&amp;id=' . h(rawurlencode((string)$r['id'])) . '"><i class="dot ' . ($p ? 'pend' : 'live') . '" title="' . ($p ? '草稿' : '已上線') . '"></i><code>' . h((string)$r['id']) . '</code><span class="nm">' . h((string)$r['name']) . '</span>'
       . ($r['grade'] !== '' ? '<small class="g">' . h((string)$r['grade']) . '</small>' : '')
       . ($p && (int)$r['seen'] > 0 ? '<small class="tag">被拍 ' . (int)$r['seen'] . ' 次</small>' : '')
-      . ($lastImport !== '' && $r['touched_at'] !== null && (string)$r['touched_at'] >= $lastImport ? '<small class="tag">本次有異動</small>' : '') . '</a>';
+      . ($lastImport !== '' && $r['touched_at'] !== null && (string)$r['touched_at'] >= $lastImport ? '<small class="tag">本次有異動</small>' : '') . '</a></div>';
   };
-  $base = '?p=data&amp;e=sakes' . ($draft ? '&amp;draft=1' : '') . ($q !== '' ? '&amp;q=' . h(rawurlencode($q)) : '');
+  $base = '?' . h(sake_filter_qs($f));
+  $opt = function (array $list, $cur): string { $o = ''; foreach ($list as $v => $t) $o .= '<option value="' . h((string)$v) . '"' . ((string)$v === (string)$cur ? ' selected' : '') . '>' . h($t) . '</option>'; return $o; };
+  uasort($areaOpt, function ($x, $y) { return sake_area_pos($x[1])[1] <=> sake_area_pos($y[1])[1]; });
+  asort($brandOpt); krsort($batchOpt);
   $b = $tabs . '<div class="tr-sum"><span>酒款 <b>' . $nAll . '</b></span><span>銘柄 <b>' . count($brandSet) . '</b></span><span' . ($nOrph ? ' class="bad"' : '') . '>未歸類 <b>' . $nOrph . '</b></span><span>草稿待審 <b>' . $nPend . '</b></span></div>'
-    . '<p class="tr-links"><a href="?p=data&amp;e=sakes&amp;id=new">＋ 新增酒款</a><a href="/manage/?p=sakeimport">匯入酒款清單（CSV）</a><a href="/manage/?p=musubi">匯入酒結び開放資料</a><a href="/manage/?p=labellog">看拍酒標紀錄</a></p>'
+    . '<p class="tr-links"><a href="?p=data&amp;e=sakes&amp;id=new">＋ 新增酒款</a><a href="/manage/?p=sakeimport">匯入酒款清單（CSV）</a><a href="/manage/?p=musubi">匯入酒結び開放資料</a><a href="/manage/?p=labellog">看拍酒標紀錄</a><a href="/manage/?p=sakeops">批次紀錄</a></p>'
     . '<form class="tr-tools" method="get"><input type="hidden" name="p" value="data"><input type="hidden" name="e" value="sakes">'
-    . '<input type="search" name="q" value="' . h($q) . '" placeholder="搜尋酒造、銘柄或酒款名"><label class="ck"><input type="checkbox" name="draft" value="1"' . ($draft ? ' checked' : '') . '> 只看草稿</label><button>套用</button>'
-    . '<a href="' . $base . '&amp;open=all">全部展開</a><a href="' . $base . '&amp;open=none">全部收合</a>' . ($q !== '' || $draft ? '<a href="?p=data&amp;e=sakes">清除</a>' : '') . '</form>';
-  if ($q !== '') $b .= '<p class="msg">搜尋「' . h($q) . '」：' . count($show) . ' 支' . (count($show) ? '，所屬地區與銘柄已展開。' : '。') . '</p>';
+    . '<input type="search" name="q" value="' . h($q) . '" placeholder="搜尋酒造、銘柄或酒款名">'
+    . '<select name="area" aria-label="縣"><option value="">全部縣</option>' . $opt(array_map(function ($x) { return $x[0]; }, $areaOpt), $f['area'] ?: '') . '</select>'
+    . '<select name="brand" aria-label="銘柄"><option value="">全部銘柄</option>' . $opt($brandOpt, $f['brand'] ?: '') . '</select>'
+    . '<select name="st" aria-label="狀態"><option value="">全部狀態</option>' . $opt(['pending' => '只看草稿', 'live' => '只看已上線'], $f['st']) . '</select>'
+    . '<select name="batch" aria-label="匯入批次"><option value="">全部匯入批次</option>' . $opt(array_combine(array_map('strval', array_keys($batchOpt)), array_map(function ($k, $n) { return $k . '（' . $n . ' 支）'; }, array_map('strval', array_keys($batchOpt)), $batchOpt)) ?: [], $f['batch']) . '</select>'
+    . '<button>套用</button><a href="' . $base . '&amp;open=all">全部展開</a><a href="' . $base . '&amp;open=none">全部收合</a>' . ($filtered || $f['st'] ? '<a href="?p=data&amp;e=sakes">清除</a>' : '') . '</form>';
+  if ($filtered || $f['st']) $b .= '<p class="msg">' . h(sake_filter_text($db, $f)) . '：' . count($show) . ' 支' . ($filtered && count($show) ? '，所屬地區與銘柄已展開。' : '。') . '</p>';
+  // 批次工具列：有勾選時出現（固定在列表上方）；選取的編號送出時由 admin.js 填進 ids
+  $b .= '<form method="post" id="bulk" class="bulk">' . $csrf . '<input type="hidden" name="ids" value=""><input type="hidden" name="cond" value="' . h(sake_filter_text($db, $f)) . '"><input type="hidden" name="back" value="' . h(sake_filter_qs($f)) . '">'
+    . '<div class="bulk-sel"><label class="ck"><input type="checkbox" id="bk-all"> 全選目前展開的</label><button type="button" class="link" id="bk-match" hidden data-f="' . ($filtered || $f['st'] ? '1' : '') . '">選取全部符合篩選的 ' . count($show) . ' 支</button></div>'
+    . '<div class="bulk-bar" hidden><span>已選 <b id="bk-n">0</b> 支</span><button type="button" class="link" id="bk-clear">清除選取</button>'
+    . '<button name="do" value="bulk_check" class="ok">批次上架</button><button name="do" value="bulk_unpublish" data-act="下架">批次下架</button><button name="do" value="bulk_delete" class="no" data-act="刪除（只刪草稿）">批次刪除</button></div></form>';
   if ($orphans) {
     $b .= '<details class="tr-area tr-orph" open><summary><b>未歸類</b><span class="muted">對不到銘柄或地區的酒款，請改成正確的所屬銘柄</span><span class="cnt bad">' . count($orphans) . '</span></summary><div class="tr-in">';
     foreach ($orphans as $r) $b .= $sakeRow($r);
@@ -83,9 +126,9 @@ function sakes_tree_page(PDO $db, string $tabs): void {
     $bh = ''; $anyOpen = false;
     uasort($a['b'], function ($x, $y) { return count($y['s']) <=> count($x['s']) ?: strcmp((string)$x['wz'] . '|' . (string)$x['bz'], (string)$y['wz'] . '|' . (string)$y['bz']); }); // 酒款多的銘柄在前
     foreach ($a['b'] as $x) {
-      $o = $open === 'all' || ($open !== 'none' && ($q !== '' || array_filter($x['s'], function ($r) use ($recent) { return $r['status'] === 'pending' || ($r['edited_at'] !== null && (string)$r['edited_at'] >= $recent); })));
+      $o = $open === 'all' || ($open !== 'none' && ($filtered || array_filter($x['s'], function ($r) use ($recent) { return $r['status'] === 'pending' || ($r['edited_at'] !== null && (string)$r['edited_at'] >= $recent); })));
       $anyOpen = $anyOpen || $o;
-      $bh .= '<details class="tr-brand"' . ($o ? ' open' : '') . '><summary><span class="bw">' . h((string)$x['wz']) . '</span><span class="sep">｜</span><b>' . h((string)$x['bz']) . '</b><span class="cnt">' . count($x['s']) . '</span></summary><div class="tr-in">';
+      $bh .= '<details class="tr-brand"' . ($o ? ' open' : '') . '><summary><input type="checkbox" class="bk-b" aria-label="選取這個銘柄的全部酒款"><span class="bw">' . h((string)$x['wz']) . '</span><span class="sep">｜</span><b>' . h((string)$x['bz']) . '</b><span class="cnt">' . count($x['s']) . '</span></summary><div class="tr-in">';
       foreach ($x['s'] as $r) $bh .= $sakeRow($r);
       $bh .= '</div></details>';
     }
@@ -94,6 +137,119 @@ function sakes_tree_page(PDO $db, string $tabs): void {
   }
   if (!$show) $b .= '<p class="muted">' . ($draft ? '沒有草稿。' : '沒有符合的酒款。') . '</p>';
   page('酒款', $b);
+}
+
+// ---- 批次上架、下架、刪除、還原 ----
+const SAKE_OPS_SQL = "CREATE TABLE IF NOT EXISTS sake_ops (id INT NOT NULL AUTO_INCREMENT PRIMARY KEY, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, username VARCHAR(100) NOT NULL, action VARCHAR(20) NOT NULL, n INT NOT NULL, cond VARCHAR(300) NOT NULL DEFAULT '', ids MEDIUMTEXT NOT NULL, skipped MEDIUMTEXT NOT NULL, reverted_at DATETIME NULL, reverted_by VARCHAR(100) NULL, KEY (created_at)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci";
+const SAKE_OP_NAMES = ['publish' => '批次上架', 'unpublish' => '批次下架', 'delete' => '批次刪除', 'revert' => '整批還原為草稿'];
+const SAKE_BULK_MAX = 5000;
+function sake_ops_ready(PDO $db): void { static $d = false; if ($d) return; sakes_ready($db); $db->exec(SAKE_OPS_SQL); $d = true; }
+function sake_bulk_ids(string $raw): array {
+  $ids = []; foreach (preg_split('/[,\s]+/', $raw, -1, PREG_SPLIT_NO_EMPTY) ?: [] as $v) if (preg_match('/^\d{6}-\d{3}$/', $v)) $ids[$v] = true;
+  return array_slice(array_keys($ids), 0, SAKE_BULK_MAX);
+}
+// 選到的酒款（含所屬銘柄、酒造）；不存在的編號不會出現
+function sake_bulk_rows(PDO $db, array $ids): array {
+  if (!$ids) return [];
+  $q = $db->prepare('SELECT s.*, b.zh bz, b.seq bseq, w.zh wz FROM sakes s LEFT JOIN brands b ON b.id = s.brand_id LEFT JOIN breweries w ON w.id = b.brewery_id WHERE FIND_IN_SET(s.id, ?) ORDER BY s.id');
+  $q->execute([implode(',', $ids)]); return $q->fetchAll();
+}
+// 上架前檢查：酒造、銘柄、酒款名三者齊全才可上架
+function sake_publish_problems(array $r): array {
+  $w = [];
+  if ($r['bz'] === null || $r['bseq'] === null) $w[] = '缺銘柄（所屬銘柄不存在或已停用）';
+  elseif ($r['wz'] === null) $w[] = '缺酒造';
+  if (trim((string)$r['name']) === '') $w[] = '缺酒款名';
+  return $w;
+}
+function sake_op_log(PDO $db, string $me, string $action, array $ids, string $cond, array $skipped): int {
+  $j = JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES;
+  $db->prepare('INSERT INTO sake_ops (username, action, n, cond, ids, skipped) VALUES (?,?,?,?,?,?)')->execute([$me, $action, count($ids), mb_substr($cond, 0, 300, 'UTF-8'), json_encode(array_values($ids), $j), json_encode($skipped, $j)]);
+  $id = (int)$db->lastInsertId();
+  audit_any($db, $me, SAKE_OP_NAMES[$action], 'sakes:bulk#' . $id, null, ['支數' => count($ids), '條件' => $cond, '略過' => count($skipped)]);
+  return $id;
+}
+function sake_bulk_post(PDO $db, string $me, string $csrf, string $do): void {
+  sake_ops_ready($db);
+  $ids = sake_bulk_ids(post('ids', 100000)); $cond = post('cond', 300);
+  $back = post('back', 400); if (!preg_match('/^p=data&e=sakes(&[A-Za-z0-9_%=&.+\-]*)?$/', $back)) $back = 'p=data&e=sakes';
+  if (!$ids) go($back, '請先勾選酒款。');
+  $rows = sake_bulk_rows($db, $ids);
+  $line = function (array $r): string { return $r['id'] . ' ' . $r['name']; };
+  if ($do === 'bulk_check') { // 先檢查、列報告，確認後才上架
+    $ok = []; $bad = []; $live = [];
+    foreach ($rows as $r) { if ($r['status'] !== 'pending') { $live[] = $r; continue; } $w = sake_publish_problems($r); if ($w) $bad[] = [$r, $w]; else $ok[] = $r; }
+    $miss = array_diff($ids, array_column($rows, 'id'));
+    $t = '<p><a href="?' . h($back) . '">← 回列表</a></p><div class="card wide"><h2>上架前檢查</h2><p class="tr-sum"><span>可上架 <b>' . count($ok) . '</b></span><span' . ($bad ? ' class="bad"' : '') . '>被擋下 <b>' . count($bad) . '</b></span>' . ($live ? '<span>已經上線（略過）<b>' . count($live) . '</b></span>' : '') . ($miss ? '<span>找不到（略過）<b>' . count($miss) . '</b></span>' : '') . '</p>'
+      . '<p class="muted">條件：' . h($cond) . '</p>';
+    if ($bad) { $t .= '<h3>被擋下的酒款（維持草稿）</h3><table><tr><th>酒款</th><th>原因</th></tr>'; foreach ($bad as [$r, $w]) $t .= '<tr><td><a href="?p=data&amp;e=sakes&amp;id=' . h(rawurlencode($r['id'])) . '">' . h($line($r)) . '</a></td><td>' . h(implode('、', $w)) . '</td></tr>'; $t .= '</table>'; }
+    if ($ok) {
+      $t .= '<details><summary>可上架的 ' . count($ok) . ' 支</summary><ul class="bk-list">'; foreach ($ok as $r) $t .= '<li>' . h($line($r)) . '（' . h((string)$r['wz']) . '｜' . h((string)$r['bz']) . '）</li>'; $t .= '</ul></details>'
+        . '<form method="post">' . $csrf . '<input type="hidden" name="ids" value="' . h(implode(',', array_column($ok, 'id'))) . '"><input type="hidden" name="cond" value="' . h($cond) . '"><input type="hidden" name="back" value="' . h($back) . '">'
+        . '<button name="do" value="bulk_publish" class="ok" data-confirm="確定上架 ' . count($ok) . ' 支酒款？">確定上架 ' . count($ok) . ' 支</button></form>';
+    } else $t .= '<p class="msg bad">沒有可以上架的酒款。</p>';
+    page('批次上架：檢查結果', $t . '</div>');
+  }
+  if ($do === 'bulk_publish') {
+    $done = []; $skip = [];
+    foreach ($rows as $r) { if ($r['status'] !== 'pending') continue; $w = sake_publish_problems($r); if ($w) { $skip[] = $line($r) . '：' . implode('、', $w); continue; } $done[] = $r['id']; }
+    if (!$done) go($back, '沒有上架：選到的酒款都不能上架。');
+    $db->beginTransaction();
+    try { $db->prepare("UPDATE sakes SET status = 'live' WHERE status = 'pending' AND FIND_IN_SET(id, ?)")->execute([implode(',', $done)]); $op = sake_op_log($db, $me, 'publish', $done, $cond, $skip); $db->commit(); }
+    catch (Throwable $e) { $db->rollBack(); go($back, '沒有上架：資料庫發生錯誤，一支都沒有改。'); }
+    go($back, '已上架 ' . count($done) . ' 支' . ($skip ? '（' . count($skip) . ' 支被擋下，維持草稿）' : '') . '，網站' . site_eta() . '自動更新。上錯了可以到「批次紀錄」整批還原（紀錄 #' . $op . '）。');
+  }
+  if ($do === 'bulk_unpublish') {
+    $done = []; foreach ($rows as $r) if ($r['status'] === 'live') $done[] = $r['id'];
+    if (!$done) go($back, '沒有下架：選到的酒款都不是已上線。');
+    $db->beginTransaction();
+    try { $db->prepare("UPDATE sakes SET status = 'pending' WHERE status = 'live' AND FIND_IN_SET(id, ?)")->execute([implode(',', $done)]); sake_op_log($db, $me, 'unpublish', $done, $cond, []); $db->commit(); }
+    catch (Throwable $e) { $db->rollBack(); go($back, '沒有下架：資料庫發生錯誤，一支都沒有改。'); }
+    go($back, '已下架 ' . count($done) . ' 支（改回草稿），網站' . site_eta() . '自動更新。');
+  }
+  if ($do === 'bulk_delete') { // 只刪草稿；已上線的跳過並回報
+    $done = []; $skip = []; $j = JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES;
+    foreach ($rows as $r) { if ($r['status'] === 'pending') $done[] = $r; else $skip[] = $line($r) . '：已上線，不能批次刪除'; }
+    if (!$done) go($back, '沒有刪除：已上線的酒款不能批次刪除，已略過 ' . count($skip) . ' 支（' . implode('、', array_map(function ($x) { return explode('：', $x)[0]; }, array_slice($skip, 0, 10))) . (count($skip) > 10 ? '…' : '') . '）。');
+    $db->beginTransaction();
+    try {
+      foreach ($done as $r) { $db->prepare("DELETE FROM sakes WHERE id = ? AND status = 'pending'")->execute([$r['id']]); $old = $r; unset($old['bz'], $old['bseq'], $old['wz']); audit_any($db, $me, '批次刪除酒款', 'sakes:' . $r['id'], $old, null); }
+      sake_op_log($db, $me, 'delete', array_column($done, 'id'), $cond, $skip); $db->commit();
+    } catch (Throwable $e) { $db->rollBack(); go($back, '沒有刪除：資料庫發生錯誤，一支都沒有刪。'); }
+    go($back, '已刪除 ' . count($done) . ' 支草稿，原內容保留在操作紀錄。' . ($skip ? '已上線的 ' . count($skip) . ' 支不能批次刪除，已略過：' . implode('、', array_map(function ($x) { return explode('：', $x)[0]; }, array_slice($skip, 0, 10))) . (count($skip) > 10 ? '…' : '') . '。' : ''));
+  }
+  go($back, '沒有這個動作。');
+}
+// 批次紀錄：查每次批次動作；批次上架可以整批還原為草稿
+function sake_ops_page(PDO $db, string $me, string $csrf, bool $isPost): void {
+  sake_ops_ready($db);
+  if ($isPost && post('do') === 'bulk_revert') {
+    $q = $db->prepare("SELECT * FROM sake_ops WHERE id = ? AND action = 'publish'"); $q->execute([(int)post('op', 12)]); $op = $q->fetch();
+    if (!$op) go('p=sakeops', '找不到這筆批次上架紀錄。');
+    if ($op['reverted_at'] !== null) go('p=sakeops', '這批已經還原過了。');
+    $ids = array_values(array_filter((array)json_decode((string)$op['ids'], true), 'is_string'));
+    $db->beginTransaction();
+    try {
+      $cur = []; foreach (sake_bulk_rows($db, $ids) as $r) if ($r['status'] === 'live') $cur[] = $r['id'];
+      if ($cur) $db->prepare("UPDATE sakes SET status = 'pending' WHERE status = 'live' AND FIND_IN_SET(id, ?)")->execute([implode(',', $cur)]);
+      $db->prepare('UPDATE sake_ops SET reverted_at = NOW(), reverted_by = ? WHERE id = ?')->execute([$me, (int)$op['id']]);
+      sake_op_log($db, $me, 'revert', $cur, '還原紀錄 #' . $op['id'], array_values(array_diff($ids, $cur)));
+      $db->commit();
+    } catch (Throwable $e) { $db->rollBack(); go('p=sakeops', '沒有還原：資料庫發生錯誤。'); }
+    go('p=sakeops', '已把紀錄 #' . $op['id'] . ' 的 ' . count($cur) . ' 支退回草稿' . (count($ids) > count($cur) ? '（' . (count($ids) - count($cur)) . ' 支已經不是上線狀態或已刪除，略過）' : '') . '，網站' . site_eta() . '自動更新。');
+  }
+  $t = '<p><a href="?p=data&amp;e=sakes">← 回酒款</a></p><table><tr><th>#</th><th>時間</th><th>帳號</th><th>動作</th><th>支數</th><th>條件</th><th>略過</th><th></th></tr>';
+  $n = 0;
+  foreach ($db->query('SELECT * FROM sake_ops ORDER BY id DESC LIMIT 200') as $r) {
+    $n++; $sk = (array)json_decode((string)$r['skipped'], true); $ids = (array)json_decode((string)$r['ids'], true);
+    $t .= '<tr><td>' . (int)$r['id'] . '</td><td class="nw">' . h((string)$r['created_at']) . '</td><td>' . h((string)$r['username']) . '</td><td class="nw">' . h(SAKE_OP_NAMES[$r['action']] ?? $r['action']) . '</td><td>' . (int)$r['n'] . '</td><td>' . h((string)$r['cond'])
+      . ($ids ? '<details><summary>酒款編號</summary><p class="s">' . h(implode('、', array_map('strval', $ids))) . '</p></details>' : '') . '</td><td>'
+      . ($sk ? '<details><summary>' . count($sk) . ' 支</summary><p class="s">' . h(implode("\n", array_map('strval', $sk))) . '</p></details>' : '0') . '</td><td>';
+    if ($r['action'] === 'publish') $t .= $r['reverted_at'] !== null ? '<span class="muted">已還原（' . h((string)$r['reverted_at']) . '）</span>'
+      : '<form method="post">' . $csrf . '<input type="hidden" name="op" value="' . (int)$r['id'] . '"><button name="do" value="bulk_revert" data-confirm="確定把這批 ' . (int)$r['n'] . ' 支酒款整批還原為草稿？">整批還原為草稿</button></form>';
+    $t .= '</td></tr>';
+  }
+  page('批次紀錄', $t . '</table>' . ($n ? '' : '<p class="muted">還沒有批次動作。</p>'));
 }
 
 // 新增酒款：先選地區 → 銘柄，再填酒款（避免產生未歸類的資料）
@@ -182,7 +338,7 @@ function sake_csv_fields(array $row, array $map): array {
 }
 // 匯入：新增一律進草稿；已存在（來源編號，或 酒造＋銘柄＋酒款名）就更新並標「本次有異動」
 // 已上線的酒款只補空白欄位、不覆蓋（沒有人工覆核不改公開的內容）
-function sake_csv_import(PDO $db, string $raw, string $me): array {
+function sake_csv_import(PDO $db, string $raw, string $me, string $batch = ''): array {
   $rows = sake_csv_rows($raw); if (count($rows) < 2) throw new DomainException('檔案裡沒有資料列');
   $map = sake_csv_map($rows[0]);
   foreach (['source' => '資料來源', 'brand' => '銘柄', 'name' => '酒款名'] as $k => $t) if (!isset($map[$k])) throw new DomainException('找不到「' . $t . '」欄（第一列要是欄位名稱）');
@@ -205,13 +361,14 @@ function sake_csv_import(PDO $db, string $raw, string $me): array {
         foreach ($fields as $k) { $v = $f[$k]; if ($v === null || $v === '') continue; if ($old['status'] === 'live' && $old[$k] !== null && (string)$old[$k] !== '') continue; if ((string)$old[$k] === (string)$v) continue; $set[] = "`$k` = ?"; $vals[] = $v; }
         if ($old['status'] !== 'live' && $old['name'] !== $f['name']) { $set[] = '`name` = ?'; $vals[] = $f['name']; }
         if ($old['source'] === '' && $old['source_id'] === '') { $set[] = '`source` = ?'; $vals[] = $f['source']; $set[] = '`source_id` = ?'; $vals[] = $f['source_id']; }
+        if ($batch !== '' && (string)($old['batch'] ?? '') === '') { $set[] = '`batch` = ?'; $vals[] = $batch; } // 還沒有批次的補上這次的檔名
         $set[] = '`touched_at` = ?'; $vals[] = $now; $vals[] = $old['id'];
         $db->prepare('UPDATE sakes SET ' . implode(', ', $set) . ' WHERE id = ?')->execute($vals); // 欄位名稱只取自上面的固定清單
         if (count($set) > 1) $res['upd']++; else $res['same']++;
       } else {
         $id = next_sake_id($db, $bid);
-        $db->prepare("INSERT INTO sakes (id, seq, brand_id, name, grade, polish, abv, ml, rice, smv, acidity, yeast, jan, summary, notes, status, seen, source, source_id, touched_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,'','pending',0,?,?,?)")
-          ->execute([$id, $seq++, $bid, $f['name'], $f['grade'], $f['polish'], $f['abv'], $f['ml'], $f['rice'], $f['smv'], $f['acidity'], $f['yeast'], $f['jan'], $f['summary'], $f['source'], $f['source_id'], $now]);
+        $db->prepare("INSERT INTO sakes (id, seq, brand_id, name, grade, polish, abv, ml, rice, smv, acidity, yeast, jan, summary, notes, status, seen, source, source_id, touched_at, batch) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,'','pending',0,?,?,?,?)")
+          ->execute([$id, $seq++, $bid, $f['name'], $f['grade'], $f['polish'], $f['abv'], $f['ml'], $f['rice'], $f['smv'], $f['acidity'], $f['yeast'], $f['jan'], $f['summary'], $f['source'], $f['source_id'], $now, $batch]);
         $res['new']++;
       }
     }
@@ -240,11 +397,12 @@ function sake_import_page(PDO $db, string $me, string $csrf, bool $isPost): void
     elseif ((int)$u['size'] > 3000000) $out = '<p class="msg bad">檔案太大，請小於 3 MB（約 5,000 列）。</p>';
     else {
       try {
-        $r = sake_csv_import($db, (string)file_get_contents((string)$u['tmp_name']), $me);
+        $batch = trim(mb_substr((string)preg_replace('#[\x00-\x1F\x7F<>"\\\\/]#u', '', basename((string)($u['name'] ?? ''))), 0, 100, 'UTF-8')); if ($batch === '') $batch = '匯入 ' . date('Y-m-d H:i');
+        $r = sake_csv_import($db, (string)file_get_contents((string)$u['tmp_name']), $me, $batch);
         $out = '<div class="card' . ($r['fail'] ? ' warn' : '') . '"><h2>匯入結果</h2><p class="tr-sum"><span>新增 <b>' . $r['new'] . '</b></span><span>更新 <b>' . $r['upd'] . '</b></span><span>沒有變動 <b>' . $r['same'] . '</b></span><span' . ($r['fail'] ? ' class="bad"' : '') . '>失敗 <b>' . count($r['fail']) . '</b></span></p>'
-          . '<p>新增的酒款都是<b>草稿</b>，網站看不到；請到酒款列表勾「只看草稿」逐支覆核後按「准許上架」。更新過的酒款會標「本次有異動」。</p>';
+          . '<p>新增的酒款都是<b>草稿</b>，網站看不到。這批的匯入批次名稱是「' . h($batch) . '」：到酒款列表用「匯入批次」篩出這批，抽查後全選、按「批次上架」。更新過的酒款會標「本次有異動」。</p>';
         if ($r['fail']) { $out .= '<h3>失敗的列（沒有匯入）</h3><table><tr><th>列號</th><th>原因</th></tr>'; foreach ($r['fail'] as [$l, $w]) $out .= '<tr><td>' . (int)$l . '</td><td>' . h($w) . '</td></tr>'; $out .= '</table>'; }
-        $out .= '<p><a href="?p=data&amp;e=sakes&amp;draft=1">看草稿 →</a></p></div>';
+        $out .= '<p><a href="?' . h(http_build_query(['p' => 'data', 'e' => 'sakes', 'batch' => $batch])) . '">看這批匯入的酒款 →</a></p></div>';
       } catch (DomainException $e) { $out = '<p class="msg bad">沒有匯入：' . h($e->getMessage()) . '。</p>'; }
       catch (Throwable $e) { $out = '<p class="msg bad">沒有匯入：資料庫發生錯誤，整份檔案都沒有寫入。</p>'; }
     }

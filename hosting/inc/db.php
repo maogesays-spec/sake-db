@@ -42,7 +42,7 @@ function sakes_ready(PDO $db): void {
     'smv' => "VARCHAR(10) NOT NULL DEFAULT ''", 'acidity' => "VARCHAR(10) NOT NULL DEFAULT ''", 'yeast' => "VARCHAR(100) NOT NULL DEFAULT ''", 'taste' => "VARCHAR(200) NOT NULL DEFAULT ''",
     'source' => "VARCHAR(10) NOT NULL DEFAULT ''", 'source_id' => "VARCHAR(20) NOT NULL DEFAULT ''",
     // 後台三層列表：最近人工編輯時間（預設展開）、最近一次匯入有碰到的時間（「本次有異動」）
-    'edited_at' => 'DATETIME NULL', 'touched_at' => 'DATETIME NULL'];
+    'edited_at' => 'DATETIME NULL', 'touched_at' => 'DATETIME NULL', 'batch' => "VARCHAR(100) NOT NULL DEFAULT ''"];
   foreach ($add as $c => $t) if (!$db->query("SHOW COLUMNS FROM sakes LIKE '$c'")->fetch()) $db->exec("ALTER TABLE sakes ADD COLUMN `$c` $t"); // 欄位名稱與型別只取自上面的固定清單
   $done = true;
 }

@@ -136,3 +136,36 @@ document.querySelectorAll('input[data-filter]').forEach(inp => inp.addEventListe
   const q = inp.value.trim().toLowerCase();
   document.querySelectorAll(inp.dataset.filter).forEach(a => { a.hidden = q !== '' && !a.textContent.toLowerCase().includes(q); });
 }));
+// 酒款批次：勾酒款、勾銘柄（半選）、全選目前展開的／全部符合篩選的，送出前確認
+(() => {
+  const f = document.getElementById('bulk'); if (!f) return;
+  const bar = f.querySelector('.bulk-bar'), nEl = document.getElementById('bk-n'), all = document.getElementById('bk-all'), match = document.getElementById('bk-match');
+  const sakes = [...document.querySelectorAll('input.bk-s')], brands = [...document.querySelectorAll('input.bk-b')];
+  const kids = b => [...b.closest('details').querySelectorAll('input.bk-s')];
+  const visible = () => sakes.filter(s => { for (let d = s.closest('details'); d; d = d.parentElement.closest('details')) if (!d.open) return false; return true; });
+  const sync = () => {
+    brands.forEach(b => { const k = kids(b), c = k.filter(x => x.checked).length; b.checked = c > 0 && c === k.length; b.indeterminate = c > 0 && c < k.length; });
+    const c = sakes.filter(s => s.checked).length, v = visible();
+    nEl.textContent = c; bar.hidden = !c;
+    all.checked = v.length > 0 && v.every(s => s.checked); all.indeterminate = !all.checked && v.some(s => s.checked);
+    match.hidden = !(match.dataset.f && c < sakes.length && v.length < sakes.length && (all.checked || !v.length));
+  };
+  sakes.forEach(s => s.addEventListener('change', sync));
+  brands.forEach(b => {
+    b.addEventListener('click', e => e.stopPropagation()); // 勾選不要順便展開／收合
+    b.addEventListener('change', () => { kids(b).forEach(s => { s.checked = b.checked; }); sync(); });
+  });
+  all.addEventListener('change', () => { (all.checked ? visible() : sakes).forEach(s => { s.checked = all.checked; }); sync(); });
+  match.addEventListener('click', () => { sakes.forEach(s => { s.checked = true; }); sync(); });
+  document.getElementById('bk-clear').addEventListener('click', () => { sakes.forEach(s => { s.checked = false; }); sync(); });
+  document.querySelectorAll('details').forEach(d => d.addEventListener('toggle', sync));
+  f.addEventListener('submit', e => {
+    const ids = sakes.filter(s => s.checked).map(s => s.dataset.id), b = e.submitter;
+    if (!ids.length) { e.preventDefault(); alert('請先勾選酒款'); return; }
+    if (b && b.dataset.act && !confirm(`確定${b.dataset.act} ${ids.length} 支酒款？`)) { e.preventDefault(); return; }
+    f.elements.ids.value = ids.join(',');
+  });
+  sync();
+})();
+// 需要再確認一次的按鈕（批次上架確認、整批還原）
+document.querySelectorAll('button[data-confirm]').forEach(b => b.addEventListener('click', e => { if (!confirm(b.dataset.confirm)) e.preventDefault(); }));

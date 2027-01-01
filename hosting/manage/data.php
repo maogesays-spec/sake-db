@@ -118,6 +118,7 @@ function data_page(PDO $db, string $me, string $csrf, bool $isPost): void {
   $kid = function ($v): string { $v = is_string($v) || is_int($v) ? (string)$v : ''; return preg_match('/^\d{1,9}(-\d{3})?$/', $v) ? $v : ''; };
   $find = function (string $id) use ($db, $e, $key): ?array { if ($id === '') return null; $q = $db->prepare("SELECT * FROM `$e` WHERE `$key` = ?"); $q->execute([$id]); return $q->fetch() ?: null; };
   if ($isPost) {
+    if ($e === 'sakes' && in_array(post('do'), ['bulk_check', 'bulk_publish', 'bulk_unpublish', 'bulk_delete'], true)) sake_bulk_post($db, $me, $csrf, post('do')); // 酒款批次動作
     $id = $kid(post('id', 20)); $old = $find($id); $do = post('do');
     if ($do === 'data_save') {
       try {
@@ -168,7 +169,7 @@ function data_page(PDO $db, string $me, string $csrf, bool $isPost): void {
       . '<form method="post">' . $csrf . '<input type="hidden" name="id" value="' . h((string)$r[$key]) . '"><button name="do" value="sake_approve" class="ok">准許上架</button></form></div><form method="post" enctype="multipart/form-data" class="card">', $b);
     page($x['title'] . ($new ? '：新增' : ($pend ? '：待覆核' : '')), $b . '<button name="do" value="data_save" class="ok">儲存</button></form>' . ($new ? '' : del_form($csrf, 'data_delete', (string)$r[$key])));
   }
-  if ($e === 'sakes') sakes_tree_page($db, $tabs); // 酒款：地區 → 銘柄 → 酒款 三層
+  if ($e === 'sakes') sakes_tree_page($db, $tabs, $csrf); // 酒款：地區 → 銘柄 → 酒款 三層
   $b = $tabs . '<p><a href="?p=data&amp;e=' . $e . '&amp;id=new">＋ 新增</a></p>';
   if ($e === 'sakes') { $np = (int)$db->query("SELECT COUNT(*) FROM sakes WHERE status = 'pending'")->fetchColumn(); if ($np) $b .= '<p class="msg">有 ' . $np . ' 支拍酒標辨識自動建立的酒款等你覆核（列在最上面，覆核後才會上架）。</p>'; $b .= '<p><a href="/manage/?p=labellog">看拍酒標紀錄 →</a>　<a href="/manage/?p=musubi">匯入酒結び開放資料 →</a></p>'; }
   $b .= '<table>';

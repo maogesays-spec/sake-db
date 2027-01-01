@@ -78,7 +78,7 @@ CREATE TABLE IF NOT EXISTS sakes (
   smv VARCHAR(10) NOT NULL DEFAULT '', acidity VARCHAR(10) NOT NULL DEFAULT '', yeast VARCHAR(100) NOT NULL DEFAULT '', -- 日本酒度、酸度、酵母
   taste VARCHAR(200) NOT NULL DEFAULT '',                                                   -- 味道 7 軸（酒結び估算，JSON）
   source VARCHAR(10) NOT NULL DEFAULT '', source_id VARCHAR(20) NOT NULL DEFAULT ''        -- 資料來源：空白＝自建、musubi＝酒結び（CC BY 4.0）
-  , edited_at DATETIME NULL, touched_at DATETIME NULL                                       -- 後台：最近人工編輯、最近匯入異動
+  , edited_at DATETIME NULL, touched_at DATETIME NULL, batch VARCHAR(100) NOT NULL DEFAULT ''                                      -- 後台：最近人工編輯、最近匯入異動
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- 店家：review_status 是審核狀態，enabled 是上下架，兩者都通過才公開

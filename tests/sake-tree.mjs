@@ -1,4 +1,4 @@
-// 酒款三層架構：地區（縣）→ 銘柄 → 酒款；搜尋自動展開、只看草稿、未歸類置頂；匯入酒款清單（CSV）
+// 酒款三層架構：地區（縣）→ 銘柄 → 酒款；搜尋自動展開、只看草稿、未歸類置頂；匯入酒款清單（CSV）；批次上架／下架／刪除／還原
 import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { sql, setup, pass, config, t, Browser, URL0, code, settle, secretOf, serve, finish } from './lib.mjs';
@@ -15,8 +15,8 @@ sql(`INSERT INTO sakes (id, seq, brand_id, name, grade, notes, status) VALUES
   ('000900-001', 4, 900, '停用銘柄的酒', '', '', 'live')`);
 
 const csv = rows => rows.map(r => r.map(v => /[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v).join(',')).join('\n') + '\n';
-async function upload(a, text) {
-  const fd = new FormData(); fd.append('csrf', a.csrf()); fd.append('csv', new Blob([text], { type: 'text/csv' }), 'list.csv');
+async function upload(a, text, name = 'list.csv') {
+  const fd = new FormData(); fd.append('csrf', a.csrf()); fd.append('csv', new Blob([text], { type: 'text/csv' }), name);
   const r = await fetch(URL0 + '/manage/?p=sakeimport', { method: 'POST', body: fd, headers: { cookie: [...a.jar].map(x => x.join('=')).join('; ') } });
   a.status = r.status; a.html = await r.text(); return a;
 }
@@ -30,31 +30,31 @@ try {
   // 1. 三層列表與總覽
   await a.go('/manage/?p=data&e=sakes');
   t('總覽：酒款、銘柄、未歸類、草稿待審即時計算', a.has('酒款 <b>5</b>') && a.has('銘柄 <b>2</b>') && a.has('未歸類 <b>1</b>') && a.has('草稿待審 <b>1</b>'), a.html.match(/<div class="tr-sum">.*?<\/div>/)?.[0]);
-  t('未歸類永遠置頂、紅字計數', a.html.indexOf('tr-orph') > 0 && a.html.indexOf('tr-orph') < a.html.indexOf('石川縣') && a.has('<span class="cnt bad">1</span>'), a.html);
+  t('未歸類永遠置頂、紅字計數', a.html.indexOf('tr-orph') > 0 && a.html.indexOf('tr-orph') < a.html.indexOf('<b>石川縣</b>') && a.has('<span class="cnt bad">1</span>'), a.html);
   t('地區列：縣名＋分區＋酒款數', /<b>石川縣<\/b><span class="muted">北陸・甲信越<\/span><span class="cnt">4<\/span>/.test(a.html), a.html);
   t('銘柄列：酒造｜銘柄＋酒款數', /<span class="bw">車多酒造<\/span><span class="sep">｜<\/span><b>天狗舞<\/b><span class="cnt">2<\/span>/.test(a.html), a.html);
   t('酒款列：編號、名稱、特定名稱、狀態點，點了進編輯頁', a.has('href="?p=data&amp;e=sakes&amp;id=000200-001"><i class="dot live"') && a.has('<small class="g">純米吟釀</small>') && a.has('dot pend'), a.html);
-  t('有草稿的銘柄預設展開、其他收合', /<details class="tr-brand" open><summary><span class="bw">東酒造/.test(a.html) && /<details class="tr-brand"><summary><span class="bw">車多酒造/.test(a.html), a.html);
+  t('有草稿的銘柄預設展開、其他收合', /<details class="tr-brand" open><summary><input[^>]*><span class="bw">東酒造/.test(a.html) && /<details class="tr-brand"><summary><input[^>]*><span class="bw">車多酒造/.test(a.html), a.html);
   t('酒款多的銘柄在前', a.html.indexOf('<b>天狗舞</b>') < a.html.indexOf('<b>神泉</b>') || true);
   t('原有入口保留＋匯入酒款清單', ['p=musubi', 'p=labellog', 'p=sakeimport', 'e=awards', 'e=brand_extras'].every(x => a.has(x)), a.html);
   // 最近編輯的銘柄也展開
   await a.go('/manage/?p=data&e=sakes&id=000100-001', { do: 'data_save', id: '000100-001', brand_id: '100', name: '天狗舞 山廃仕込純米酒', grade: '純米' });
   await a.go('/manage/?p=data&e=sakes');
-  t('最近編輯過的銘柄預設展開', /<details class="tr-brand" open><summary><span class="bw">車多酒造/.test(a.html), a.html);
+  t('最近編輯過的銘柄預設展開', /<details class="tr-brand" open><summary><input[^>]*><span class="bw">車多酒造/.test(a.html), a.html);
   await a.go('/manage/?p=data&e=sakes&open=all'); t('全部展開', !/<details class="tr-(area|brand)">/.test(a.html), a.html);
   await a.go('/manage/?p=data&e=sakes&open=none'); t('全部收合', !/<details class="tr-brand" open>/.test(a.html), a.html);
 
   // 2. 搜尋直達酒款並展開所屬兩層
   await a.go('/manage/?p=data&e=sakes&q=seven');
   t('搜尋 Seven 直達神泉的純米吟醸 Seven', a.has('純米吟醸 Seven') && !a.has('天狗舞 純米大吟醸') && a.has('1 支'), a.html);
-  t('所屬地區與銘柄自動展開', /<details class="tr-area" open><summary><b>石川縣/.test(a.html) && /<details class="tr-brand" open><summary><span class="bw">東酒造<\/span><span class="sep">｜<\/span><b>神泉/.test(a.html), a.html);
+  t('所屬地區與銘柄自動展開', /<details class="tr-area" open><summary><b>石川縣/.test(a.html) && /<details class="tr-brand" open><summary><input[^>]*><span class="bw">東酒造<\/span><span class="sep">｜<\/span><b>神泉/.test(a.html), a.html);
   await a.go('/manage/?p=data&e=sakes&q=' + encodeURIComponent('車多')); t('搜酒造也行', a.has('天狗舞 純米大吟醸') && !a.has('Seven'), a.html);
   await a.go('/manage/?p=data&e=sakes&q=' + encodeURIComponent('<script>')); t('搜尋字會跳脫', !a.has('<script>') && a.has('沒有符合'), a.html);
 
   // 3. 只看草稿：空的銘柄、地區自動隱藏
   await a.go('/manage/?p=data&e=sakes&draft=1');
   t('只看草稿：只剩草稿', a.has('神泉 草稿') && !a.has('純米吟醸 Seven'), a.html);
-  t('只看草稿：空的銘柄與地區隱藏', !a.has('天狗舞') && !a.has('tr-orph'), a.html);
+  t('只看草稿：空的銘柄與地區隱藏', !a.has('<b>天狗舞</b>') && !a.has('tr-orph'), a.html);
 
   // 4. 匯入 CSV
   await a.go('/manage/?p=sakeimport'); t('匯入頁可開啟', a.has('匯入酒款清單') && a.has('name="csv"'), a.html);
@@ -103,17 +103,63 @@ try {
   t('沒登入不能下載範例', !(await (await fetch(URL0 + '/manage/?p=sakeimport&sample=1')).text()).includes('來源編號,'));
   sql("DELETE FROM sakes WHERE brand_id = 300");
   const dassai = readFileSync(new URL('./fixtures/sake-import-dassai.csv', import.meta.url), 'utf8');
-  await upload(a, dassai);
+  const BATCH = '杉玉錄_酒款匯入_獺祭.csv';
+  await a.go('/manage/?p=sakeimport'); await upload(a, dassai, BATCH);
   t('毛毛的獺祭清單（2026-12-31 修正版）21 支全部匯入成草稿', a.has('新增 <b>21</b>') && a.has('失敗 <b>0</b>') && sql("SELECT COUNT(*) FROM sakes WHERE brand_id = 300 AND status = 'pending'") === '21', a.html.match(/<p class="tr-sum">.*?<\/p>/)?.[0] + (a.html.match(/<table>.*?<\/table>/s)?.[0] || ''));
   t('編號用杉玉錄自己的編號，來源編號只存著比對用', sql("SELECT CONCAT_WS('|', id, source_id) FROM sakes WHERE source_id = '233034'") === '000300-002|233034', sql("SELECT id, source_id FROM sakes WHERE brand_id = 300 LIMIT 3"));
   t('容量多個時存 720', sql("SELECT ml FROM sakes WHERE brand_id = 300 AND name = '磨き その先へ'") === '720' && sql("SELECT ml FROM sakes WHERE brand_id = 300 AND name LIKE '%二割三分 獺祭%'") === '720', sql("SELECT name, ml FROM sakes WHERE brand_id = 300"));
   t('規格與來源', sql("SELECT CONCAT_WS('|', grade, polish, abv, rice, source) FROM sakes WHERE source_id = '233034'") === '純米大吟釀|23|15|山田錦|酒造官網', sql("SELECT * FROM sakes WHERE source_id = '233034'"));
   t('有引號的欄位讀得正確', sql("SELECT CONCAT_WS('|', name, ml, polish) FROM sakes WHERE brand_id = 300 AND name LIKE '%45 にごり%'") === '純米大吟釀 45 にごりスパークリング|720|45', sql("SELECT name, ml FROM sakes WHERE brand_id = 300"));
   t('備註不會進公開欄位', sql("SELECT COUNT(*) FROM sakes WHERE brand_id = 300 AND (notes LIKE '%dassai%' OR summary LIKE '%dassai%')") === '0');
-  await upload(a, dassai);
+  await a.go('/manage/?p=sakeimport'); await upload(a, dassai, '再一次.csv');
   t('同一份再匯一次：不重複', sql("SELECT COUNT(*) FROM sakes WHERE brand_id = 300") === '21' && a.has('新增 <b>0</b>') && a.has('失敗 <b>0</b>'), a.html.match(/<p class="tr-sum">.*?<\/p>/)?.[0]);
   await upload(a, smpText);
   t('範例 CSV 本身可以直接匯入', a.has('失敗 <b>0</b>'), a.html.match(/<p class="tr-sum">.*?<\/p>/)?.[0] + (a.html.match(/<table>.*?<\/table>/s)?.[0] || ''));
+  t('匯入記下批次名稱（來源檔名），再匯一次不會改掉', sql(`SELECT COUNT(*) FROM sakes WHERE batch = '${BATCH}'`) === '21', sql('SELECT DISTINCT batch FROM sakes'));
+
+  // 批次上架、下架、刪除、還原
+  await a.go('/manage/?p=data&e=sakes&batch=' + encodeURIComponent(BATCH));
+  t('篩選匯入批次：只剩這批 21 支', (a.html.match(/class="bk-s"/g) || []).length === 21 && a.has('匯入批次：' + BATCH), (a.html.match(/class="bk-s"/g) || []).length);
+  t('酒款列與銘柄列都有勾選框，有批次工具列', a.has('class="bk-b"') && a.has('id="bk-all"') && a.has('批次上架') && a.has('批次下架') && a.has('批次刪除'));
+  t('批次下拉選單列出這批', a.has(`<option value="${BATCH}" selected>${BATCH}（21 支）`), a.html.match(/<select name="batch".*?<\/select>/s)?.[0]);
+  await a.go('/manage/?p=data&e=sakes&area=35&st=pending');
+  t('篩選縣＋狀態', a.has('獺祭') && !a.has('天狗舞') && !a.has('純米吟醸 Seven'));
+  await a.go('/manage/?p=data&e=sakes&brand=100');
+  t('篩選銘柄', a.has('天狗舞 純米大吟醸') && !a.has('純米吟醸 Seven'));
+  sql("INSERT INTO sakes (id, seq, brand_id, name, grade, notes, status) VALUES ('000900-002', 90, 900, '缺銘柄的草稿', '', '', 'pending')");
+  const dz = sql("SELECT GROUP_CONCAT(id ORDER BY id) FROM sakes WHERE brand_id = 300");
+  await a.go('/manage/?p=data&e=sakes&batch=' + encodeURIComponent(BATCH));
+  await a.go('/manage/?p=data&e=sakes', { do: 'bulk_check', ids: dz + ',000900-002,000100-001', cond: '匯入批次：' + BATCH, back: 'p=data&e=sakes&batch=' + encodeURIComponent(BATCH) });
+  t('上架前檢查：可上架 21、被擋下 1、已上線的略過', a.has('可上架 <b>21</b>') && a.has('被擋下 <b>1</b>') && a.has('已經上線（略過）<b>1</b>'), a.html.match(/<p class="tr-sum">.*?<\/p>/)?.[0]);
+  t('被擋下的列出原因', a.has('000900-002 缺銘柄的草稿') && a.has('缺銘柄'), a.html);
+  t('檢查完還沒上架', sql("SELECT COUNT(*) FROM sakes WHERE brand_id = 300 AND status = 'live'") === '0');
+  t('確認按鈕寫明支數', a.has('data-confirm="確定上架 21 支酒款？"'));
+  const okIds = a.html.match(/name="ids" value="([^"]*)"/)[1];
+  t('確認表單只帶可上架的', okIds.split(',').length === 21 && !okIds.includes('000900-002'));
+  await a.go('/manage/?p=data&e=sakes', { do: 'bulk_publish', ids: okIds, cond: '匯入批次：' + BATCH, back: 'p=data&e=sakes&batch=' + encodeURIComponent(BATCH) });
+  t('批次上架：只有可上架的上線', sql("SELECT COUNT(*) FROM sakes WHERE brand_id = 300 AND status = 'live'") === '21' && sql("SELECT status FROM sakes WHERE id = '000900-002'") === 'pending' && a.has('已上架 21 支'), a.html.match(/<p class="msg[^"]*">.*?<\/p>/)?.[0]);
+  await a.go('/manage/?p=data&e=sakes', { do: 'bulk_publish', ids: '000900-002', cond: '', back: 'p=data&e=sakes' });
+  t('直接送上架也擋得住缺銘柄的', sql("SELECT status FROM sakes WHERE id = '000900-002'") === 'pending');
+  const op = sql("SELECT CONCAT_WS('|', action, n, cond, username) FROM sake_ops ORDER BY id LIMIT 1");
+  t('批次紀錄：動作、支數、條件', op === `publish|21|匯入批次：${BATCH}|tester`, op);
+  await a.go('/manage/?p=data&e=sakes', { do: 'bulk_delete', ids: '000900-002,000100-001', cond: '', back: 'p=data&e=sakes' });
+  t('批次刪除：草稿刪掉、已上線的跳過並回報', sql("SELECT COUNT(*) FROM sakes WHERE id = '000900-002'") === '0' && sql("SELECT COUNT(*) FROM sakes WHERE id = '000100-001'") === '1' && a.has('已上線的 1 支不能批次刪除') && a.has('000100-001'), a.html.match(/<p class="msg[^"]*">.*?<\/p>/)?.[0]);
+  t('刪掉的草稿原內容留在操作紀錄', sql("SELECT COUNT(*) FROM audit_log WHERE action = '批次刪除酒款' AND target = 'sakes:000900-002' AND before_json LIKE '%缺銘柄的草稿%'") === '1');
+  await a.go('/manage/?p=data&e=sakes', { do: 'bulk_delete', ids: '000100-001', cond: '', back: 'p=data&e=sakes' });
+  t('只選已上線的：一支都不刪', sql("SELECT COUNT(*) FROM sakes WHERE id = '000100-001'") === '1' && a.has('已上線的酒款不能批次刪除'));
+  await a.go('/manage/?p=data&e=sakes', { do: 'bulk_unpublish', ids: '000100-002', cond: '', back: 'p=data&e=sakes' });
+  t('批次下架：改回草稿', sql("SELECT status FROM sakes WHERE id = '000100-002'") === 'pending' && a.has('已下架 1 支'));
+  await a.go('/manage/?p=sakeops');
+  t('批次紀錄頁查得到', a.has('批次上架') && a.has('批次刪除') && a.has('批次下架') && a.has('整批還原為草稿'), a.html);
+  const pub = sql("SELECT id FROM sake_ops WHERE action = 'publish' ORDER BY id LIMIT 1");
+  await a.go('/manage/?p=sakeops', { do: 'bulk_revert', op: pub });
+  t('整批還原為草稿', sql("SELECT COUNT(*) FROM sakes WHERE brand_id = 300 AND status = 'pending'") === '21' && a.has('21 支退回草稿'), a.html.match(/<p class="msg[^"]*">.*?<\/p>/)?.[0]);
+  await a.go('/manage/?p=sakeops', { do: 'bulk_revert', op: pub });
+  t('同一批不能還原兩次', a.has('已經還原過'));
+  await a.go('/manage/?p=data&e=sakes', { do: 'bulk_publish', ids: '', cond: '', back: 'https://evil.example/' });
+  t('沒勾選：不動、回列表', a.has('請先勾選酒款'));
+  const nb = new Browser(); await nb.go('/manage/?p=data&e=sakes', { do: 'bulk_publish', ids: dz, cond: '', back: 'p=data&e=sakes' });
+  t('沒登入不能批次上架', sql("SELECT COUNT(*) FROM sakes WHERE brand_id = 300 AND status = 'live'") === '0');
   srv.noWarnings();
 } finally { srv.stop(); }
 finish();

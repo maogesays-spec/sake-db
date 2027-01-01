@@ -36,8 +36,8 @@ details.tr-area{background:#fff;border-radius:8px;margin:0 0 10px;overflow:hidde
 .tr-orph>summary{background:#7a1d15}.tr-orph>summary .muted{color:#f3cfc9;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 .cnt{margin-left:auto;flex:none;white-space:nowrap;background:#e8e4d8;color:#222;border-radius:20px;padding:1px 10px;font-size:13px;font-weight:600}.tr-area>summary .cnt{background:#c9a24a;color:#1b1a17}.cnt.bad{background:#fff;color:#a3261c}
 .tr-brand{border-top:1px solid #eee}.tr-brand>summary{padding:9px 14px}.tr-brand>summary .bw{color:#666;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:0 1 auto}.tr-brand>summary .sep{color:#aaa}.tr-brand>summary b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
-.tr-sake{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:7px 14px 7px 40px;border-top:1px dashed #eee;text-decoration:none;color:#222}.tr-sake:hover{background:#f6f5f1}.tr-sake code{font-size:12px;color:#777}.tr-sake .nm{color:#1f5f3a}
-.tr-sake .g{background:#eef3ef;color:#1f5f3a;border-radius:4px;padding:0 6px;font-size:12px}.tr-sake .tag{background:#fff3d6;color:#8a5a00;border-radius:4px;padding:0 6px;font-size:12px}
+.tr-sake{display:flex;align-items:center;gap:8px;padding:0 14px 0 40px;border-top:1px dashed #eee}.tr-sake:hover{background:#f6f5f1}.tr-sake>input{width:18px;height:18px;flex:none;margin:0}.tr-link{display:flex;align-items:center;gap:8px;flex-wrap:wrap;flex:1;padding:7px 0;text-decoration:none;color:#222}.tr-link code{font-size:12px;color:#777}.tr-link .nm{color:#1f5f3a}
+.tr-link .g{background:#eef3ef;color:#1f5f3a;border-radius:4px;padding:0 6px;font-size:12px}.tr-link .tag{background:#fff3d6;color:#8a5a00;border-radius:4px;padding:0 6px;font-size:12px}
 .dot{width:10px;height:10px;border-radius:50%;flex:none;display:inline-block}.dot.live{background:#2e9b55}.dot.pend{background:#e08a1e}
 .tr-orph .tr-sake{padding-left:14px}
 .tr-steps{display:flex;gap:6px;list-style:none;padding:0;margin:8px 0;counter-reset:s}.tr-steps li{padding:4px 12px;border-radius:20px;background:#e8e4d8;color:#777;font-size:14px}.tr-steps li.on{background:#1f5f3a;color:#fff}.tr-steps li.done{background:#cfe3d6;color:#1f5f3a}
@@ -45,3 +45,11 @@ details.tr-area{background:#fff;border-radius:8px;margin:0 0 10px;overflow:hidde
 .tr-pick.list{grid-template-columns:1fr}.tr-pick.list a{flex-direction:row;gap:4px;align-items:baseline;flex-wrap:wrap}.tr-pick.list a small{margin-left:auto}.tr-filter{width:100%}
 @media(max-width:600px){.tr-sake{padding-left:28px}.tr-area>summary .muted{display:none}}
 .tr-pick a[hidden]{display:none}
+
+/* 酒款批次 */
+.tr-brand>summary input.bk-b{width:18px;height:18px;margin:0 4px 0 0;vertical-align:middle}
+.bulk{position:sticky;top:0;z-index:5;background:#fff;border:1px solid #e4e1d8;border-radius:8px;padding:8px 12px;margin:10px 0;display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center}
+.bulk-sel,.bulk-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.bulk-bar[hidden],.bulk .link[hidden]{display:none}
+.bulk .link{background:none;border:0;color:#1f5f3a;text-decoration:underline;padding:4px;cursor:pointer}
+.bulk-bar b{color:#b3261e;font-size:18px}.bk-list{max-height:300px;overflow:auto;font-size:14px}
+.tr-tools select{max-width:200px}
