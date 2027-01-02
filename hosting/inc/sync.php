@@ -69,7 +69,8 @@ function core_import(PDO $db, array $x, string $who, bool $commit = true, ?strin
       foreach (['areas', 'flavor_tags', 'flavor_charts', 'brand_tag_lists'] as $t) $db->exec("UPDATE $t SET seq = NULL"); // 來源已移除的資料保留紀錄，但不輸出
       foreach (['breweries', 'brands'] as $t) $db->exec("UPDATE $t SET seq = NULL WHERE sakenowa_id IS NOT NULL"); // 自建的（沒有 Sakenowa 編號）不受同步影響
       [$wm, $wk] = sn_map($db, 'breweries', $x['breweries']['breweries']); [$bm, $bk] = sn_map($db, 'brands', $x['brands']['brands']);
-      $B = function ($id) use ($bm) { return $bm[(int)$id]; }; // 評分、排名、風味都接到對應的杉玉錄編號
+      // 評分、排名、風味都接到對應的杉玉錄編號；來源本來就有少數（約 2%）不在銘柄清單的編號，照原編號存（網站會略過），和以前一樣
+      $B = function ($id) use ($bm) { return $bm[(int)$id] ?? (int)$id; };
       $m = function (array $l, callable $f): array { $o = []; foreach (array_values($l) as $i => $r) $o[] = $f($r, $i); return $o; };
       $put('areas', ['id', 'seq', 'name', 'zh'], $m($x['areas']['areas'], function ($r, $i) { return [$r['id'], $i, $r['name'], $r['zh']]; }), ['seq', 'name', 'zh']);
       $split = function (array $rows, array $keep) { $a = $b = []; foreach ($rows as $r) { if (isset($keep[$r[0]])) $b[] = $r; else $a[] = $r; } return [$a, $b]; };

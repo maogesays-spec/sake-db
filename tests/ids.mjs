@@ -9,8 +9,9 @@ function sakenowa(extra = []) {
   const areas = KEN.map((n, i) => ({ id: i + 1, name: n, zh: n.replace(/県$/, '縣') }));
   const breweries = KEN.map((n, i) => ({ id: i + 1, name: '酒造' + (i + 1), zh: '酒造' + (i + 1), areaId: i + 1 }));
   const brands = Array.from({ length: 60 }, (_, i) => ({ id: i + 1, name: '銘柄' + (i + 1), zh: '銘柄' + (i + 1), breweryId: (i % 47) + 1 })).concat(extra);
-  const charts = brands.map(b => ({ brandId: b.id, f1: 0.5, f2: 0.4, f3: 0.3, f4: 0.2, f5: 0.1, f6: 0.6 }));
-  const overall = brands.map((b, i) => ({ rank: i + 1, score: 90 - i * 0.1, brandId: b.id }));
+  // 正式資料的排名、風味圖有少數編號不在銘柄清單（123456 就是這種）
+  const charts = brands.map(b => ({ brandId: b.id, f1: 0.5, f2: 0.4, f3: 0.3, f4: 0.2, f5: 0.1, f6: 0.6 })).concat([{ brandId: 123456, f1: 0.1, f2: 0.1, f3: 0.1, f4: 0.1, f5: 0.1, f6: 0.1 }]);
+  const overall = brands.map((b, i) => ({ rank: i + 1, score: 90 - i * 0.1, brandId: b.id })).concat([{ rank: brands.length + 1, score: 1, brandId: 123456 }]);
   return { areas: { areas }, breweries: { breweries }, brands: { brands }, 'flavor-tags': { tags: [{ id: 1, tag: '華やか', zh: '華麗' }] }, 'flavor-charts': { flavorCharts: charts }, 'brand-flavor-tags': { flavorTags: brands.map(b => ({ brandId: b.id, tagIds: [1] })) },
     rankings: { yearMonth: '202612', overall, areas: areas.map(a => ({ areaId: a.id, ranking: brands.filter(b => ((b.breweryId - 1) % 47) + 1 === a.id).map((b, i) => ({ rank: i + 1, score: 80, brandId: b.id })) })) } };
 }
@@ -28,6 +29,7 @@ try {
   let [st, body] = await push(sakenowa()); t('第一次同步', st === 200 && body.includes('updated'), body);
   const a = new Browser(); await a.go('/manage/'); await a.go('/manage/', { do: 'setup', code: setup, u: 'tester', pw: pass, pw2: pass }); await a.go('/manage/', { do: 'login', u: 'tester', pw: pass });
   const key = secretOf(a); await settle(); await a.go('/manage/', { do: 'otp_bind', code: code(key) });
+  t('不在銘柄清單的排名照原編號存', sql('SELECT COUNT(*) FROM rankings WHERE brand_id = 123456') === '1' && sql('SELECT COUNT(*) FROM flavor_charts WHERE brand_id = 123456') === '1');
   t('既有資料的 Sakenowa 編號＝原編號', sql('SELECT COUNT(*) FROM brands WHERE sakenowa_id = id') === '60' && sql("SELECT COUNT(*) FROM breweries WHERE sakenowa_id = id AND source = 'sakenowa'") === '47');
 
   // 驗收 1：手動建一筆無 Sakenowa 對應的銘柄
