@@ -16,7 +16,7 @@ function out(int $code, array $x): void { http_response_code($code); echo json_e
 $SORRY = '拍酒標辨識暫時無法使用，請直接打酒名查詢。';
 $m = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 try { $db = app_db(); } catch (Throwable $e) { out($m === 'POST' ? 503 : 200, $m === 'POST' ? ['error' => $SORRY] : ['on' => false]); }
-if ($m === 'GET' || $m === 'HEAD') { try { out(200, ['on' => label_ready($db)['ok']]); } catch (Throwable $e) { out(200, ['on' => false]); } }
+if ($m === 'GET' || $m === 'HEAD') { try { require_once dirname(__DIR__) . '/inc/photo.php'; $on = label_ready($db)['ok']; out(200, ['on' => $on, 'share' => $on && photo_share_on($db)]); } catch (Throwable $e) { out(200, ['on' => false]); } }
 if ($m !== 'POST') { header('Allow: GET, POST'); out(405, ['error' => '不支援這個方式。']); }
 $host = strtolower((string)($_SERVER['HTTP_HOST'] ?? '')); $o = parse_url((string)($_SERVER['HTTP_ORIGIN'] ?? ''));
 if (!is_array($o) || $host === '' || strtolower(($o['host'] ?? '') . (isset($o['port']) ? ':' . $o['port'] : '')) !== $host) out(403, ['error' => $SORRY]);
@@ -40,4 +40,14 @@ set_time_limit(60);
 try { $r = label_run($db, label_who('ip', visitor_ip($_SERVER)), $bytes); }
 catch (Throwable $e) { out(503, ['error' => $SORRY]); }
 if (!$r['ok']) out(422, ['error' => $r['error']]);
-out(200, ['read' => $r['read'], 'matches' => $r['matches'], 'sake' => $r['sake'] ?? null, 'cands' => $r['cands'] ?? [], 'photos' => (int)($r['photos'] ?? 1), 'drafted' => !empty($r['drafted']), 'needName' => !empty($r['needName']), 'refunded' => !empty($r['refunded'])]);
+// 照片提供開放時，附上這次辨識的憑證（綁定正面照、對到的酒款；只有唯一的「最可能」候選也算，後台審核時可修正）；使用者勾選同意才會用它把照片送回來，沒送就什麼都不存
+$share = null;
+if (($r['read']['kind'] ?? '') !== 'other') try {
+  require_once dirname(__DIR__) . '/inc/photo.php';
+  if (photo_share_on($db)) {
+    $own = array_values(array_filter($r['matches'] ?? [], function ($a) { return $a['byBrand']; }));
+    $x = $r['read']; $read = trim(implode(' ', array_filter([(string)($x['brand'] ?? ''), (string)($x['name'] ?? ''), (string)($x['grade'] ?? '')])));
+    $share = photo_token(is_array($bytes) ? (string)$bytes[0] : $bytes, (string)($r['sake']['id'] ?? (!empty($r['cands'][0]['best']) ? $r['cands'][0]['id'] : '')), count($own) === 1 ? (int)$own[0]['id'] : 0, $read);
+  }
+} catch (Throwable $e) { $share = null; }
+out(200, ['share' => $share, 'read' => $r['read'], 'matches' => $r['matches'], 'sake' => $r['sake'] ?? null, 'cands' => $r['cands'] ?? [], 'photos' => (int)($r['photos'] ?? 1), 'drafted' => !empty($r['drafted']), 'needName' => !empty($r['needName']), 'refunded' => !empty($r['refunded'])]);

@@ -102,7 +102,7 @@ function sakes_tree_page(PDO $db, string $tabs, string $csrf = ''): void {
   uasort($areaOpt, function ($x, $y) { return sake_area_pos($x[1])[1] <=> sake_area_pos($y[1])[1]; });
   asort($brandOpt); krsort($batchOpt);
   $b = $tabs . '<div class="tr-sum"><span>酒款 <b>' . $nAll . '</b></span><span>銘柄 <b>' . count($brandSet) . '</b></span><span' . ($nOrph ? ' class="bad"' : '') . '>未歸類 <b>' . $nOrph . '</b></span><span>草稿待審 <b>' . $nPend . '</b></span></div>'
-    . '<p class="tr-links"><a href="?p=data&amp;e=sakes&amp;id=new">＋ 新增酒款</a><a href="/manage/?p=sakeimport">匯入酒款清單（CSV）</a><a href="/manage/?p=musubi">匯入酒結び開放資料</a><a href="/manage/?p=labellog">看拍酒標紀錄</a><a href="/manage/?p=sakeops">批次紀錄</a></p>'
+    . '<p class="tr-links"><a href="?p=data&amp;e=sakes&amp;id=new">＋ 新增酒款</a><a href="/manage/?p=sakeimport">匯入酒款清單（CSV）</a><a href="/manage/?p=musubi">匯入酒結び開放資料</a><a href="/manage/?p=labellog">看拍酒標紀錄</a><a href="/manage/?p=sakeops">批次紀錄</a><a href="/manage/?p=photos">照片投稿</a></p>'
     . '<form class="tr-tools" method="get"><input type="hidden" name="p" value="data"><input type="hidden" name="e" value="sakes">'
     . '<input type="search" name="q" value="' . h($q) . '" placeholder="搜尋酒造、銘柄或酒款名">'
     . '<select name="area" aria-label="縣"><option value="">全部縣</option>' . $opt(array_map(function ($x) { return $x[0]; }, $areaOpt), $f['area'] ?: '') . '</select>'
@@ -333,7 +333,7 @@ function sake_csv_fields(array $row, array $map): array {
   foreach (['polish' => [$g('polish', 15), '精米步合'], 'abv' => [$g('abv', 15), '酒精度'], 'ml' => [$mlOne, '容量']] as $k => [$raw, $t]) if ($raw !== '' && ($sp[$k] === null || $sp[$k] === '')) return [null, $t . '「' . $raw . '」看不懂'];
   $gr = $g('grade', 30); $grade = $gr === '' ? '' : (SAKE_GRADE_JA[str_replace([' ', '　'], '', $gr)] ?? null); if ($grade === null) return [null, '特定名稱「' . $gr . '」看不懂（例：純米大吟醸、本醸造）'];
   $jan = (string)preg_replace('/\D/', '', $g('jan', 20)); if ($jan !== '' && !jan_ok($jan)) return [null, 'JAN「' . $g('jan', 20) . '」檢查碼不對'];
-  return [['source' => $src, 'source_id' => $g('source_id', 20), 'pref' => $g('pref', 20), 'brewery' => $g('brewery'), 'brewery_ja' => $g('brewery_ja'), 'brand' => $g('brand') !== '' ? $g('brand') : $g('brand_ja'), 'name' => $name, 'summary' => $g('summary', 300), 'grade' => $grade,
+  return [['source' => $src, 'source_id' => $g('source_id', 20), 'pref' => $g('pref', 20), 'brewery' => $g('brewery'), 'brewery_ja' => $g('brewery_ja'), 'brand' => $g('brand') !== '' ? $g('brand') : $g('brand_ja'), 'name' => $name, 'name_ja' => $g('name_ja', 200), 'summary' => $g('summary', 300), 'grade' => $grade,
     'polish' => $sp['polish'], 'abv' => $sp['abv'], 'ml' => $sp['ml'], 'rice' => sake_tw($g('rice', 100)), 'smv' => $g('smv', 10), 'acidity' => $g('acidity', 10), 'yeast' => $g('yeast', 100), 'jan' => $jan], ''];
 }
 // 匯入：新增一律進草稿；已存在（來源編號，或 酒造＋銘柄＋酒款名）就更新並標「本次有異動」
@@ -344,7 +344,7 @@ function sake_csv_import(PDO $db, string $raw, string $me, string $batch = ''): 
   foreach (['source' => '資料來源', 'brand' => '銘柄', 'name' => '酒款名'] as $k => $t) if (!isset($map[$k])) throw new DomainException('找不到「' . $t . '」欄（第一列要是欄位名稱）');
   if (count($rows) - 1 > SAKE_CSV_MAX_ROWS) throw new DomainException('一次最多 ' . SAKE_CSV_MAX_ROWS . ' 列');
   $now = date('Y-m-d H:i:s'); $res = ['new' => 0, 'upd' => 0, 'same' => 0, 'fail' => []];
-  $fields = ['grade', 'polish', 'abv', 'ml', 'rice', 'smv', 'acidity', 'yeast', 'jan', 'summary'];
+  $fields = ['grade', 'polish', 'abv', 'ml', 'rice', 'smv', 'acidity', 'yeast', 'jan', 'summary', 'name_ja'];
   $db->beginTransaction();
   try {
     $seq = (int)$db->query('SELECT COALESCE(MAX(seq), -1) + 1 FROM sakes')->fetchColumn();
@@ -367,8 +367,8 @@ function sake_csv_import(PDO $db, string $raw, string $me, string $batch = ''): 
         if (count($set) > 1) $res['upd']++; else $res['same']++;
       } else {
         $id = next_sake_id($db, $bid);
-        $db->prepare("INSERT INTO sakes (id, seq, brand_id, name, grade, polish, abv, ml, rice, smv, acidity, yeast, jan, summary, notes, status, seen, source, source_id, touched_at, batch) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,'','pending',0,?,?,?,?)")
-          ->execute([$id, $seq++, $bid, $f['name'], $f['grade'], $f['polish'], $f['abv'], $f['ml'], $f['rice'], $f['smv'], $f['acidity'], $f['yeast'], $f['jan'], $f['summary'], $f['source'], $f['source_id'], $now, $batch]);
+        $db->prepare("INSERT INTO sakes (id, seq, brand_id, name, name_ja, grade, polish, abv, ml, rice, smv, acidity, yeast, jan, summary, notes, status, seen, source, source_id, touched_at, batch) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'','pending',0,?,?,?,?)")
+          ->execute([$id, $seq++, $bid, $f['name'], $f['name_ja'], $f['grade'], $f['polish'], $f['abv'], $f['ml'], $f['rice'], $f['smv'], $f['acidity'], $f['yeast'], $f['jan'], $f['summary'], $f['source'], $f['source_id'], $now, $batch]);
         $res['new']++;
       }
     }

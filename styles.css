@@ -533,7 +533,7 @@ body.luxe .mv-dn{color:#90b8e0;background:rgba(144,184,224,.12)}
 /* ===== 酒款 ===== */
 .sks{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px}
 .sks.one{grid-template-columns:minmax(0,1fr);margin-top:12px}
-.sk{display:flex;align-items:center;gap:14px;padding:12px 14px;border:1px solid var(--rule);border-radius:12px;background:var(--bg,#fff);text-decoration:none;color:var(--ink)}
+.sk{display:flex;align-items:center;gap:14px;padding:12px 14px;border:1px solid var(--rule);border-radius:12px;background:var(--bg);text-decoration:none;color:var(--ink)}
 .sk:hover{border-color:var(--ink)}
 .sk img,.sk-ph{width:56px;height:56px;border-radius:8px;object-fit:cover;flex:none;background:var(--paper)}
 .sk-ph{display:grid;place-items:center;font:800 20px var(--mincho);color:var(--mute)}
@@ -742,3 +742,33 @@ button.btn-join{border:0;font:inherit;font-weight:700;cursor:pointer}
 .sk-ph{background:#fff;border:1px solid var(--line,#e6e1d6)}
 .sake-ph{aspect-ratio:auto;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;background:#fff;padding:28px 16px 18px;border:1px solid var(--line,#e6e1d6)}
 .sake-ph img{width:100%;height:auto;display:block}
+
+/* 銘柄頁「酒款」列表：單欄卡片，整列可點 */
+.bsk{margin:24px 0}.bsk h3{display:flex;align-items:baseline;gap:8px}.bsk h3 small{font-size:13px;font-weight:400;color:var(--mute)}
+.bsk-l{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:8px}
+.bsk-l a{display:flex;gap:12px;align-items:center;min-height:56px;padding:10px 12px;border:1px solid var(--rule);border-radius:10px;text-decoration:none;color:inherit;background:var(--bg)}
+.bsk-l a:hover,.bsk-l a:focus-visible{border-color:var(--seal)}
+.bsk-l img{width:48px;height:64px;object-fit:cover;border-radius:6px;flex:none}
+.bsk-t{display:flex;flex-direction:column;gap:2px;min-width:0}.bsk-t b{font-size:16px;overflow-wrap:anywhere}
+.bsk-ja{font-size:13px;color:var(--mute);overflow-wrap:anywhere}.bsk-m{font-size:13px;color:var(--mute)}
+.bsk-g{color:var(--seal);font-weight:600}
+
+/* 查酒頁：拍酒標、上傳照片並排（手機直排）；首頁直達的模式加框提示 */
+.scan-2{display:flex;flex-wrap:wrap;gap:10px;justify-content:center}.scan-2 .btn{min-height:44px;display:inline-flex;align-items:center}
+.scan-pick{outline:3px solid var(--gold);outline-offset:3px}
+@media(max-width:479px){.scan-2{flex-direction:column;align-items:stretch}.scan-2 .btn{justify-content:center}}
+
+/* 首頁查酒專區（黑金）：桌面三顆橫排，手機單欄直排；點擊區至少 44px */
+.sz .wrap{text-align:center;border:1px solid rgba(200,168,107,.45);border-radius:14px;padding:28px 20px;background:var(--paper)}
+.sz h2{margin:0 0 8px}.sz-p{margin:0 auto 18px;max-width:34em;color:var(--mute)}
+.sz-bs{display:flex;gap:12px;justify-content:center;flex-wrap:wrap}
+.sz-b{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:48px;min-width:160px;padding:0 20px;border-radius:999px;border:1px solid var(--gold);color:var(--gold);text-decoration:none;font-weight:600;font-size:17px}
+.sz-b:first-child{background:var(--gold);color:#14110d}.sz-b:hover,.sz-b:focus-visible{background:var(--gold);color:#14110d}
+.sz-n{margin:14px 0 0;font-size:13px;color:var(--mute)}
+@media(max-width:599px){.sz-bs{flex-direction:column;align-items:stretch}.sz-b{min-width:0}}
+
+/* 照片提供邀請、酒款頁「酒友提供」 */
+.scan-share{margin:18px 0 0;padding:14px;border:1px dashed var(--rule);border-radius:10px;text-align:left}
+.scan-share-ck{display:flex;gap:8px;align-items:flex-start;min-height:44px;cursor:pointer}.scan-share-ck input{width:20px;height:20px;flex:none;margin-top:2px}
+.scan-share-st{font-size:13px;margin:6px 0 0}
+.sake-fig{margin:0}.sake-fig figcaption{font-size:12px;color:var(--mute);margin-top:4px}

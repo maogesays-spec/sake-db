@@ -150,7 +150,7 @@ async function load() {
         abv: /^\d{1,2}(\.\d)?(-\d{1,2}(\.\d)?)?$/.test(str(s.abv)) ? str(s.abv) : '', ml: Number.isInteger(num(s.ml)) && num(s.ml) >= 50 && num(s.ml) <= 20000 ? num(s.ml) : null,
         rice: str(s.rice), summary: str(s.summary), comment: str(s.comment),
         smv: /^[+-]?\d{1,2}(\.\d)?$/.test(str(s.smv)) ? str(s.smv) : '', acidity: /^\d(\.\d{1,2})?$/.test(str(s.acidity)) ? str(s.acidity) : '', yeast: str(s.yeast).slice(0, 100),
-        source: s.source === 'musubi' ? 'musubi' : '' });
+        source: s.source === 'musubi' ? 'musubi' : '', nameJa: str(s.nameJa).slice(0, 200), imageBy: s.imageBy === 'fan' ? 'fan' : '' });
     }
   } catch (e) { } })());
   // 選填：台灣販售店家（後台「台灣店家」）
@@ -628,9 +628,15 @@ function pagePrivacy() {
     <p>只有您按下按鈕並在瀏覽器同意後才會取得位置。位置只在您的裝置上計算與店家的距離，不會傳送到本站主機、不會記錄到 Google Analytics，也不會儲存在瀏覽器中，關閉或重新整理頁面就會清除。</p>
     <h2>相機：掃條碼查酒</h2>
     <p>只有您在「掃條碼查酒」頁按下按鈕並在瀏覽器同意後才會開啟相機。條碼在您的手機上辨識，相機畫面不會上傳、錄影或儲存；離開頁面或掃到條碼後相機立即關閉。Google Analytics 只記錄「有沒有查到酒款」，不記錄條碼數字。</p>
-    <h2>拍酒標辨識（AI，測試中；開放時才提供）</h2>
-    <p>您在網站「掃條碼查酒」頁選擇照片，或在 LINE 官方帳號傳送照片時，該張照片會經由本站主機傳送給 Anthropic, PBC（美國）的 AI 服務辨識酒標文字（銘柄、酒造），再由本站比對杉玉錄的銘柄。網站上的照片會先在您的手機縮小再傳送。本站不儲存照片、不寫入紀錄；Anthropic 依其商業服務條款處理 API 資料，不用於訓練模型，並可能為安全與濫用監控保留一段期間。請勿拍攝含有個人資料的畫面（例如人臉、收據）。</p>
+    <h2>拍酒標辨識（AI；開放時才提供）</h2>
+    <p>您在網站「掃條碼查酒」頁現拍或上傳照片（含相簿舊照與截圖），或在 LINE 官方帳號傳送照片時，該張照片會經由本站主機傳送給 Anthropic, PBC（美國）的 AI 服務辨識酒標文字（銘柄、酒造），再由本站比對杉玉錄的銘柄。網站上的照片會先在您的手機縮小再傳送。除非您勾選「提供給杉玉錄使用」（見下一段），本站不儲存照片；Anthropic 依其商業服務條款處理 API 資料，不用於訓練模型，並可能為安全與濫用監控保留一段期間。請勿拍攝含有個人資料的畫面（例如人臉、收據）。</p>
     <p>為避免濫用，本站以 IP 位址或 LINE 帳號的單向雜湊值記錄「當天用了幾張」，不記錄 IP 或帳號本身，7 天後自動刪除。Google Analytics 只記錄「有沒有對到銘柄」。</p>
+    <h2>提供照片給杉玉錄（開放時才提供）</h2>
+    <p>辨識完成後，您可以自行決定是否勾選「這張照片是我拍的，我同意提供給杉玉錄使用」。預設不勾選；不提供不影響辨識功能。</p>
+    <ul><li><b>保存：</b>只有勾選並送出的照片才會保存，而且只存重新壓縮的版本（最長邊 1600 像素，並去除拍攝地點等照片資訊），原始檔不保留。本站不記錄提供者的姓名、IP 或帳號；為防止濫用，只以 IP 位址的單向雜湊值記錄「當天提供了幾張」，7 天後自動刪除。</li>
+    <li><b>審核：</b>照片先進入後台待審，由管理人員人工確認（酒標清楚、不是網路或賣場圖片、沒有人臉或住址發票等個人資料），不會自動刊登。未通過的照片直接刪除。</li>
+    <li><b>刊登：</b>通過審核的照片可能出現在對應酒款的頁面與銘柄頁的酒款列表，並標示「酒友提供」，不標示提供者身分。</li>
+    <li><b>刪除：</b>想撤回已提供的照片，請透過<a href="${U('contact')}?t=privacy">聯絡表單</a>告訴我們酒款名稱與大約提供時間，我們確認後會刪除照片檔案，網站頁面於下次更新時移除。</li></ul>
     <h2>LINE「問毛哥」AI 問答（測試中；開放時才提供）</h2>
     <p>您在 LINE 官方帳號一對一聊天輸入的問題，若不是固定指令（例如「排名」、酒名、條碼），會經由本站主機連同杉玉錄查到的銘柄資料傳送給 Anthropic, PBC（美國）的 AI 服務產生回答；Anthropic 依其商業服務條款處理 API 資料，不用於訓練模型，並可能為安全與濫用監控保留一段期間。</p>
     <p>此功能開放期間，本站會記錄問題原文、回覆方式與字數、估算費用，用於控制用量與抽查回答品質；使用者只以 LINE 帳號的單向雜湊值記錄，不記錄帳號本身，紀錄保存 90 天後自動刪除，僅後台管理人員可查看。請勿在問題中輸入個人資料（例如姓名、電話、地址、健康狀況）。</p>
@@ -817,6 +823,24 @@ function bindCarousel() {
     carTimer = setInterval(() => { if (!paused && !document.hidden && document.contains(t)) go(cur() + 1); }, 6000);
 }
 
+// 首頁「查酒專區」：掃碼、拍酒標、上傳照片都到 /scan/（?m= 直達該模式）。拍酒標與上傳照片、「提供照片」小字依後台開關顯示
+function scanZone() {
+  if (!SITE.scanEnabled) return '';
+  const b = (m, t, ai) => `<a class="sz-b" href="${U('scan')}?m=${m}" data-sz="${m}"${ai ? ' data-ai' : ''}>${t}</a>`;
+  return `<section class="band sz" aria-labelledby="sz-h"><div class="wrap"><h2 id="sz-h">手邊這支酒，拍一下就知道</h2>
+    <p class="sz-p">掃條碼、拍酒標，或上傳一張照片，馬上看評分、排名和這支酒的介紹。</p>
+    <div class="sz-bs">${b('jan', '<span aria-hidden="true">📷</span> 掃條碼')}${b('label', '<span aria-hidden="true">🍶</span> 拍酒標', 1)}${b('upload', '<span aria-hidden="true">🖼</span> 上傳照片', 1)}</div>
+    <p class="sz-n" id="sz-share" hidden>查不到的酒，也可以提供照片給我們補上。</p></div></section>`;
+}
+// 後台開關：拍酒標辨識關閉時拿掉兩顆 AI 按鈕；照片提供打開時才顯示小字
+function bindScanZone() {
+  const z = document.querySelector('.sz'); if (!z) return;
+  fetch(BASE + 'form/label.php', { headers: { accept: 'application/json' } }).then(r => r.ok ? r.json() : {}).then(j => {
+    if (j.on !== true) z.querySelectorAll('[data-ai]').forEach(a => a.remove());
+    const n = document.getElementById('sz-share'); if (n) n.hidden = !(j.on === true && j.share === true);
+  }).catch(() => {});
+  z.addEventListener('click', e => { const a = e.target.closest('[data-sz]'); if (a) ga('scan_zone', { mode: a.dataset.sz }); });
+}
 function pageHome() {
   const top = (D.rankings?.overall || []).slice(0, 10).map(r => IDX.brand.get(r.brandId)).filter(Boolean);
   const aws = D.awards.filter(a => /主席|冠軍/.test(a.award)).sort((a, b) => b.year - a.year || String(a.competition).localeCompare(b.competition)).slice(0, 6);
@@ -824,6 +848,7 @@ function pageHome() {
     return `<li><span class="n" style="font-size:15px">${esc(a.year)}</span><span><span class="nm">${b ? brandLink(b) : esc(a.brand_zh || a.brand)}</span><span class="sub">${esc(a.competition)} ${esc(String(a.award).replace(/（.*）/, ''))}${bw ? '・' + esc(Z(bw)) + '・' + areaName(bw.areaId) : ''}</span></span><span class="sc">${a.product ? esc(a.product) : ''}</span></li>`; };
   return `${carousel()}
   <div class="strip"><div class="strip-in"><span><b>${fmt(D.breweries.length)}</b> 間酒造</span><span><b>${fmt(D.brands.length)}</b> 個銘柄</span><span><b>${fmt(D.awards.length)}</b> 筆得獎紀錄</span><span>排名更新：${ymText()}</span></div></div>
+  ${scanZone()}
   ${withRail(`<section class="band"><div class="wrap"><div class="panel-h"><h2>本月人氣前十</h2><a href="${U('ranking')}">完整排名</a></div>
       <p class="muted" style="margin:0 0 16px;font-size:13px">${ymText()} · Sakenowa 打卡數據</p><div class="cards top10">${top.map(brandCard).join('')}</div></div></section>
     ${D.guides.length ? `<section class="band"><div class="wrap"><div class="panel-h"><h2>毛哥說專欄</h2><a href="${U('guide')}">全部專欄</a></div>
@@ -1055,7 +1080,7 @@ function pageSake(id) {
   const others = (IDX.sakesByBrand.get(s.brandId) || []).filter(x => x.id !== id);
   return `<section class="band"><div class="wrap">
     ${crumbBar([...geoTrail(bw?.areaId), [Z(b), U('brand', b.id)], [sakeName(s)]])}
-    <div class="sake-hero">${okImg(s.image) ? `<img class="sake-img" src="${esc(asset(s.image))}" alt="${esc(sakeName(s))}">` : `<div class="sake-img sake-ph" aria-hidden="true"><img src="${BASE}assets/noimg.jpg" alt="" width="900" height="600"><small>照片整理中</small></div>`}
+    <div class="sake-hero">${okImg(s.image) ? `${s.imageBy === 'fan' ? `<figure class="sake-fig"><img class="sake-img" src="${esc(asset(s.image))}" alt="${esc(sakeName(s))}"><figcaption>酒友提供</figcaption></figure>` : `<img class="sake-img" src="${esc(asset(s.image))}" alt="${esc(sakeName(s))}">`}` : `<div class="sake-img sake-ph" aria-hidden="true"><img src="${BASE}assets/noimg.jpg" alt="" width="900" height="600"><small>照片整理中</small></div>`}
       <div><h1>${esc(sakeName(s))}</h1><p class="lede">${[s.grade, bw && Z(bw), bw && Z(IDX.area.get(bw.areaId))].filter(Boolean).map(esc).join('・')}</p>
       ${s.summary ? `<p class="sake-sum">${esc(s.summary)}</p>` : ''}
       ${s.comment ? `<div class="sake-cmt"><h3>毛哥評論</h3><p>${esc(s.comment)}</p></div>` : ''}
@@ -1162,6 +1187,14 @@ function extLinks(b, bw) {
 // 多段文字：空行分段、單一換行轉成 <br>（每段都先跳脫）
 const paras = t => str(t).trim() ? str(t).trim().split(/\n\s*\n/).map(p => `<p>${esc(p.trim()).replace(/\n/g, '<br>')}</p>`).join('') : '';
 
+// 銘柄頁「酒款」：只列已上線的（sakes.json 只有已上線）；依特定名稱等級，同等級依酒款名；沒有酒款時整塊不顯示
+const gradeRank = g => { const i = SAKE_GRADES.indexOf(g); return i < 0 || g === '其他' ? SAKE_GRADES.length : i; };
+function brandSakes(id) {
+  const list = (IDX.sakesByBrand.get(id) || []).slice().sort((x, y) => gradeRank(x.grade) - gradeRank(y.grade) || x.name.localeCompare(y.name, 'ja') || (x.id < y.id ? -1 : 1));
+  if (!list.length) return '';
+  const spec = s => [s.polish != null && `精米步合 ${s.polish}%`, s.abv && `酒精度 ${s.abv}%`, s.ml && `${s.ml} ml`].filter(Boolean);
+  return `<section class="bsk" aria-labelledby="bsk-h"><h3 id="bsk-h">酒款<small>${list.length} 支</small></h3><ul class="bsk-l">${list.map(s => `<li><a href="${U('sake', s.id)}">${okImg(s.image) ? `<img src="${esc(asset(s.image))}" alt="" loading="lazy">` : ''}<span class="bsk-t"><b>${esc(s.name)}</b>${s.nameJa && s.nameJa !== s.name ? `<span class="bsk-ja" lang="ja">${esc(s.nameJa)}</span>` : ''}<span class="bsk-m">${[s.grade && `<span class="bsk-g">${esc(s.grade)}</span>`, ...spec(s).map(esc)].filter(Boolean).join('<span aria-hidden="true">・</span>')}</span></span></a></li>`).join('')}</ul></section>`;
+}
 function pageBrand(id) {
   const b = IDX.brand.get(id); if (!b) return notFound();
   const bw = IDX.brewery.get(b.breweryId), o = IDX.overall.get(id), ar = IDX.areaRank.get(id);
@@ -1173,7 +1206,7 @@ function pageBrand(id) {
     <div class="label">${(() => { const x = D.extra.get(id); return okImg(x?.image) ? `<figure class="photo"><img src="${esc(asset(x.image))}" alt="${esc(Z(b))} 酒標" loading="lazy">${x.imageCredit ? `<figcaption>圖片：${esc(x.imageCredit)}</figcaption>` : ''}</figure>` : ''; })() || `<div class="label-card"><span class="small">${bw ? esc(Z(bw)) : ''}<br>${bw ? areaName(bw.areaId) : ''}</span><span class="big">${esc(Z(b))}</span>
       ${o && o.rank <= 10 ? `<span class="stamp">全國<br>${o.rank}位</span>` : aws.length ? '<span class="stamp">得獎</span>' : ''}</div>`}
     <div><h1>${esc(Z(b))}</h1>${ja(b)}${bw ? `<p class="by">酒造：<a href="${U('brewery', bw.id)}">${esc(Z(bw))}</a></p>` : ''}
-      <div class="intro">${paras(D.extra.get(id)?.description)}${D.extra.get(id)?.description && /^https:\/\//.test(D.extra.get(id).source || '') ? `<p class="src"><a href="${esc(D.extra.get(id).source)}" target="_blank" rel="noopener">介紹來源 ↗</a></p>` : ''}${D.extra.get(id)?.description ? '<h3 class="intro-h">數據摘要</h3>' : ''}<p>${esc(describe(b))}</p></div>${extLinks(b, bw)}${lineShare(U('brand', id))}${whereToBuy(id, b)}${sponsorCard()}
+      <div class="intro">${paras(D.extra.get(id)?.description)}${D.extra.get(id)?.description && /^https:\/\//.test(D.extra.get(id).source || '') ? `<p class="src"><a href="${esc(D.extra.get(id).source)}" target="_blank" rel="noopener">介紹來源 ↗</a></p>` : ''}${D.extra.get(id)?.description ? '<h3 class="intro-h">數據摘要</h3>' : ''}<p>${esc(describe(b))}</p></div>${extLinks(b, bw)}${lineShare(U('brand', id))}${brandSakes(id)}${whereToBuy(id, b)}${sponsorCard()}
       <div class="facts"><div><b>${o ? o.rank + ' 位' : '—'}${o ? rankMove(id, o.rank, 'all') : ''}</b><span>全國排名</span></div><div><b>${ar ? ar.rank + ' 位' : '—'}${ar ? rankMove(id, ar.rank, ar.areaId) : ''}</b><span>縣內排名</span></div>
       <div><b>${o ? Number(o.score).toFixed(2) : ar ? Number(ar.score).toFixed(2) : '—'}</b><span>人氣分數</span></div><div><b>${aws.length}</b><span>得獎紀錄</span></div></div>
       <div class="cols"><div><h3>風味圖</h3>${radar(D.charts.get(id))}</div>
@@ -1182,7 +1215,6 @@ function pageBrand(id) {
     </div></div>
   </div></section>
   ${twInfo(id)}${(IDX.guidesByBrand.get(id) || []).length ? `<section class="band"><div class="wrap"><h2 style="margin-bottom:16px">相關專欄</h2><div class="g-cards">${IDX.guidesByBrand.get(id).slice(0, 3).map(guideCard).join('')}</div></div></section>` : ''}
-  ${(IDX.sakesByBrand.get(id) || []).length ? `<section class="band"><div class="wrap"><h2 style="margin-bottom:16px">${esc(Z(b))} 的酒款</h2><div class="sks">${IDX.sakesByBrand.get(id).slice().sort((x, y) => x.id < y.id ? -1 : x.id > y.id ? 1 : 0).map(sakeCard).join('')}</div></div></section>` : ''}
   ${sib.length ? `<section class="band" style="background:var(--paper)"><div class="wrap"><h2 style="margin-bottom:16px">同酒造的其他銘柄</h2><div class="cards">${sib.map(brandCard).join('').replaceAll('class="card"', 'class="card" style="background:var(--bg)"')}</div></div></section>` : ''}`;
 }
 
@@ -1345,7 +1377,7 @@ function pageScan() {
       <div class="scan-cam" id="scan-cam" hidden><video id="scan-v" playsinline muted></video><span class="scan-aim" aria-hidden="true"></span></div>
       <p class="scan-go"><button type="button" class="btn" id="scan-start">開啟相機掃條碼</button></p>
       <p class="scan-st" id="scan-st" role="status"></p>
-      <div class="scan-photo" id="scan-photo" hidden><p class="scan-go"><label class="btn btn-ghost">📸 拍酒標辨識（測試中）<input type="file" id="scan-file" accept="image/jpeg,image/png,image/webp,image/*" capture="environment" class="sr"></label></p><p class="muted" style="font-size:13px;margin:6px 0 0">沒有條碼、或條碼查不到時，對準酒瓶正面的酒標拍照。照片會送到 AI（Anthropic）辨識銘柄，杉玉錄不存檔。</p></div>
+      <div class="scan-photo" id="scan-photo" hidden><p class="scan-go scan-2"><label class="btn btn-ghost" id="scan-shot">📸 拍酒標・查評價<input type="file" id="scan-file" accept="image/jpeg,image/png,image/webp,image/*" capture="environment" class="sr"></label><label class="btn btn-ghost" id="scan-up">🖼 上傳酒標照片<input type="file" id="scan-upfile" accept="image/*" class="sr"></label></p><p class="muted" style="font-size:13px;margin:6px 0 0">沒有條碼、或條碼查不到時，對準酒瓶正面的酒標拍照；也可以上傳相簿裡的舊照片或截圖（JPG、PNG）。照片會送到 AI（Anthropic）辨識；除非你勾選提供使用，否則杉玉錄不會保存你的照片。</p></div>
       <form class="scan-in" id="scan-form"><label for="scan-num">或輸入條碼下方的數字</label><span><input id="scan-num" inputmode="numeric" autocomplete="off" maxlength="20" placeholder="例 4901234567894"><button class="btn" type="submit">查詢</button></span></form>
       <div id="scan-out" aria-live="polite"></div>
     </div>
@@ -1429,26 +1461,59 @@ function labelResult(j) {
   const bf = document.getElementById('scan-back-file');
   if (bf) bf.addEventListener('change', e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) labelSend(f, true); });
 }
+// 照片提供（投稿待審）：辨識完才問；預設不勾；沒送出就什麼都不存
+function shareBox(j) {
+  const out = document.getElementById('scan-out'); if (!out || typeof j.share !== 'string' || !LABEL_FRONT) return;
+  const box = document.createElement('form'); box.className = 'scan-share';
+  box.innerHTML = `<label class="scan-share-ck"><input type="checkbox" name="agree"> 這張照片是我拍的，我同意提供給杉玉錄使用（可能出現在這支酒的頁面）</label>
+    <p class="muted" style="font-size:13px;margin:6px 0">照片只用於杉玉錄網站，會先經審核；不提供也不影響辨識功能。</p><button type="submit" class="btn btn-ghost" disabled>提供照片</button><p class="scan-share-st" role="status"></p>`;
+  const ck = box.elements.agree, bt = box.querySelector('button'), st = box.querySelector('.scan-share-st'), token = j.share, photo = LABEL_FRONT, src = LABEL_SRC;
+  ck.addEventListener('change', () => { bt.disabled = !ck.checked; });
+  box.addEventListener('submit', async e => {
+    e.preventDefault(); if (!ck.checked) return;
+    bt.disabled = true; st.textContent = '送出中…';
+    try {
+      const fd = new FormData(); fd.append('token', token); fd.append('agree', '1'); fd.append('src', src); fd.append('photo', photo, 'photo.jpg');
+      const r = await fetch(BASE + 'form/photo.php', { method: 'POST', body: fd }), x = await r.json().catch(() => ({}));
+      if (!r.ok) { st.textContent = x.error || '照片沒有送出，請稍後再試。'; bt.disabled = false; return; }
+      ga('photo_share', { src, matched: j.sake ? 1 : 0 });
+      box.innerHTML = '<p class="scan-msg ok">謝謝你提供照片！審核通過後會放上杉玉錄。</p>';
+    } catch { st.textContent = '網路連線中斷，請稍後再試。'; bt.disabled = false; }
+  });
+  out.append(box);
+}
 let LABEL_FRONT = null; // 這次辨識的正面照（只留在這個網頁裡，給「再拍一張背標」一起送出）
 const labelShrink = async file => {
-  const bmp = await createImageBitmap(file), k = Math.min(1, 1568 / Math.max(bmp.width, bmp.height));
+  let bmp; try { bmp = await createImageBitmap(file); } catch { throw new Error(/heic|heif/i.test(file.type + file.name) ? 'heic' : 'read'); }
+  const k = Math.min(1, 1568 / Math.max(bmp.width, bmp.height));
   const cv = document.createElement('canvas'); cv.width = Math.round(bmp.width * k); cv.height = Math.round(bmp.height * k); cv.getContext('2d').drawImage(bmp, 0, 0, cv.width, cv.height);
   return new Promise(ok => cv.toBlob(ok, 'image/jpeg', 0.85));
 };
-async function labelSend(file, back = false) {
+const LABEL_RAW_MAX = 40 * 1048576; // 縮圖前的原始檔上限（手機原圖通常 2～10 MB）
+let LABEL_SRC = 'shot'; // 這次的照片是現拍（shot）還是上傳（upload）
+async function labelSend(file, back = false, src = 'shot') {
   const st = document.getElementById('scan-st'), out = document.getElementById('scan-out');
+  const bad = t => { st.textContent = ''; out.innerHTML = `<p class="scan-msg bad">${t}</p>`; };
+  if (!back) LABEL_SRC = src;
+  if (file.type && !/^image\//.test(file.type)) return bad('這個檔案不是圖片，請選 JPG 或 PNG 照片。');
+  if (file.size > LABEL_RAW_MAX) return bad('照片檔案太大（超過 40 MB），請改用截圖或較小的照片。');
   st.textContent = back ? 'AI 正在一起看正面和背標，大約 10～20 秒…' : 'AI 辨識中，大約 5～15 秒…'; out.innerHTML = '';
+  let blob;
+  try { blob = await labelShrink(file); if (!blob) throw new Error('read'); }
+  catch (e) { return bad(e.message === 'heic' ? '這個瀏覽器讀不了 iPhone 的 HEIC 照片。請改用截圖、用「拍酒標」直接拍，或在 iPhone「設定 ＞ 相機 ＞ 格式」選「最相容」。' : '照片讀不出來，請改用 JPG 或 PNG 照片再試一次。'); }
+  const ac = new AbortController(), to = setTimeout(() => ac.abort(), 45000);
   try {
-    const blob = await labelShrink(file);
     let body = blob, headers = { 'Content-Type': 'image/jpeg' };
     if (back && LABEL_FRONT) { body = new FormData(); body.append('front', LABEL_FRONT, 'front.jpg'); body.append('back', blob, 'back.jpg'); headers = {}; }
     else LABEL_FRONT = blob;
-    const r = await fetch(BASE + 'form/label.php', { method: 'POST', headers, body });
+    const r = await fetch(BASE + 'form/label.php', { method: 'POST', headers, body, signal: ac.signal });
     const j = await r.json().catch(() => ({}));
     st.textContent = '';
-    if (!r.ok) { out.innerHTML = `<p class="scan-msg bad">${esc(j.error || '辨識暫時失敗，請再試一次。')}</p>`; return; }
-    labelResult(j);
-  } catch { st.textContent = ''; out.innerHTML = '<p class="scan-msg bad">照片讀不出來，請改用 JPG 照片再試一次。</p>'; }
+    if (!r.ok) return bad(esc(j.error || (r.status === 413 ? '照片太大了，請改用截圖或較小的照片。' : '辨識暫時失敗，請再試一次。')));
+    ga('label_send', { src: LABEL_SRC });
+    labelResult(j); shareBox(j);
+  } catch (e) { bad(e?.name === 'AbortError' ? 'AI 辨識逾時（超過 45 秒），網路可能比較慢，請再試一次。' : '網路連線中斷，請確認網路後再試一次。'); }
+  finally { clearTimeout(to); }
 }
 async function zxing() {
   if (window.ZXing) return window.ZXing;
@@ -1461,7 +1526,10 @@ function bindScan() {
   if (/\bLine\//i.test(navigator.userAgent)) { const u = new URL(location.href); u.searchParams.set('openExternalBrowser', '1'); const p = document.createElement('p'); p.className = 'scan-line'; p.innerHTML = `在 LINE 裡相機打不開？<a href="${esc(u.href)}">改用手機瀏覽器開啟</a>`; btn.parentElement.after(p); }
   const q = new URLSearchParams(location.search).get('jan'); if (q) { document.getElementById('scan-num').value = q; scanResult(q); }
   fetch(BASE + 'form/label.php', { headers: { accept: 'application/json' } }).then(r => r.ok ? r.json() : {}).then(j => { const el = document.getElementById('scan-photo'); if (el && j.on === true) el.hidden = false; }).catch(() => {});
-  document.getElementById('scan-file').addEventListener('change', e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) { stopScan(); cam.hidden = true; btn.hidden = false; labelSend(f); } });
+  [['scan-file', 'shot'], ['scan-upfile', 'upload']].forEach(([k, src]) => document.getElementById(k).addEventListener('change', e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) { stopScan(); cam.hidden = true; btn.hidden = false; labelSend(f, false, src); } }));
+  // 首頁「查酒專區」直達：?m=jan（掃條碼）、?m=label（拍酒標）、?m=upload（上傳照片）
+  const mode = new URLSearchParams(location.search).get('m'), pick = { jan: 'scan-start', label: 'scan-shot', upload: 'scan-up' }[mode];
+  if (pick) { const el = document.getElementById(pick); el.classList.add('scan-pick'); (el.closest('[hidden]') ? btn : el).scrollIntoView({ block: 'center' }); (el.closest('label') ? el.querySelector('input') : el).focus({ preventScroll: true }); }
   document.getElementById('scan-form').addEventListener('submit', e => { e.preventDefault(); stopScan(); cam.hidden = true; btn.hidden = false; scanResult(document.getElementById('scan-num').value); });
   btn.addEventListener('click', async () => {
     if (!navigator.mediaDevices?.getUserMedia) { st.textContent = '這個瀏覽器不能使用相機，請直接輸入條碼數字。'; return; }
@@ -1786,7 +1854,7 @@ function route() {
   else if (k === 'advertise') app.innerHTML = pageAdvertise();
   else if (k === 'contact') { app.innerHTML = pageContact(); bindContact(); }
   else if (k === '404') app.innerHTML = notFound();
-  else { app.innerHTML = pageHome(); bindCarousel(); }
+  else { app.innerHTML = pageHome(); bindCarousel(); bindScanZone(); }
   document.querySelectorAll('a[data-nav=scan]').forEach(a => { a.hidden = !SITE.scanEnabled; });
   if (typeof topClose === 'function') topClose();
   showForms();

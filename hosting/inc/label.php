@@ -12,7 +12,7 @@ const LABEL_MODELS = [
   'claude-sonnet-5-6' => 'Claude Sonnet 5.6（每張約 NT$0.3）',
   'claude-haiku-5-5' => 'Claude Haiku 5.5（最便宜，每張約 NT$0.02，書法字可能認不出）',
 ];
-const LABEL_DEFAULT = ['on' => false, 'daily' => 50, 'perUser' => 5, 'model' => 'claude-opus-5-6'];
+const LABEL_DEFAULT = ['on' => false, 'daily' => 50, 'perUser' => 5, 'model' => 'claude-opus-5-6', 'share' => false, 'shareCap' => 5]; // share：照片提供（投稿待審）；shareCap：每支酒款待審上限
 const LABEL_SQL = 'CREATE TABLE IF NOT EXISTS label_usage (day DATE NOT NULL, who CHAR(64) NOT NULL, n INT NOT NULL DEFAULT 0, PRIMARY KEY (day, who)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci';
 const LABEL_MAX_BYTES = 4 * 1024 * 1024;
 // 拍酒標紀錄（後台看 AI 讀到什麼、有沒有對到）：不記是誰、不記 IP、不存照片，保留 90 天
@@ -40,6 +40,7 @@ function label_settings(PDO $db): array {
   $s['daily'] = max(1, min(5000, (int)($j['daily'] ?? $s['daily'])));
   $s['perUser'] = max(1, min(100, (int)($j['perUser'] ?? $s['perUser'])));
   $s['model'] = isset(LABEL_MODELS[$j['model'] ?? '']) ? $j['model'] : $s['model'];
+  $s['share'] = ($j['share'] ?? false) === true; $s['shareCap'] = max(1, min(50, (int)($j['shareCap'] ?? $s['shareCap'])));
   return $s;
 }
 // Anthropic API 金鑰：主機設定檔 anthropic_key，或部署時由 GitHub Secrets 寫入的 inc/ai-secret.php（網路上讀不到）

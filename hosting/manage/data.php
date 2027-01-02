@@ -15,7 +15,7 @@ function entities(): array {
       ['brand_id', '銘柄（輸入中文或日文名稱，點選後自動填入編號）', 'brand', true, null], ['image', '酒標圖片網址（上傳後自動填入，也可自己貼 https:// 網址）', 'img', false, 500], ['image_credit', '圖片來源／授權', 'text', false, 300], ['description', '人工介紹', 'area', false, 60000], ['source', '介紹來源網址（https://）', 'url', false, 500],
       ['tw_price', '台灣參考價格帶（例 NT$1,500–2,500）', 'text', false, 100], ['tw_avail', '台灣入手難度', 'select', false, ['常見', '專賣店', '需預訂', '台灣少見']]]],
     'sakes' => ['title' => '酒款', 'key' => 'id', 'order' => 'seq', 'name' => ['id', 'name', 'score'], 'fields' => [
-      ['id', '酒款編號（存檔時自動產生：銘柄 6 位＋流水號 3 位，例 003338-001；會變成網址 /sake/編號/，之後不能改）', 'sakeid', false, null], ['brand_id', '所屬銘柄（輸入中文或日文名稱，點選後自動填入編號）', 'brand', true, null], ['name', '酒款名', 'text', true, 200],
+      ['id', '酒款編號（存檔時自動產生：銘柄 6 位＋流水號 3 位，例 003338-001；會變成網址 /sake/編號/，之後不能改）', 'sakeid', false, null], ['brand_id', '所屬銘柄（輸入中文或日文名稱，點選後自動填入編號）', 'brand', true, null], ['name', '酒款名', 'text', true, 200], ['name_ja', '酒款名（日文原文，選填；網站顯示在中文名下方）', 'text', false, 200],
       ['jan', 'JAN 條碼（選填：酒瓶背面條碼下方的 8 或 13 位數字，同一支酒不同容量填一個即可）', 'jan', false, 30], ['grade', '特定名稱', 'select', false, ['純米大吟釀', '大吟釀', '純米吟釀', '吟釀', '特別純米', '純米', '特別本釀造', '本釀造', '普通酒', '其他']],
       ['polish', '精米步合（%）', 'int', false, [1, 100]], ['abv', '酒精度（%，例 15 或 15-16）', 'abv', false, 10], ['ml', '容量（ml，例 720）', 'int', false, [50, 20000]], ['rice', '使用米（例 山田錦）', 'text', false, 100],
       ['smv', '日本酒度（例 +3、-1.5）', 'smv', false, 10], ['acidity', '酸度（例 1.4）', 'acid', false, 10], ['yeast', '酵母（例 協会 9 號）', 'text', false, 100],
@@ -57,6 +57,10 @@ function upload_image(string $k): ?string { // 沒有選檔案回 null
     $x = @exif_read_data($f['tmp_name']); $deg = [3 => 180, 6 => 270, 8 => 90][(int)($x['Orientation'] ?? 0)] ?? 0;
     if ($deg) { $im2 = imagerotate($im, $deg, 0); if ($im2) $im = $im2; }
   }
+  return upload_write($im);
+}
+// 把 GD 圖片存成 uploads/ 裡的 JPG，回傳完整網址（後台上傳、酒友照片通過審核共用）
+function upload_write($im): string {
   $dir = dirname(__DIR__) . '/uploads'; if (!is_dir($dir) && !@mkdir($dir, 0755)) throw new DomainException('無法建立 uploads 資料夾');
   if (!is_file($dir . '/.htaccess') && @file_put_contents($dir . '/.htaccess', "# 只放圖片，其他檔案一律不能開啟\n<IfModule mod_authz_core.c>\n  Require all denied\n  <FilesMatch \"^[0-9a-f-]+\\.jpg$\">\n    Require all granted\n  </FilesMatch>\n</IfModule>\n") === false) throw new DomainException('uploads 資料夾無法寫入');
   $name = gmdate('Ym') . '-' . bin2hex(random_bytes(8)) . '.jpg';
@@ -463,6 +467,9 @@ function label_form(PDO $db, string $csrf): string {
     . '<label>每日張數上限（全站合計，到了就暫停到隔天；1～5000）<input name="label_daily" inputmode="numeric" value="' . $s['daily'] . '"></label>'
     . '<label>每人每日上限（以 IP 或 LINE 帳號計算；1～100）<input name="label_per" inputmode="numeric" value="' . $s['perUser'] . '"></label>'
     . '<label>辨識模型<select name="label_model">' . $opt . '</select></label>'
+    . '<h3>照片提供（投稿待審）</h3><p>辨識完成後，請使用者勾選同意才會把照片送來；照片先進<a href="/manage/?p=photos">照片投稿</a>待審，通過才出現在酒款頁。沒有勾選的照片不存。關掉時辨識照常。</p>'
+    . '<label class="c"><input type="checkbox" name="label_share"' . ($s['share'] ? ' checked' : '') . '> 開放「提供照片給杉玉錄使用」（首頁查酒專區的「提供照片」小字也跟著顯示）</label>'
+    . '<label>每支酒款待審照片上限（到了暫停收這支的新照片；1～50）<input name="label_share_cap" inputmode="numeric" value="' . $s['shareCap'] . '"></label>'
     . '<p>費用估算：每日上限 × 每張費用，例如 Opus 每天 50 張最多約 NT$30。</p>'
     . '<p>收錄範圍：日本酒、Craft Sake、梅酒等利口酒、燒酎、泡盛。選 Opus 或 Sonnet 時，會先用 Haiku 快速判斷（每張多約 NT$0.02），很確定不在範圍內（威士忌、葡萄酒、不是酒標）就不做正式辨識；這種照片不扣使用者的每人張數，但仍算進全站每日張數。</p>'
     . '<button name="do" value="label_save" class="ok">儲存拍酒標辨識設定</button></form>';
@@ -473,7 +480,9 @@ function label_save(PDO $db, string $me): void {
   if (!preg_match('/^\d{1,4}$/', $d) || (int)$d < 1 || (int)$d > 5000) go('p=site#label-ai', '沒有儲存：每日張數上限要在 1～5000 之間。');
   if (!preg_match('/^\d{1,3}$/', $p) || (int)$p < 1 || (int)$p > 100) go('p=site#label-ai', '沒有儲存：每人每日上限要在 1～100 之間。');
   if (!isset(LABEL_MODELS[$m])) go('p=site#label-ai', '沒有儲存：模型選項不正確。');
-  $after = ['on' => isset($_POST['label_on']), 'daily' => (int)$d, 'perUser' => (int)$p, 'model' => $m];
+  $c = post('label_share_cap', 10); if ($c === '') $c = (string)$before['shareCap'];
+  if (!preg_match('/^\d{1,2}$/', $c) || (int)$c < 1 || (int)$c > 50) go('p=site#label-ai', '沒有儲存：每支酒款待審照片上限要在 1～50 之間。');
+  $after = ['on' => isset($_POST['label_on']), 'daily' => (int)$d, 'perUser' => (int)$p, 'model' => $m, 'share' => isset($_POST['label_share']), 'shareCap' => (int)$c];
   try { setting_save($db, $me, 'label_ai', '修改拍酒標辨識設定', $before, $after); }
   catch (Throwable $e) { if ($db->inTransaction()) $db->rollBack(); go('p=site#label-ai', '沒有儲存：資料庫發生錯誤。'); }
   go('p=site#label-ai', '已儲存拍酒標辨識設定，立即生效。');

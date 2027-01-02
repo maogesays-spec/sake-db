@@ -42,7 +42,8 @@ function export_bundle(PDO $db): array {
   $cmt = $layer && is_array($site) && ($site['showMaogeComment'] ?? false) === true;
   $F['sakes'] = ['items' => array_map(function ($r) { return ['featured' => (bool)$r['featured']] + drop_empty($r); }, $all('SELECT id, brand_id AS brandId, name, ' . ($db->query("SHOW COLUMNS FROM sakes LIKE 'jan'")->fetch() ? 'jan, ' : '') . 'grade, score, polish, price, tasted_on AS date, featured, notes, image, video'
     . ($layer ? ', abv, ml, rice, summary' . ($cmt ? ", IF(comment_on = 1, comment, '') AS comment" : '') : '')
-    . ($db->query("SHOW COLUMNS FROM sakes LIKE 'source'")->fetch() ? ', smv, acidity, yeast, source' : '') . ' FROM sakes'
+    . ($db->query("SHOW COLUMNS FROM sakes LIKE 'source'")->fetch() ? ', smv, acidity, yeast, source' : '')
+    . ($db->query("SHOW COLUMNS FROM sakes LIKE 'name_ja'")->fetch() ? ', name_ja AS nameJa, image_by AS imageBy' : '') . ' FROM sakes'
     . ($db->query("SHOW COLUMNS FROM sakes LIKE 'status'")->fetch() ? " WHERE status = 'live'" : '') . ' ORDER BY seq'))]; // 待覆核的草稿不上網站
   // 店家只讀 public_shops：未審核、退回、鎖住的店和不公開的電話都不會輸出
   $b = $sl = [];

@@ -110,6 +110,7 @@ try {
   t('容量多個時存 720', sql("SELECT ml FROM sakes WHERE brand_id = 300 AND name = '磨き その先へ'") === '720' && sql("SELECT ml FROM sakes WHERE brand_id = 300 AND name LIKE '%二割三分 獺祭%'") === '720', sql("SELECT name, ml FROM sakes WHERE brand_id = 300"));
   t('規格與來源', sql("SELECT CONCAT_WS('|', grade, polish, abv, rice, source) FROM sakes WHERE source_id = '233034'") === '純米大吟釀|23|15|山田錦|酒造官網', sql("SELECT * FROM sakes WHERE source_id = '233034'"));
   t('有引號的欄位讀得正確', sql("SELECT CONCAT_WS('|', name, ml, polish) FROM sakes WHERE brand_id = 300 AND name LIKE '%45 にごり%'") === '純米大吟釀 45 にごりスパークリング|720|45', sql("SELECT name, ml FROM sakes WHERE brand_id = 300"));
+  t('酒款名的日文原文存下來（網站顯示在中文名下方）', sql("SELECT name_ja FROM sakes WHERE source_id = '233034'") !== '' && sql("SELECT COUNT(*) FROM sakes WHERE brand_id = 300 AND name_ja = ''") === '0', sql("SELECT name, name_ja FROM sakes WHERE brand_id = 300 LIMIT 3"));
   t('備註不會進公開欄位', sql("SELECT COUNT(*) FROM sakes WHERE brand_id = 300 AND (notes LIKE '%dassai%' OR summary LIKE '%dassai%')") === '0');
   await a.go('/manage/?p=sakeimport'); await upload(a, dassai, '再一次.csv');
   t('同一份再匯一次：不重複', sql("SELECT COUNT(*) FROM sakes WHERE brand_id = 300") === '21' && a.has('新增 <b>0</b>') && a.has('失敗 <b>0</b>'), a.html.match(/<p class="tr-sum">.*?<\/p>/)?.[0]);
