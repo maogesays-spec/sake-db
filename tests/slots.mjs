@@ -9,7 +9,7 @@ const run = () => { const r = spawnSync('php', ['-d', 'error_reporting=E_ALL', '
 const same = (n, a, b) => t(n, JSON.stringify(a) === JSON.stringify(b), JSON.stringify(a) + ' 應為 ' + JSON.stringify(b));
 // 模擬正式資料庫：還沒有這兩個欄位
 sql('ALTER TABLE shop_brands DROP COLUMN sort_order, DROP COLUMN sponsored');
-sql("INSERT INTO areas VALUES (1, 0, 'a', 'a'); INSERT INTO breweries VALUES (1, 0, 1, 'b', '測試酒造'); INSERT INTO brands VALUES (101, 0, 1, 'c', '測試銘柄'), (102, 1, 1, 'd', '第二銘柄'), (103, 2, 1, 'e', '沒有店的銘柄')");
+sql("INSERT INTO areas VALUES (1, 0, 'a', 'a'); INSERT INTO breweries (id, seq, area_id, name, zh) VALUES (1, 0, 1, 'b', '測試酒造'); INSERT INTO brands (id, seq, brewery_id, name, zh) VALUES (101, 0, 1, 'c', '測試銘柄'), (102, 1, 1, 'd', '第二銘柄'), (103, 2, 1, 'e', '沒有店的銘柄')");
 sql(`INSERT INTO rankings (ym, area_id, seq, rank_no, score, brand_id) VALUES ('202612', -1, 0, 1, 1, 101)`); sql("INSERT INTO ranking_areas (ym, area_id, seq) VALUES ('202612', 1, 0)");
 const S = [['甲店', '臺北市', '25.0331, 121.5651', '免費', 1], ['乙店', '臺北市', '25.0400, 121.5650', '免費', 1], ['丙店', '新北市', '25.0500, 121.5650', '免費', 1], ['丁店', '高雄市', '22.6200, 120.3000', '免費', 1], ['戊店', '高雄市', '22.6300, 120.3000', '推薦', 1], ['隱藏店', '臺北市', '25.0332, 121.5650', '免費', 0]];
 S.forEach(([n, c, g, tier, on], i) => sql(`INSERT INTO shops (seq, review_status, enabled, name, type, city, address, address_key, geo_text, tier, reviewed_by) VALUES (${i}, '${on ? 'approved' : 'pending'}', ${on}, '${n}', '酒舖', '${c}', '${n}路1號', '${n}路1號', '${g}', '${tier}', 'x'); INSERT INTO shop_brands (shop_id, brand_id, pos) VALUES (${i + 1}, 101, 0), (${i + 1}, 102, 1)`));

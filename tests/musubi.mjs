@@ -20,9 +20,9 @@ let hits = 0, mode = 'ok';
 const ext = createServer((q, s) => { hits++; if (mode === 'down') { s.writeHead(503); return s.end(); } s.writeHead(200, { 'content-type': 'application/json' }); s.end(JSON.stringify(data)); }).listen(PORT);
 config(DK + `\n  'musubi_url' => 'http://127.0.0.1:${PORT}/sake_ishikawa.json',`);
 sql("INSERT INTO areas VALUES (17, 0, '石川県', '石川縣'), (6, 1, '山形県', '山形縣')");
-sql("INSERT INTO breweries VALUES (1, 0, 17, '車多酒造', '車多酒造'), (2, 1, 17, '中島酒造店', '中島酒造店'), (9, 2, 17, '中島酒造店', '中島酒造店'), (3, 3, 17, '中村酒造', '中村酒造'), (5, 4, 6, '中野酒造', '中野酒造')");
+sql("INSERT INTO breweries (id, seq, area_id, name, zh) VALUES (1, 0, 17, '車多酒造', '車多酒造'), (2, 1, 17, '中島酒造店', '中島酒造店'), (9, 2, 17, '中島酒造店', '中島酒造店'), (3, 3, 17, '中村酒造', '中村酒造'), (5, 4, 6, '中野酒造', '中野酒造')");
 sql(`INSERT INTO rankings (ym, area_id, seq, rank_no, score, brand_id) VALUES ('202612', -1, 0, 1, 1, 100)`); sql("INSERT INTO ranking_areas (ym, area_id, seq) VALUES ('202612', 17, 0)");
-sql("INSERT INTO brands VALUES (100, 0, 1, '天狗舞', '天狗舞'), (101, 1, 1, '五凛', '五凛'), (200, 2, 9, '能登末廣', '能登末廣'), (300, 3, 3, '日榮', '日榮')");
+sql("INSERT INTO brands (id, seq, brewery_id, name, zh) VALUES (100, 0, 1, '天狗舞', '天狗舞'), (101, 1, 1, '五凛', '五凛'), (200, 2, 9, '能登末廣', '能登末廣'), (300, 3, 3, '日榮', '日榮')");
 
 const srv = await serve();
 try {

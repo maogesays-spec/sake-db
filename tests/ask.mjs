@@ -69,8 +69,8 @@ const logs = (w = '1') => sql(`SELECT COUNT(*) FROM ask_log WHERE ${w}`);
 
 const KEY = 'sk-ant-test-' + randomBytes(16).toString('hex'), DK = `  'data_key' => '${randomBytes(32).toString('hex')}',`;
 config(DK + `\n  'anthropic_key' => '${KEY}',\n  'anthropic_base_url' => 'http://127.0.0.1:${AI_PORT}',`);
-sql("INSERT INTO areas VALUES (6, 0, 'Yamagata', '山形縣'), (3, 1, 'Iwate', '岩手縣'), (7, 2, 'Fukushima', '福島縣'); INSERT INTO breweries VALUES (1, 0, 6, '高木酒造', '高木酒造'), (2, 1, 3, '赤武酒造', '赤武酒造'), (3, 2, 7, '花泉酒造', '花泉酒造')");
-sql("INSERT INTO brands VALUES (144, 0, 1, '十四代', '十四代'), (300, 1, 2, 'AKABU', 'AKABU'), (145, 2, 3, '七冠馬', '七冠馬')");
+sql("INSERT INTO areas VALUES (6, 0, 'Yamagata', '山形縣'), (3, 1, 'Iwate', '岩手縣'), (7, 2, 'Fukushima', '福島縣'); INSERT INTO breweries (id, seq, area_id, name, zh) VALUES (1, 0, 6, '高木酒造', '高木酒造'), (2, 1, 3, '赤武酒造', '赤武酒造'), (3, 2, 7, '花泉酒造', '花泉酒造')");
+sql("INSERT INTO brands (id, seq, brewery_id, name, zh) VALUES (144, 0, 1, '十四代', '十四代'), (300, 1, 2, 'AKABU', 'AKABU'), (145, 2, 3, '七冠馬', '七冠馬')");
 
 const srv = await serve();
 try {

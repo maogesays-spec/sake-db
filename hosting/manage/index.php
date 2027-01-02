@@ -66,7 +66,7 @@ if ($users === 0) {
 if ($isPost && post('do') === 'logout') { $_SESSION = []; session_destroy(); header('Location: /manage/', true, 303); exit; }
 require __DIR__ . '/login.php';
 $me = login_gate($db, $csrf, $isPost);
-require_once __DIR__ . '/inbox.php'; $db->exec(PRIVATE_SQL);
+require_once __DIR__ . '/inbox.php'; $db->exec(PRIVATE_SQL); ids_ready($db);
 $UNREAD = 0; if (!empty($_SESSION['otp'])) { try { $UNREAD = (int)$db->query("SELECT COUNT(*) FROM messages WHERE status = 'new'")->fetchColumn(); } catch (PDOException $e) { } } // 還沒有任何訊息時，資料表可能還沒建立
 
 function audit(PDO $db, string $me, string $action, int $id, $before, $after): void {
@@ -100,6 +100,7 @@ $p = is_string($_GET['p'] ?? null) ? $_GET['p'] : '';
 // 銘柄搜尋：表單「輸入名稱自動帶出編號」用（登入後才能用；只回公開的銘柄資料）
 if ($p === 'musubi') { require __DIR__ . '/data.php'; musubi_page($db, $me, $csrf); }
 if ($p === 'photos') { require __DIR__ . '/data.php'; require __DIR__ . '/photos.php'; photos_page($db, $me, $csrf, $isPost); } // 照片投稿（酒友提供，待審）
+if ($p === 'ids') { require __DIR__ . '/data.php'; require __DIR__ . '/ids.php'; ids_page($db, $me, $csrf, $isPost); } // 銘柄對照：疑似同筆、未對應清單、回填 Sakenowa 編號
 if ($p === 'sakeops') { require __DIR__ . '/data.php'; sake_ops_page($db, $me, $csrf, $isPost); } // 酒款批次紀錄、整批還原
 if ($p === 'sakeimport') { require __DIR__ . '/data.php'; sake_import_page($db, $me, $csrf, $isPost); } // 匯入酒款清單（CSV）
 if ($p === 'labellog') { require __DIR__ . '/data.php'; label_log_page($db); }

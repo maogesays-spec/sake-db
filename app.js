@@ -70,7 +70,7 @@ function ingest(json) {
   if (Array.isArray(json) || Array.isArray(json.awards)) { D.awards = arr(json.awards ?? json).map(cleanAward).filter(Boolean); return; }
   if (json.areas && !json.overall) D.areas = arr(json.areas).map(a => ({ id: num(a.id), name: str(a.name), zh: str(a.zh) })).filter(okId);
   if (json.breweries) D.breweries = arr(json.breweries).map(b => ({ id: num(b.id), name: str(b.name), zh: str(b.zh), areaId: num(b.areaId) })).filter(okId);
-  if (json.brands) D.brands = arr(json.brands).map(b => ({ id: num(b.id), name: str(b.name), zh: str(b.zh), breweryId: num(b.breweryId) })).filter(okId);
+  if (json.brands) D.brands = arr(json.brands).map(b => ({ id: num(b.id), name: str(b.name), zh: str(b.zh), breweryId: num(b.breweryId), own: b.own === true })).filter(okId);
   if (json.overall) D.rankings = cleanRankings(json);
   if (json.flavorCharts) D.charts = new Map(arr(json.flavorCharts).map(c => [num(c.brandId), { f1: num(c.f1), f2: num(c.f2), f3: num(c.f3), f4: num(c.f4), f5: num(c.f5), f6: num(c.f6) }]));
   if (json.tags) D.tags = new Map(arr(json.tags).map(t => [num(t.id), str(t.zh || t.tag)]));
@@ -327,7 +327,7 @@ function miniRadar(c) {
 function brandCard(b) {
   const o = IDX.overall.get(b.id), ar = IDX.areaRank.get(b.id), aw = IDX.awardsByBrand.get(b.id)?.length;
   return `<a class="card" href="${U('brand', b.id)}"><span class="vname">${esc(Z(b))}</span>
-    <span class="meta"><span>${o ? `<b>全國 ${o.rank} 位</b>` : ar ? `<b>縣內 ${ar.rank} 位</b>` : '未上榜'}${aw ? `<br>得獎 ${aw} 次` : ''}</span>${miniRadar(D.charts.get(b.id))}</span></a>`;
+    <span class="meta"><span>${o ? `<b>全國 ${o.rank} 位</b>` : ar ? `<b>縣內 ${ar.rank} 位</b>` : b.own ? '' : '未上榜'}${aw ? `<br>得獎 ${aw} 次` : ''}</span>${miniRadar(D.charts.get(b.id))}</span></a>`;
 }
 
 // ---------- 頁面 ----------
@@ -1207,11 +1207,11 @@ function pageBrand(id) {
       ${o && o.rank <= 10 ? `<span class="stamp">全國<br>${o.rank}位</span>` : aws.length ? '<span class="stamp">得獎</span>' : ''}</div>`}
     <div><h1>${esc(Z(b))}</h1>${ja(b)}${bw ? `<p class="by">酒造：<a href="${U('brewery', bw.id)}">${esc(Z(bw))}</a></p>` : ''}
       <div class="intro">${paras(D.extra.get(id)?.description)}${D.extra.get(id)?.description && /^https:\/\//.test(D.extra.get(id).source || '') ? `<p class="src"><a href="${esc(D.extra.get(id).source)}" target="_blank" rel="noopener">介紹來源 ↗</a></p>` : ''}${D.extra.get(id)?.description ? '<h3 class="intro-h">數據摘要</h3>' : ''}<p>${esc(describe(b))}</p></div>${extLinks(b, bw)}${lineShare(U('brand', id))}${brandSakes(id)}${whereToBuy(id, b)}${sponsorCard()}
-      <div class="facts"><div><b>${o ? o.rank + ' 位' : '—'}${o ? rankMove(id, o.rank, 'all') : ''}</b><span>全國排名</span></div><div><b>${ar ? ar.rank + ' 位' : '—'}${ar ? rankMove(id, ar.rank, ar.areaId) : ''}</b><span>縣內排名</span></div>
-      <div><b>${o ? Number(o.score).toFixed(2) : ar ? Number(ar.score).toFixed(2) : '—'}</b><span>人氣分數</span></div><div><b>${aws.length}</b><span>得獎紀錄</span></div></div>
-      <div class="cols"><div><h3>風味圖</h3>${radar(D.charts.get(id))}</div>
-      <div><h3>風味標籤</h3>${tags.length ? `<div class="tags">${tags.map(t => `<span class="tag">${esc(t)}</span>`).join('')}</div>` : '<p class="muted">尚無標籤。</p>'}
-      <h3 style="margin-top:24px">得獎紀錄</h3>${aws.length ? `<ul class="rank">${aws.map(a => `<li><span class="n" style="font-size:15px">${esc(a.year)}</span><span><span class="nm">${esc(a.competition)}</span><span class="sub">${esc(a.award)}${a.product ? '・' + esc(a.product) : ''}${a.category ? '・' + esc(a.category) : ''}${a.note ? '<br>※ ' + esc(a.note) : ''}</span></span><span class="sc">${/^https?:\/\//.test(a.source || '') ? `<a href="${esc(a.source)}" rel="noopener">來源</a>` : ''}</span></li>`).join('')}</ul>` : '<p class="muted">尚無紀錄。</p>'}</div></div>
+      ${b.own ? '<p class="muted no-sn">尚無 Sakenowa 評分資料</p>' : `<div class="facts"><div><b>${o ? o.rank + ' 位' : '—'}${o ? rankMove(id, o.rank, 'all') : ''}</b><span>全國排名</span></div><div><b>${ar ? ar.rank + ' 位' : '—'}${ar ? rankMove(id, ar.rank, ar.areaId) : ''}</b><span>縣內排名</span></div>
+      <div><b>${o ? Number(o.score).toFixed(2) : ar ? Number(ar.score).toFixed(2) : '—'}</b><span>人氣分數</span></div><div><b>${aws.length}</b><span>得獎紀錄</span></div></div>`}
+      <div class="cols">${b.own ? '' : `<div><h3>風味圖</h3>${radar(D.charts.get(id))}</div>`}
+      <div>${b.own ? '' : `<h3>風味標籤</h3>${tags.length ? `<div class="tags">${tags.map(t => `<span class="tag">${esc(t)}</span>`).join('')}</div>` : '<p class="muted">尚無標籤。</p>'}`}
+      <h3${b.own ? '' : ' style="margin-top:24px"'}>得獎紀錄</h3>${aws.length ? `<ul class="rank">${aws.map(a => `<li><span class="n" style="font-size:15px">${esc(a.year)}</span><span><span class="nm">${esc(a.competition)}</span><span class="sub">${esc(a.award)}${a.product ? '・' + esc(a.product) : ''}${a.category ? '・' + esc(a.category) : ''}${a.note ? '<br>※ ' + esc(a.note) : ''}</span></span><span class="sc">${/^https?:\/\//.test(a.source || '') ? `<a href="${esc(a.source)}" rel="noopener">來源</a>` : ''}</span></li>`).join('')}</ul>` : '<p class="muted">尚無紀錄。</p>'}</div></div>
     </div></div>
   </div></section>
   ${twInfo(id)}${(IDX.guidesByBrand.get(id) || []).length ? `<section class="band"><div class="wrap"><h2 style="margin-bottom:16px">相關專欄</h2><div class="g-cards">${IDX.guidesByBrand.get(id).slice(0, 3).map(guideCard).join('')}</div></div></section>` : ''}

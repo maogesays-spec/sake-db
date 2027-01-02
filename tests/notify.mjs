@@ -15,7 +15,7 @@ rmSync(DIR, { recursive: true, force: true }); if (existsSync(REV)) throw new Er
 const run = () => new Promise(ok => { const p = spawn('php', ['-d', 'error_reporting=E_ALL', '-d', 'display_errors=stderr', join(ROOT, 'hosting/inc/notify-run.php')]); let o = ''; p.stdout.on('data', d => { o += d; }); p.stderr.on('data', d => { o += 'ERR ' + d; }); p.on('close', c => ok({ c, o })); });
 const quiet = async (n, hits) => { const k = seen.length, r = await run(); t(n, r.c === 0 && r.o === '' && seen.length - k === hits, JSON.stringify(r) + (seen.length - k)); };
 
-sql("INSERT INTO areas VALUES (1, 0, 'a', 'a'); INSERT INTO breweries VALUES (1, 0, 1, 'b', '測試酒造'); INSERT INTO brands VALUES (101, 0, 1, 'c', '測試銘柄')");
+sql("INSERT INTO areas VALUES (1, 0, 'a', 'a'); INSERT INTO breweries (id, seq, area_id, name, zh) VALUES (1, 0, 1, 'b', '測試酒造'); INSERT INTO brands (id, seq, brewery_id, name, zh) VALUES (101, 0, 1, 'c', '測試銘柄')");
 sql(`INSERT INTO rankings (ym, area_id, seq, rank_no, score, brand_id) VALUES ('202612', -1, 0, 1, 1, 101)`); sql("INSERT INTO ranking_areas (ym, area_id, seq) VALUES ('202612', 1, 0)");
 config(DK); const srv = await serve();
 try {

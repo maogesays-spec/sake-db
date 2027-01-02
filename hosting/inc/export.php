@@ -3,7 +3,7 @@
 declare(strict_types=1);
 require_once __DIR__ . '/inbox.php';
 
-const BACKUP_TABLES = ['areas', 'breweries', 'brands', 'brand_extras', 'flavor_tags', 'flavor_charts', 'brand_tag_lists', 'brand_flavor_tags', 'rankings', 'ranking_areas', 'awards', 'sakes', 'shops', 'shop_brands', 'shop_suggestions', 'guides', 'guide_faqs', 'guide_brands', 'guide_related', 'guide_slug_history', 'settings', 'audit_log', 'messages', 'shop_private'];
+const BACKUP_TABLES = ['areas', 'breweries', 'brands', 'brand_extras', 'flavor_tags', 'flavor_charts', 'brand_tag_lists', 'brand_flavor_tags', 'rankings', 'ranking_areas', 'awards', 'sakes', 'shops', 'shop_brands', 'shop_suggestions', 'guides', 'guide_faqs', 'guide_brands', 'guide_related', 'guide_slug_history', 'settings', 'audit_log', 'messages', 'shop_private', 'id_links'];
 const SETTINGS_SQL = 'CREATE TABLE IF NOT EXISTS settings (k VARCHAR(50) NOT NULL PRIMARY KEY, v MEDIUMTEXT NOT NULL, updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci';
 
 function drop_empty(array $r): array { return array_filter($r, function ($v) { return $v !== '' && $v !== null; }); }
@@ -11,8 +11,10 @@ function export_bundle(PDO $db): array {
   $all = function (string $sql) use ($db): array { return $db->query($sql)->fetchAll(); };
   $C = ['copyright' => 'Sakenowa']; $F = [];
   $F['areas'] = $C + ['areas' => $all('SELECT id, name, zh FROM areas WHERE seq IS NOT NULL ORDER BY seq')];
-  $F['breweries'] = $C + ['breweries' => $all('SELECT id, name, area_id AS areaId, zh FROM breweries WHERE seq IS NOT NULL ORDER BY seq')];
-  $F['brands'] = $C + ['brands' => $all('SELECT id, name, brewery_id AS breweryId, zh FROM brands WHERE seq IS NOT NULL ORDER BY seq')];
+  // 沒有 Sakenowa 對應的（自建）加 own: true：網站不顯示評分、排名、風味區塊（欄位由 ids_ready 在交易外先補上）
+  $own = function (array $l): array { return array_map(function ($r) { $o = (int)$r['own'] === 1; unset($r['own']); return $o ? $r + ['own' => true] : $r; }, $l); };
+  $F['breweries'] = $C + ['breweries' => $own($all('SELECT id, name, area_id AS areaId, zh, (sakenowa_id IS NULL) AS own FROM breweries WHERE seq IS NOT NULL ORDER BY seq'))];
+  $F['brands'] = $C + ['brands' => $own($all('SELECT id, name, brewery_id AS breweryId, zh, (sakenowa_id IS NULL) AS own FROM brands WHERE seq IS NOT NULL ORDER BY seq'))];
   $F['flavor-tags'] = $C + ['tags' => $all('SELECT id, tag, zh FROM flavor_tags WHERE seq IS NOT NULL ORDER BY seq')];
   $F['flavor-charts'] = $C + ['flavorCharts' => $all('SELECT brand_id AS brandId, f1, f2, f3, f4, f5, f6 FROM flavor_charts WHERE seq IS NOT NULL ORDER BY seq')];
   $t = []; foreach ($all('SELECT brand_id, tag_id FROM brand_flavor_tags ORDER BY brand_id, pos') as $r) $t[$r['brand_id']][] = (int)$r['tag_id'];
@@ -69,6 +71,7 @@ function export_bundle(PDO $db): array {
   return ['format' => 'sakego-export-1', 'created' => gmdate('c'), 'files' => $F, 'guides' => $G, 'redirects' => (object)$red];
 }
 function export_json(PDO $db): string {
+  ids_ready($db); // 改資料表要在交易外
   $db->exec('SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ'); $db->beginTransaction(); // 匯出期間有人存檔也不會讀到一半
   try { $x = export_bundle($db); } finally { $db->rollBack(); }
   return json_encode($x, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
@@ -102,7 +105,7 @@ function schema_sql(PDO $db): string {
 }
 // 還原方式：在 phpMyAdmin 選同一個資料庫 → 匯入這個檔案（會用備份內容取代現有資料；管理員帳號不受影響）
 function backup_sql(PDO $db): string {
-  $db->exec(SETTINGS_SQL); $db->exec(MSG_SQL); $db->exec(PRIVATE_SQL);
+  $db->exec(SETTINGS_SQL); $db->exec(MSG_SQL); $db->exec(PRIVATE_SQL); ids_ready($db);
   $o = "-- 杉玉錄資料庫備份 " . gmdate('Y-m-d H:i:s') . " UTC\n-- 匯入後會用備份內容取代現有資料（管理員帳號不含在內）\nSET NAMES utf8mb4;\nSET FOREIGN_KEY_CHECKS=0;\n" . schema_sql($db) . "START TRANSACTION;\n";
   $db->beginTransaction();
   try {
@@ -113,7 +116,7 @@ function backup_sql(PDO $db): string {
 }
 // 還原演練：把備份內容寫進暫時資料表再逐列比對，不碰正式的資料表；連線結束後自動消失
 function restore_drill(PDO $db): array {
-  $bad = []; $n = 0; $db->exec(SETTINGS_SQL); $db->exec(MSG_SQL); $db->exec(PRIVATE_SQL);
+  $bad = []; $n = 0; $db->exec(SETTINGS_SQL); $db->exec(MSG_SQL); $db->exec(PRIVATE_SQL); ids_ready($db);
   $sum = function (string $t) use ($db): array { $h = []; foreach ($db->query("SELECT * FROM `$t`") as $r) $h[] = hash('sha256', json_encode(array_values($r), JSON_THROW_ON_ERROR)); sort($h); return $h; };
   foreach (BACKUP_TABLES as $t) {
     $db->exec("CREATE TEMPORARY TABLE `drill_$t` LIKE `$t`");

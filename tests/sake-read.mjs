@@ -27,8 +27,8 @@ function png(w = 300, h = 300) {
 const IMG = png();
 const KEY = 'sk-ant-test-' + randomBytes(16).toString('hex');
 config(`  'data_key' => '${randomBytes(32).toString('hex')}',\n  'anthropic_key' => '${KEY}',\n  'anthropic_base_url' => 'http://127.0.0.1:${AI_PORT}',`);
-sql("INSERT INTO areas VALUES (6, 0, 'Yamagata', '山形縣'); INSERT INTO breweries VALUES (1, 0, 6, '高木酒造', '高木酒造')");
-sql("INSERT INTO brands VALUES (144, 0, 1, '十四代', '十四代'), (145, 1, 1, '朝日鷹', '朝日鷹')");
+sql("INSERT INTO areas VALUES (6, 0, 'Yamagata', '山形縣'); INSERT INTO breweries (id, seq, area_id, name, zh) VALUES (1, 0, 6, '高木酒造', '高木酒造')");
+sql("INSERT INTO brands (id, seq, brewery_id, name, zh) VALUES (144, 0, 1, '十四代', '十四代'), (145, 1, 1, '朝日鷹', '朝日鷹')");
 sql("INSERT INTO flavor_tags VALUES (1, 0, 'フルーティ', '果香'); INSERT INTO brand_flavor_tags VALUES (144, 0, 1); INSERT INTO flavor_charts VALUES (144, 0, 0.6, 0.5, 0.3, 0.4, 0.2, 0.5)");
 
 const srv = await serve();

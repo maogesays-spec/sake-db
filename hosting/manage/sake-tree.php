@@ -102,7 +102,7 @@ function sakes_tree_page(PDO $db, string $tabs, string $csrf = ''): void {
   uasort($areaOpt, function ($x, $y) { return sake_area_pos($x[1])[1] <=> sake_area_pos($y[1])[1]; });
   asort($brandOpt); krsort($batchOpt);
   $b = $tabs . '<div class="tr-sum"><span>酒款 <b>' . $nAll . '</b></span><span>銘柄 <b>' . count($brandSet) . '</b></span><span' . ($nOrph ? ' class="bad"' : '') . '>未歸類 <b>' . $nOrph . '</b></span><span>草稿待審 <b>' . $nPend . '</b></span></div>'
-    . '<p class="tr-links"><a href="?p=data&amp;e=sakes&amp;id=new">＋ 新增酒款</a><a href="/manage/?p=sakeimport">匯入酒款清單（CSV）</a><a href="/manage/?p=musubi">匯入酒結び開放資料</a><a href="/manage/?p=labellog">看拍酒標紀錄</a><a href="/manage/?p=sakeops">批次紀錄</a><a href="/manage/?p=photos">照片投稿</a></p>'
+    . '<p class="tr-links"><a href="?p=data&amp;e=sakes&amp;id=new">＋ 新增酒款</a><a href="/manage/?p=sakeimport">匯入酒款清單（CSV）</a><a href="/manage/?p=musubi">匯入酒結び開放資料</a><a href="/manage/?p=labellog">看拍酒標紀錄</a><a href="/manage/?p=sakeops">批次紀錄</a><a href="/manage/?p=photos">照片投稿</a><a href="/manage/?p=ids">銘柄對照</a></p>'
     . '<form class="tr-tools" method="get"><input type="hidden" name="p" value="data"><input type="hidden" name="e" value="sakes">'
     . '<input type="search" name="q" value="' . h($q) . '" placeholder="搜尋酒造、銘柄或酒款名">'
     . '<select name="area" aria-label="縣"><option value="">全部縣</option>' . $opt(array_map(function ($x) { return $x[0]; }, $areaOpt), $f['area'] ?: '') . '</select>'
@@ -304,22 +304,6 @@ function sake_csv_source(string $s): string {
   $s = trim($s); if (in_array(mb_strtolower($s, 'UTF-8'), ['酒結び', '酒結', 'musubi', 'sakemusubi', 'sake-musubi'], true)) return 'musubi';
   return mb_substr($s, 0, 10, 'UTF-8');
 }
-// 銘柄名＋酒造＋縣 → 銘柄編號；對不到或分不出來回傳原因
-function sake_csv_brand(PDO $db, string $brand, string $brew, string $pref): array {
-  static $all = null;
-  if ($all === null) $all = $db->query('SELECT b.id, b.name, b.zh, w.name wn, w.zh wz, a.name an, a.zh az FROM brands b JOIN breweries w ON w.id = b.brewery_id JOIN areas a ON a.id = w.area_id WHERE b.seq IS NOT NULL')->fetchAll();
-  $n = sake_norm($brand); if ($n === '') return [null, '銘柄是空白'];
-  $c = array_values(array_filter($all, function ($r) use ($n) { return sake_norm($r['name']) === $n || sake_norm($r['zh']) === $n; }));
-  if (!$c) return [null, '杉玉錄沒有「' . $brand . '」這個銘柄'];
-  $core = function (string $s): string { return sake_norm((string)preg_replace('/(株式会社|株式會社|（株）|\(株\)|合資会社|合資會社|合名会社|合名會社|有限会社|有限會社)/u', '', $s)); };
-  if (count($c) > 1 && $brew !== '') { $bc = $core($brew); $c2 = array_values(array_filter($c, function ($r) use ($bc, $core) { return $bc !== '' && ($core($r['wn']) === $bc || $core($r['wz']) === $bc || mb_strpos($core($r['wn']), $bc) !== false || mb_strpos($bc, $core($r['wn'])) !== false); })); if ($c2) $c = $c2; }
-  if (count($c) > 1 && $pref !== '') { $pc = sake_norm((string)preg_replace('/[都道府県縣]$/u', '', $pref)); $c2 = array_values(array_filter($c, function ($r) use ($pc) { return $pc !== '' && (mb_strpos(sake_norm($r['an']), $pc) === 0 || mb_strpos(sake_norm($r['az']), $pc) === 0); })); if ($c2) $c = $c2; }
-  if (count($c) > 1) return [null, '同名的「' . $brand . '」有 ' . count($c) . ' 個（' . implode('、', array_map(function ($r) { return $r['wz'] . '・' . $r['az']; }, array_slice($c, 0, 4))) . '），請填酒造或縣'];
-  // 有填酒造但對不上：不硬湊（例外：銘柄唯一、而且縣也對得上，多半是酒造改名，例如旭酒造 → 獺祭）
-  $prefOk = function (array $r) use ($pref): bool { $pc = sake_norm((string)preg_replace('/[都道府県縣]$/u', '', $pref)); return $pc !== '' && (mb_strpos(sake_norm($r['an']), $pc) === 0 || mb_strpos(sake_norm($r['az']), $pc) === 0); };
-  if ($brew !== '' && !$prefOk($c[0])) { $bc = $core($brew); $r = $c[0]; if ($bc !== '' && $core($r['wn']) !== $bc && $core($r['wz']) !== $bc && mb_strpos($core($r['wn']), $bc) === false && mb_strpos($bc, $core($r['wn'])) === false && mb_strpos($core($r['wz']), $bc) === false) return [null, '銘柄「' . $brand . '」在杉玉錄屬於' . $r['wz'] . '，和填的酒造「' . $brew . '」不同']; }
-  return [(int)$c[0]['id'], ''];
-}
 // 整理一列的欄位；回傳 [資料, 錯誤原因]
 function sake_csv_fields(array $row, array $map): array {
   $g = function (string $k, int $n = 200) use ($row, $map): string { return isset($map[$k]) ? trim(mb_substr((string)($row[$map[$k]] ?? ''), 0, $n, 'UTF-8')) : ''; };
@@ -333,47 +317,72 @@ function sake_csv_fields(array $row, array $map): array {
   foreach (['polish' => [$g('polish', 15), '精米步合'], 'abv' => [$g('abv', 15), '酒精度'], 'ml' => [$mlOne, '容量']] as $k => [$raw, $t]) if ($raw !== '' && ($sp[$k] === null || $sp[$k] === '')) return [null, $t . '「' . $raw . '」看不懂'];
   $gr = $g('grade', 30); $grade = $gr === '' ? '' : (SAKE_GRADE_JA[str_replace([' ', '　'], '', $gr)] ?? null); if ($grade === null) return [null, '特定名稱「' . $gr . '」看不懂（例：純米大吟醸、本醸造）'];
   $jan = (string)preg_replace('/\D/', '', $g('jan', 20)); if ($jan !== '' && !jan_ok($jan)) return [null, 'JAN「' . $g('jan', 20) . '」檢查碼不對'];
-  return [['source' => $src, 'source_id' => $g('source_id', 20), 'pref' => $g('pref', 20), 'brewery' => $g('brewery'), 'brewery_ja' => $g('brewery_ja'), 'brand' => $g('brand') !== '' ? $g('brand') : $g('brand_ja'), 'name' => $name, 'name_ja' => $g('name_ja', 200), 'summary' => $g('summary', 300), 'grade' => $grade,
+  return [['source' => $src, 'source_id' => $g('source_id', 20), 'pref' => $g('pref', 20), 'brewery' => $g('brewery'), 'brewery_ja' => $g('brewery_ja'), 'brand' => $g('brand') !== '' ? $g('brand') : $g('brand_ja'), 'brand_ja' => $g('brand_ja'), 'name' => $name, 'name_ja' => $g('name_ja', 200), 'summary' => $g('summary', 300), 'grade' => $grade,
     'polish' => $sp['polish'], 'abv' => $sp['abv'], 'ml' => $sp['ml'], 'rice' => sake_tw($g('rice', 100)), 'smv' => $g('smv', 10), 'acidity' => $g('acidity', 10), 'yeast' => $g('yeast', 100), 'jan' => $jan], ''];
 }
+// 一列酒款寫進某個銘柄：已存在（來源編號，或 同銘柄＋酒款名）就更新，否則新增草稿；回傳 new／upd／same
+function sake_csv_put(PDO $db, array $f, int $bid, string $now, string $batch, int &$seq): string {
+  $fields = ['grade', 'polish', 'abv', 'ml', 'rice', 'smv', 'acidity', 'yeast', 'jan', 'summary', 'name_ja'];
+  $old = false;
+  if ($f['source_id'] !== '') { $q = $db->prepare('SELECT * FROM sakes WHERE source = ? AND source_id = ?'); $q->execute([$f['source'], $f['source_id']]); $old = $q->fetch(); }
+  if (!$old) { $q = $db->prepare('SELECT * FROM sakes WHERE brand_id = ?'); $q->execute([$bid]); foreach ($q as $r) if (sake_norm((string)$r['name']) === sake_norm($f['name'])) { $old = $r; break; } }
+  if ($old) {
+    $set = []; $vals = [];
+    foreach ($fields as $k) { $v = $f[$k] ?? null; if ($v === null || $v === '') continue; if ($old['status'] === 'live' && $old[$k] !== null && (string)$old[$k] !== '') continue; if ((string)$old[$k] === (string)$v) continue; $set[] = "`$k` = ?"; $vals[] = $v; }
+    if ($old['status'] !== 'live' && $old['name'] !== $f['name']) { $set[] = '`name` = ?'; $vals[] = $f['name']; }
+    if ($old['source'] === '' && $old['source_id'] === '') { $set[] = '`source` = ?'; $vals[] = $f['source']; $set[] = '`source_id` = ?'; $vals[] = $f['source_id']; }
+    if ($batch !== '' && (string)($old['batch'] ?? '') === '') { $set[] = '`batch` = ?'; $vals[] = $batch; } // 還沒有批次的補上這次的檔名
+    $set[] = '`touched_at` = ?'; $vals[] = $now; $vals[] = $old['id'];
+    $db->prepare('UPDATE sakes SET ' . implode(', ', $set) . ' WHERE id = ?')->execute($vals); // 欄位名稱只取自上面的固定清單
+    return count($set) > 1 ? 'upd' : 'same';
+  }
+  $id = next_sake_id($db, $bid);
+  $db->prepare("INSERT INTO sakes (id, seq, brand_id, name, name_ja, grade, polish, abv, ml, rice, smv, acidity, yeast, jan, summary, notes, status, seen, source, source_id, touched_at, batch) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'','pending',0,?,?,?,?)")
+    ->execute([$id, $seq++, $bid, $f['name'], $f['name_ja'], $f['grade'], $f['polish'], $f['abv'], $f['ml'], $f['rice'], $f['smv'], $f['acidity'], $f['yeast'], $f['jan'], $f['summary'], $f['source'], $f['source_id'], $now, $batch]);
+  return 'new';
+}
+// 建檔來源（規則 5）：酒結び的檔案記 musubi，其他 CSV 記 scan（小豆掃描）
+function sake_csv_origin(array $f): string { return $f['source'] === 'musubi' ? 'musubi' : 'scan'; }
 // 匯入：新增一律進草稿；已存在（來源編號，或 酒造＋銘柄＋酒款名）就更新並標「本次有異動」
+// 銘柄照編號規則比對：完全比對才寫入；疑似同筆暫停（後台「銘柄對照」人工確認）；都對不到就建新銘柄（Sakenowa 編號留空）
 // 已上線的酒款只補空白欄位、不覆蓋（沒有人工覆核不改公開的內容）
 function sake_csv_import(PDO $db, string $raw, string $me, string $batch = ''): array {
+  require_once dirname(__DIR__) . '/inc/ids.php'; id_tables($db);
   $rows = sake_csv_rows($raw); if (count($rows) < 2) throw new DomainException('檔案裡沒有資料列');
   $map = sake_csv_map($rows[0]);
   foreach (['source' => '資料來源', 'brand' => '銘柄', 'name' => '酒款名'] as $k => $t) if (!isset($map[$k])) throw new DomainException('找不到「' . $t . '」欄（第一列要是欄位名稱）');
   if (count($rows) - 1 > SAKE_CSV_MAX_ROWS) throw new DomainException('一次最多 ' . SAKE_CSV_MAX_ROWS . ' 列');
-  $now = date('Y-m-d H:i:s'); $res = ['new' => 0, 'upd' => 0, 'same' => 0, 'fail' => []];
-  $fields = ['grade', 'polish', 'abv', 'ml', 'rice', 'smv', 'acidity', 'yeast', 'jan', 'summary', 'name_ja'];
+  $now = date('Y-m-d H:i:s'); $res = ['new' => 0, 'upd' => 0, 'same' => 0, 'hold' => 0, 'brands' => [], 'fail' => []];
   $db->beginTransaction();
   try {
+    id_all($db, true);
     $seq = (int)$db->query('SELECT COALESCE(MAX(seq), -1) + 1 FROM sakes')->fetchColumn();
     foreach (array_slice($rows, 1) as $i => $row) {
       $line = $i + 2; if (count(array_filter($row, function ($v) { return trim((string)$v) !== ''; })) === 0) continue;
       [$f, $why] = sake_csv_fields($row, $map); if (!$f) { $res['fail'][] = [$line, $why]; continue; }
-      [$bid, $why] = sake_csv_brand($db, $f['brand'], $f['brewery'] !== '' ? $f['brewery'] : $f['brewery_ja'], $f['pref']);
-      if (!$bid && $f['brewery_ja'] !== '' && $f['brewery_ja'] !== $f['brewery']) { [$bid2] = sake_csv_brand($db, $f['brand'], $f['brewery_ja'], $f['pref']); if ($bid2) $bid = $bid2; } if (!$bid) { $res['fail'][] = [$line, $why]; continue; }
-      $old = false;
-      if ($f['source_id'] !== '') { $q = $db->prepare('SELECT * FROM sakes WHERE source = ? AND source_id = ?'); $q->execute([$f['source'], $f['source_id']]); $old = $q->fetch(); }
-      if (!$old) { $q = $db->prepare('SELECT * FROM sakes WHERE brand_id = ?'); $q->execute([$bid]); foreach ($q as $r) if (sake_norm((string)$r['name']) === sake_norm($f['name'])) { $old = $r; break; } }
-      if ($old) {
-        $set = []; $vals = [];
-        foreach ($fields as $k) { $v = $f[$k]; if ($v === null || $v === '') continue; if ($old['status'] === 'live' && $old[$k] !== null && (string)$old[$k] !== '') continue; if ((string)$old[$k] === (string)$v) continue; $set[] = "`$k` = ?"; $vals[] = $v; }
-        if ($old['status'] !== 'live' && $old['name'] !== $f['name']) { $set[] = '`name` = ?'; $vals[] = $f['name']; }
-        if ($old['source'] === '' && $old['source_id'] === '') { $set[] = '`source` = ?'; $vals[] = $f['source']; $set[] = '`source_id` = ?'; $vals[] = $f['source_id']; }
-        if ($batch !== '' && (string)($old['batch'] ?? '') === '') { $set[] = '`batch` = ?'; $vals[] = $batch; } // 還沒有批次的補上這次的檔名
-        $set[] = '`touched_at` = ?'; $vals[] = $now; $vals[] = $old['id'];
-        $db->prepare('UPDATE sakes SET ' . implode(', ', $set) . ' WHERE id = ?')->execute($vals); // 欄位名稱只取自上面的固定清單
-        if (count($set) > 1) $res['upd']++; else $res['same']++;
-      } else {
-        $id = next_sake_id($db, $bid);
-        $db->prepare("INSERT INTO sakes (id, seq, brand_id, name, name_ja, grade, polish, abv, ml, rice, smv, acidity, yeast, jan, summary, notes, status, seen, source, source_id, touched_at, batch) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'','pending',0,?,?,?,?)")
-          ->execute([$id, $seq++, $bid, $f['name'], $f['name_ja'], $f['grade'], $f['polish'], $f['abv'], $f['ml'], $f['rice'], $f['smv'], $f['acidity'], $f['yeast'], $f['jan'], $f['summary'], $f['source'], $f['source_id'], $now, $batch]);
-        $res['new']++;
+      $bid = null;
+      // 之前匯入過（同來源＋來源編號）：沿用那支酒款的銘柄
+      if ($f['source_id'] !== '') { $q = $db->prepare('SELECT brand_id FROM sakes WHERE source = ? AND source_id = ?'); $q->execute([$f['source'], $f['source_id']]); $bid = $q->fetchColumn() ?: null; }
+      if (!$bid) {
+        $bj = $f['brand_ja'] !== '' ? $f['brand_ja'] : $f['brand']; $wj = $f['brewery_ja'] !== '' ? $f['brewery_ja'] : $f['brewery'];
+        $m = id_match($db, $bj, $f['brand'], $wj, $f['brewery'], $f['pref']);
+        if (isset($m['fail'])) { $res['fail'][] = [$line, $m['fail']]; continue; }
+        if (isset($m['hold'])) {
+          $area = id_area($db, $f['pref']); $rj = json_encode($f, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+          $q = $db->prepare("SELECT 1 FROM id_pending WHERE status = 'pending' AND gkey = ? AND row_json = ?"); $q->execute([id_group_key($area, $wj, $bj), $rj]); if ($q->fetchColumn()) { $res['hold']++; continue; } // 同一份再匯一次不重複暫停
+          $db->prepare('INSERT INTO id_pending (src, batch, line, gkey, area_id, brewery, brand, brand_zh, brewery_zh, cands, wcands, row_json) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)')
+            ->execute([sake_csv_origin($f), $batch, $line, id_group_key($area, $wj, $bj), $area, $wj, $bj, $f['brand'], $f['brewery'], implode(',', $m['hold']), implode(',', $m['wcands']), $rj]);
+          $res['hold']++; continue;
+        }
+        if (isset($m['new'])) {
+          $w = $m['new'] ?: id_new_brewery($db, $wj, $f['brewery'], (int)id_area($db, $f['pref']), sake_csv_origin($f), $me);
+          $bid = id_new_brand($db, $bj, $f['brand'], $w, sake_csv_origin($f), $me); $res['brands'][] = [$bid, $f['brand'] !== '' ? $f['brand'] : $bj];
+        } else $bid = $m['brand'];
       }
+      $res[sake_csv_put($db, $f, (int)$bid, $now, $batch, $seq)]++;
     }
     $db->prepare("INSERT INTO settings (k, v) VALUES ('sake_import_at', ?) ON DUPLICATE KEY UPDATE v = VALUES(v)")->execute([$now]);
-    audit_any($db, $me, '匯入酒款清單', 'sakes:csv', null, ['新增' => $res['new'], '更新' => $res['upd'], '沒有變動' => $res['same'], '失敗' => count($res['fail'])]);
+    audit_any($db, $me, '匯入酒款清單', 'sakes:csv', null, ['新增' => $res['new'], '更新' => $res['upd'], '沒有變動' => $res['same'], '疑似同筆暫停' => $res['hold'], '新建銘柄' => count($res['brands']), '失敗' => count($res['fail'])]);
     $db->commit();
   } catch (Throwable $e) { if ($db->inTransaction()) $db->rollBack(); throw $e; }
   return $res;
@@ -399,8 +408,10 @@ function sake_import_page(PDO $db, string $me, string $csrf, bool $isPost): void
       try {
         $batch = trim(mb_substr((string)preg_replace('#[\x00-\x1F\x7F<>"\\\\/]#u', '', basename((string)($u['name'] ?? ''))), 0, 100, 'UTF-8')); if ($batch === '') $batch = '匯入 ' . date('Y-m-d H:i');
         $r = sake_csv_import($db, (string)file_get_contents((string)$u['tmp_name']), $me, $batch);
-        $out = '<div class="card' . ($r['fail'] ? ' warn' : '') . '"><h2>匯入結果</h2><p class="tr-sum"><span>新增 <b>' . $r['new'] . '</b></span><span>更新 <b>' . $r['upd'] . '</b></span><span>沒有變動 <b>' . $r['same'] . '</b></span><span' . ($r['fail'] ? ' class="bad"' : '') . '>失敗 <b>' . count($r['fail']) . '</b></span></p>'
+        $out = '<div class="card' . ($r['fail'] ? ' warn' : '') . '"><h2>匯入結果</h2><p class="tr-sum"><span>新增 <b>' . $r['new'] . '</b></span><span>更新 <b>' . $r['upd'] . '</b></span><span>沒有變動 <b>' . $r['same'] . '</b></span><span' . ($r['hold'] ? ' class="bad"' : '') . '>疑似同筆暫停 <b>' . $r['hold'] . '</b></span><span>新建銘柄 <b>' . count($r['brands']) . '</b></span><span' . ($r['fail'] ? ' class="bad"' : '') . '>失敗 <b>' . count($r['fail']) . '</b></span></p>'
           . '<p>新增的酒款都是<b>草稿</b>，網站看不到。這批的匯入批次名稱是「' . h($batch) . '」：到酒款列表用「匯入批次」篩出這批，抽查後全選、按「批次上架」。更新過的酒款會標「本次有異動」。</p>';
+        if ($r['hold']) $out .= '<p class="msg bad">有 ' . $r['hold'] . ' 列的銘柄和杉玉錄現有的<b>很像但不完全相同</b>，先暫停沒有匯入，不會自動合併。請到 <a href="?p=ids">銘柄對照 → 疑似同筆</a> 確認是不是同一個，確認後這些酒款會自動補進去。</p>';
+        if ($r['brands']) { $out .= '<h3>新建的銘柄（杉玉錄沒有、Sakenowa 編號留空）</h3><ul>'; foreach ($r['brands'] as [$bid, $bn]) $out .= '<li><a href="/brand/' . (int)$bid . '/" target="_blank">' . h($bn) . '</a>（編號 ' . (int)$bid . '）</li>'; $out .= '</ul><p class="hint">都列在 <a href="?p=ids">銘柄對照 → 未對應清單</a>，日後 Sakenowa 收錄時可以回填。</p>'; }
         if ($r['fail']) { $out .= '<h3>失敗的列（沒有匯入）</h3><table><tr><th>列號</th><th>原因</th></tr>'; foreach ($r['fail'] as [$l, $w]) $out .= '<tr><td>' . (int)$l . '</td><td>' . h($w) . '</td></tr>'; $out .= '</table>'; }
         $out .= '<p><a href="?' . h(http_build_query(['p' => 'data', 'e' => 'sakes', 'batch' => $batch])) . '">看這批匯入的酒款 →</a></p></div>';
       } catch (DomainException $e) { $out = '<p class="msg bad">沒有匯入：' . h($e->getMessage()) . '。</p>'; }
@@ -414,5 +425,5 @@ function sake_import_page(PDO $db, string $me, string $csrf, bool $isPost): void
     . '<div class="card"><h2>格式</h2><p>可以用的欄位：' . implode('、', $cols) . '。<b>資料來源、銘柄、酒款名</b>必填；縣、酒造用來分辨同名銘柄，建議都填。容量可以寫多個（例 180;300;720），會存 720，沒有 720 就存第一個。來源網址、蔵元確認、狀態、備註、價格不會匯入（一律先進草稿）。</p>'
     . '<ul><li>同一支酒：有來源編號時用「資料來源＋來源編號」比對，沒有時用「酒造＋銘柄＋酒款名」比對。重複的會更新那一支，不會多一筆。</li>'
     . '<li>新增的一律是草稿，人工覆核才上線；已上線的酒款只補空白欄位，不覆蓋已經有的內容。</li>'
-    . '<li>資料來源填「酒結び」時，網站會標示 CC BY 4.0 出處。</li><li>對不到銘柄的列會列出原因，不會硬湊。</li></ul></div>');
+    . '<li>資料來源填「酒結び」時，網站會標示 CC BY 4.0 出處。</li><li>銘柄比對：酒造日文名＋銘柄日文名（同縣）<b>完全相同</b>才直接寫入；只是很像（全半形、空白、新舊字體不同，或同名但酒造不同）的會暫停，到「銘柄對照」人工確認；完全對不到的會建新銘柄（和新酒造），Sakenowa 編號留空，不會硬湊。</li></ul></div>');
 }

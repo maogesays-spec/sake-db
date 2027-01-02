@@ -32,8 +32,8 @@ const status = async () => (await (await fetch(URL0 + '/form/label.php')).json()
 
 const KEY = 'sk-ant-test-' + randomBytes(16).toString('hex'), DK = `  'data_key' => '${randomBytes(32).toString('hex')}',`;
 config(DK); // 一開始沒有 API 金鑰
-sql("INSERT INTO areas VALUES (6, 0, 'Yamagata', '山形縣'), (5, 1, 'Akita', '秋田縣'); INSERT INTO breweries VALUES (1, 0, 6, '高木酒造', '高木酒造'), (2, 1, 5, '新政酒造', '新政酒造')");
-sql("INSERT INTO brands VALUES (144, 0, 1, '十四代', '十四代'), (145, 1, 1, '朝日鷹', '朝日鷹'), (200, 2, 2, '新政', '新政')");
+sql("INSERT INTO areas VALUES (6, 0, 'Yamagata', '山形縣'), (5, 1, 'Akita', '秋田縣'); INSERT INTO breweries (id, seq, area_id, name, zh) VALUES (1, 0, 6, '高木酒造', '高木酒造'), (2, 1, 5, '新政酒造', '新政酒造')");
+sql("INSERT INTO brands (id, seq, brewery_id, name, zh) VALUES (144, 0, 1, '十四代', '十四代'), (145, 1, 1, '朝日鷹', '朝日鷹'), (200, 2, 2, '新政', '新政')");
 
 const srv = await serve();
 try {
@@ -133,7 +133,7 @@ try {
   t('分不出哪一支時不建草稿（讀到的字被已收錄的酒款包含）', !r.j.drafted && sql("SELECT COUNT(*) FROM sakes WHERE status = 'pending'") === '0', sql('SELECT id, name, status FROM sakes'));
 
   // 5c. 酒標辨識判斷準則的驗收案例（神泉 Seven、只有類型、只有背標、正面＋背標兩張）
-  sql("INSERT INTO areas VALUES (17, 2, 'Ishikawa', '石川縣'); INSERT INTO breweries VALUES (30, 2, 17, '東酒造', '東酒造'); INSERT INTO brands VALUES (300, 3, 30, '神泉', '神泉')");
+  sql("INSERT INTO areas VALUES (17, 2, 'Ishikawa', '石川縣'); INSERT INTO breweries (id, seq, area_id, name, zh) VALUES (30, 2, 17, '東酒造', '東酒造'); INSERT INTO brands (id, seq, brewery_id, name, zh) VALUES (300, 3, 30, '神泉', '神泉')");
   sql("INSERT INTO sakes (id, seq, brand_id, name, notes, polish, abv) VALUES ('000300-001', 10, 300, 'SEVEN神泉 純米吟釀', '', 50, '15'), ('000300-002', 11, 300, '純米吟釀 旨口', '', 60, '15'), ('000300-003', 12, 300, '純米吟釀 BLUE LABEL', '', 60, '15')");
   const sk = x => { reply = { kind: 'sake', brand: '神泉', brand_guess: '', brewery: '東酒造', prefecture: '石川県', product: '神泉 Seven 純米吟醸', name: 'Seven 純米吟醸', grade: '純米吟醸', polish: '', abv: '', ml: '', rice: '', confidence: 'high', ...x }; };
   sk({ polish: '50' }); r = await send(); t('神泉 Seven：判出東酒造 神泉 Seven 純米吟醸', r.j.sake?.id === '000300-001', JSON.stringify(r.j));

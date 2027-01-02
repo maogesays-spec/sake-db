@@ -29,8 +29,8 @@ const status = async () => (await (await fetch(URL0 + '/form/label.php')).json()
 const subs = (w = '1') => sql("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'photo_subs'") === '0' ? '0' : sql(`SELECT COUNT(*) FROM photo_subs WHERE ${w}`); // 第一次有人提供才建表
 
 config(`  'data_key' => '${randomBytes(32).toString('hex')}',\n  'anthropic_key' => 'sk-ant-test-${randomBytes(8).toString('hex')}',\n  'anthropic_base_url' => 'http://127.0.0.1:${AI_PORT}',`);
-sql("INSERT INTO areas VALUES (6, 0, 'Yamagata', '山形縣'); INSERT INTO breweries VALUES (1, 0, 6, '高木酒造', '高木酒造')");
-sql("INSERT INTO brands VALUES (144, 0, 1, '十四代', '十四代')");
+sql("INSERT INTO areas VALUES (6, 0, 'Yamagata', '山形縣'); INSERT INTO breweries (id, seq, area_id, name, zh) VALUES (1, 0, 6, '高木酒造', '高木酒造')");
+sql("INSERT INTO brands (id, seq, brewery_id, name, zh) VALUES (144, 0, 1, '十四代', '十四代')");
 sql("INSERT INTO sakes (id, seq, brand_id, name, grade, notes, status, image) VALUES ('000144-001', 0, 144, '本丸', '特別本釀造', '', 'live', 'https://example.com/old.jpg')");
 
 const UP = new URL('../hosting/uploads/', import.meta.url), hadUp = existsSync(UP);

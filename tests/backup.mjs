@@ -16,7 +16,7 @@ const mysql = (db, input, args = []) => spawnSync('mysql', ['-uroot', '-proot', 
 const fails = async (buf, key) => { try { await openBackup(buf, key); return ''; } catch (e) { return e.message; } };
 const wait = () => new Promise(r => setTimeout(r, 1100)); // 檔名以秒計
 
-sql("INSERT INTO areas VALUES (1, 0, 'a', 'a'); INSERT INTO breweries VALUES (1, 0, 1, 'b', '測試酒造'); INSERT INTO brands VALUES (101, 0, 1, 'c', '測試銘柄')");
+sql("INSERT INTO areas VALUES (1, 0, 'a', 'a'); INSERT INTO breweries (id, seq, area_id, name, zh) VALUES (1, 0, 1, 'b', '測試酒造'); INSERT INTO brands (id, seq, brewery_id, name, zh) VALUES (101, 0, 1, 'c', '測試銘柄')");
 sql(`INSERT INTO rankings (ym, area_id, seq, rank_no, score, brand_id) VALUES ('202612', -1, 0, 1, 0.123456789, 101)`); sql("INSERT INTO ranking_areas (ym, area_id, seq) VALUES ('202612', 1, 0)");
 sql(`INSERT INTO shops (seq, review_status, enabled, name, type, city, address, address_key, reviewed_by) VALUES (0, 'approved', 1, '引號''和\\\\斜線；店', '酒舖', '臺北市', 'x', 'x', 'x'), (1, 'pending', 0, '未公開店', '酒舖', '臺北市', 'y', 'y', '')`); sql('INSERT INTO shop_brands (shop_id, brand_id, pos, sponsored) VALUES (1, 101, 0, 1)');
 

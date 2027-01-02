@@ -23,6 +23,30 @@ function app_db(?array $c = null): PDO {
   ]);
 }
 
+// ---- 銘柄、酒造的編號：杉玉錄自己的流水號才是主鍵；Sakenowa 編號只是外部對照（sakenowa_id，可空） ----
+// 既有資料沿用原編號（＝Sakenowa 編號）；之後自建的從 900001 起編，不會和 Sakenowa 撞號
+// source：sakenowa、musubi（酒結び）、scan（小豆掃描／CSV 匯入）、photo（拍照建檔）、admin（後台手建）；merged＝已併入另一筆（merged_into）
+const OWN_ID_START = 900001;
+const ID_SOURCES = ['sakenowa' => 'Sakenowa', 'musubi' => '酒結び', 'scan' => '小豆掃描（CSV 匯入）', 'photo' => '拍照建檔', 'admin' => '後台手建', 'merged' => '已併入其他筆'];
+const ID_LINKS_SQL = "CREATE TABLE IF NOT EXISTS id_links (id INT NOT NULL AUTO_INCREMENT PRIMARY KEY, at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, kind VARCHAR(10) NOT NULL, own_id INT NOT NULL, sakenowa_id INT NULL, action VARCHAR(20) NOT NULL, username VARCHAR(100) NOT NULL, note VARCHAR(300) NOT NULL DEFAULT '', KEY (kind, own_id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci";
+function ids_ready(PDO $db): void {
+  static $done = false; if ($done) return;
+  foreach (['breweries', 'brands'] as $t) {
+    if (!$db->query("SHOW COLUMNS FROM `$t` LIKE 'sakenowa_id'")->fetch()) $db->exec("ALTER TABLE `$t` ADD COLUMN sakenowa_id INT NULL, ADD COLUMN source VARCHAR(10) NOT NULL DEFAULT 'sakenowa', ADD COLUMN merged_into INT NULL, ADD UNIQUE KEY uq_{$t}_sn (sakenowa_id)");
+    // 原本的資料都來自 Sakenowa：編號就是 Sakenowa 編號（中斷過也會補齊）
+    $db->exec("UPDATE `$t` SET sakenowa_id = id WHERE source = 'sakenowa' AND sakenowa_id IS NULL AND merged_into IS NULL AND id < " . OWN_ID_START);
+  }
+  $db->exec(ID_LINKS_SQL);
+  $done = true;
+}
+// 下一個自建編號（900001 起）
+function own_next_id(PDO $db, string $table): int {
+  if (!in_array($table, ['breweries', 'brands'], true)) throw new InvalidArgumentException('table');
+  return max(OWN_ID_START, (int)$db->query("SELECT COALESCE(MAX(id), 0) + 1 FROM `$table` WHERE id >= " . OWN_ID_START)->fetchColumn());
+}
+// 比對鍵：完全比對用（只去掉頭尾空白與「株式会社」這類公司型態字，其他一字不改）；正規化比對用 sake_norm（全半形、空白、新舊字體）
+function id_key(string $s): string { return trim((string)preg_replace('/\s*[（(]?(株式会社|株式會社|有限会社|有限會社|合資会社|合資會社|合名会社|合名會社|\(株\)|（株）|\(有\)|（有）)[）)]?\s*/u', '', trim($s))); }
+
 // ---- 酒款：編號＝銘柄 6 位＋流水號 3 位（例 003338-001，會變成網址 /sake/003338-001/），另有選填的 JAN 條碼 ----
 // 舊的資料表（編號是整數、沒有 JAN 欄位）第一次用到時自動更新；原有酒款依順序重新編號
 function sakes_ready(PDO $db): void {

@@ -5,8 +5,8 @@ import { sql, setup, pass, config, t, Browser, URL0, code, settle, secretOf, ser
 config(`  'data_key' => '${randomBytes(32).toString('hex')}',`);
 // 模擬正式資料庫：舊的資料表（編號是整數、沒有 JAN 欄位），並已有一筆舊酒款
 sql("DROP TABLE sakes; CREATE TABLE sakes (id INT NOT NULL PRIMARY KEY, seq INT NOT NULL, brand_id INT NOT NULL, name VARCHAR(200) NOT NULL, grade VARCHAR(30) NOT NULL DEFAULT '', score INT NULL, polish INT NULL, price VARCHAR(100) NOT NULL DEFAULT '', tasted_on VARCHAR(10) NOT NULL DEFAULT '', featured TINYINT(1) NOT NULL DEFAULT 0, notes MEDIUMTEXT NOT NULL, image VARCHAR(500) NOT NULL DEFAULT '', video VARCHAR(500) NOT NULL DEFAULT '') ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
-sql("INSERT INTO areas VALUES (1, 0, 'Tochigi', '栃木縣'), (2, 1, 'Yamagata', '山形縣'); INSERT INTO breweries VALUES (1, 0, 1, '菊の里酒造', '菊之里酒造'), (2, 1, 2, '高木酒造', '高木酒造')");
-sql("INSERT INTO brands VALUES (3338, 0, 1, '七冠馬', '七冠馬'), (144, 1, 2, '十四代', '十四代'), (130262, 2, 1, '新しい銘柄', '新銘柄'), (5, NULL, 1, '隱藏', '已停用銘柄')");
+sql("INSERT INTO areas VALUES (1, 0, 'Tochigi', '栃木縣'), (2, 1, 'Yamagata', '山形縣'); INSERT INTO breweries (id, seq, area_id, name, zh) VALUES (1, 0, 1, '菊の里酒造', '菊之里酒造'), (2, 1, 2, '高木酒造', '高木酒造')");
+sql("INSERT INTO brands (id, seq, brewery_id, name, zh) VALUES (3338, 0, 1, '七冠馬', '七冠馬'), (144, 1, 2, '十四代', '十四代'), (130262, 2, 1, '新しい銘柄', '新銘柄'), (5, NULL, 1, '隱藏', '已停用銘柄')");
 sql("INSERT INTO sakes (id, seq, brand_id, name, notes) VALUES (7, 0, 144, '舊的酒款', '')");
 sql(`INSERT INTO rankings (ym, area_id, seq, rank_no, score, brand_id) VALUES ('202612', -1, 0, 1, 1, 144)`); sql("INSERT INTO ranking_areas (ym, area_id, seq) VALUES ('202612', 1, 0)");
 
