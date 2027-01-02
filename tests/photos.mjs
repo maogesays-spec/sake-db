@@ -74,7 +74,7 @@ try {
   const anon = await fetch(URL0 + `/manage/?p=photos&img=${ids[0]}`); t('沒登入看不到待審照片', anon.headers.get('content-type') !== 'image/jpeg');
   await a.go('/manage/?p=photos', { do: 'photo_ok', id: ids[0], sake: '000144-001' });
   t('已有主圖：通過後放進候補，不自動換掉', sql("SELECT image FROM sakes WHERE id = '000144-001'") === 'https://example.com/old.jpg' && subs(`id = ${ids[0]} AND status = 'approved' AND img IS NULL`) === '1' && a.has('放進候補'), a.html.match(/<p class="msg"[^>]*>.*?<\/p>/)?.[0]);
-  const file = sql(`SELECT file FROM photo_subs WHERE id = ${ids[0]}`), disk = '/home/user/sake-db/hosting/uploads/' + file.split('/').pop();
+  const file = sql(`SELECT file FROM photo_subs WHERE id = ${ids[0]}`), disk = new URL(file.split('/').pop(), UP);
   t('通過的照片寫到 uploads/', /^https:\/\/www\.sakego\.com\.tw\/uploads\/\d{6}-[0-9a-f]{16}\.jpg$/.test(file) && existsSync(disk), file);
   await a.go('/manage/?p=photos', { do: 'photo_main', id: ids[0], view: 'done' });
   t('手動設為主圖', sql("SELECT CONCAT(image, '|', image_by) FROM sakes WHERE id = '000144-001'") === file + '|fan');
