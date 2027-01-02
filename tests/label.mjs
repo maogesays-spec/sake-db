@@ -166,7 +166,9 @@ try {
   // 5c. 只讀到銘柄名 → 提示再拍；拍酒標紀錄
   reply = { kind: 'sake', brand: '十四代', brand_guess: '', brewery: '', prefecture: '', product: '十四代', name: '', grade: '', confidence: 'high' };
   r = await send(); t('只讀到銘柄名時提示再拍瓶頸或背標', r.j.needName === true && r.j.sake === null && !r.j.drafted, JSON.stringify(r.j));
+  t('只讀到銘柄：標記 item_unknown（前台列出這個銘柄的酒款當候選）', r.j.item_unknown === true, JSON.stringify(r.j));
   rd('純米大吟醸 45', { polish: '45' }); r = await send(); t('讀到品名時不提示', !r.j.needName, JSON.stringify(r.j));
+  t('直接對到酒款時不標 item_unknown', r.j.sake && r.j.item_unknown === false, JSON.stringify(r.j));
   t('有拍酒標紀錄', +sql('SELECT COUNT(*) FROM label_log') > 10 && sql("SELECT result FROM label_log ORDER BY id DESC LIMIT 1") === 'sake' && sql("SELECT result FROM label_log ORDER BY id DESC LIMIT 1 OFFSET 1") === 'brand_only');
   t('紀錄有建草稿與不在範圍', sql("SELECT COUNT(*) FROM label_log WHERE result = 'draft'") === '3' && +sql("SELECT COUNT(*) FROM label_log WHERE result = 'other'") >= 2);
   t('紀錄不記是誰', sql("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'label_log' AND COLUMN_NAME IN ('who', 'ip', 'user')") === '0');

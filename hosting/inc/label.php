@@ -153,7 +153,9 @@ function label_run(PDO $db, string $who, $bytes, string $src = 'web'): array {
   }
   // 只讀到銘柄名、讀不到是哪一支（例：正面只有大大的「七冠馬」）：畫面提示再拍瓶頸或背標
   $needName = $own && $sake === null && !$cands && !$drafted && trim($x['name']) === '' && trim((string)preg_replace('/^\s*' . preg_quote($x['brand'], '/') . '/u', '', $x['product'])) === '';
-  $out = ['ok' => true, 'error' => '', 'read' => $x, 'matches' => $m, 'sake' => $sake, 'cands' => $cands, 'drafted' => $drafted, 'needName' => $needName, 'photos' => count($imgs)];
+  // 銘柄定了、酒款沒定下來：item_unknown，前台列出這個銘柄已上線的酒款讓使用者點（不是辨識失敗，也不是未收錄）
+  $itemUnknown = $own && $sake === null;
+  $out = ['ok' => true, 'error' => '', 'read' => $x, 'matches' => $m, 'sake' => $sake, 'cands' => $cands, 'drafted' => $drafted, 'needName' => $needName, 'item_unknown' => $itemUnknown, 'photos' => count($imgs)];
   label_log($db, $src, $x, $out);
   return $out;
 }
