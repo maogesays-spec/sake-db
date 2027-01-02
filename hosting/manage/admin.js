@@ -169,3 +169,12 @@ document.querySelectorAll('input[data-filter]').forEach(inp => inp.addEventListe
 })();
 // 需要再確認一次的按鈕（批次上架確認、整批還原）
 document.querySelectorAll('button[data-confirm]').forEach(b => b.addEventListener('click', e => { if (!confirm(b.dataset.confirm)) e.preventDefault(); }));
+
+// 全選（data-checkall＝要勾的 name）；批次按鈕確認框寫明筆數（data-confirm-n＝勾選框 name，data-msg 的 {n} 換成筆數、{a} 換成選的操作）
+document.querySelectorAll('[data-checkall]').forEach(c => c.addEventListener('change', () => document.querySelectorAll('input[type=checkbox][name="' + c.dataset.checkall + '"]').forEach(x => { x.checked = c.checked; })));
+document.querySelectorAll('button[data-confirm-n]').forEach(b => b.addEventListener('click', e => {
+  const n = document.querySelectorAll('input[type=checkbox][name="' + b.dataset.confirmN + '"]:checked').length;
+  if (!n) { alert('請先勾選要處理的列'); e.preventDefault(); return; }
+  const s = b.form && b.form.querySelector('select[name=act]'), a = s ? s.options[s.selectedIndex].text : '';
+  if (!confirm((b.dataset.msg || '確定處理 {n} 筆？').replace('{n}', n).replace('{a}', a))) e.preventDefault();
+}));

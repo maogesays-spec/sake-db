@@ -104,7 +104,10 @@ if ($p === 'sakeexport') { require __DIR__ . '/data.php'; sake_export($db, $me);
 if ($p === 'brandexport') { require __DIR__ . '/data.php'; brand_export($db, $me); } // 匯出銘柄（CSV）
 if ($p === 'ids') { require __DIR__ . '/data.php'; require __DIR__ . '/ids.php'; ids_page($db, $me, $csrf, $isPost); } // 銘柄對照：疑似同筆、未對應清單、回填 Sakenowa 編號
 if ($p === 'sakeops') { require __DIR__ . '/data.php'; sake_ops_page($db, $me, $csrf, $isPost); } // 酒款批次紀錄、整批還原
-if ($p === 'sakeimport') { require __DIR__ . '/data.php'; sake_import_page($db, $me, $csrf, $isPost); } // 匯入酒款清單（CSV）
+if ($p === 'sakeimport') { require __DIR__ . '/data.php'; require __DIR__ . '/imports.php'; imp_upload_page($db, $me, $csrf, $isPost); } // 匯入酒款清單（CSV）：上傳 → 預覽 → 確認寫入
+if ($p === 'pending') { require __DIR__ . '/data.php'; require __DIR__ . '/imports.php'; imp_pending_page($db, $me, $csrf, $isPost); } // 匯入待處理（人工判斷）
+if ($p === 'imports') { require __DIR__ . '/data.php'; require __DIR__ . '/imports.php'; imp_batches_page($db, $me); } // 匯入批次紀錄
+if ($p === 'dupscan') { require __DIR__ . '/data.php'; require __DIR__ . '/imports.php'; dupscan_page($db, $me, $csrf, $isPost); } // 全庫重複檢查
 if ($p === 'labellog') { require __DIR__ . '/data.php'; label_log_page($db); }
 if ($p === 'sake_read') { require __DIR__ . '/sake-read.php'; sake_read_api($db, $me); } // 後台「拍照建檔」（回 JSON）
 if ($p === 'brands') {

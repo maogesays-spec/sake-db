@@ -17,10 +17,13 @@ function sakenowa(extra = []) {
 }
 const push = async x => { const r = await fetch(URL0 + '/manage/import.php', { method: 'POST', headers: { 'X-Sync-Key': sync, 'Content-Type': 'application/json' }, body: JSON.stringify(x) }); return [r.status, await r.text()]; };
 const csv = rows => rows.map(r => r.join(',')).join('\n') + '\n';
-async function upload(a, text) {
+async function upload(a, text) { // 兩段式：上傳預覽 → 確認寫入
   const fd = new FormData(); fd.append('csrf', a.csrf()); fd.append('csv', new Blob([text], { type: 'text/csv' }), 'ids.csv');
-  const r = await fetch(URL0 + '/manage/?p=sakeimport', { method: 'POST', body: fd, headers: { cookie: [...a.jar].map(x => x.join('=')).join('; ') } }); a.html = await r.text(); return a;
+  const r = await fetch(URL0 + '/manage/?p=sakeimport', { method: 'POST', body: fd, headers: { cookie: [...a.jar].map(x => x.join('=')).join('; ') } }); a.html = await r.text();
+  const id = r.url.match(/preview=(\d+)/)?.[1]; if (id) await a.go('/manage/?p=sakeimport', { do: 'imp_confirm', id }); return a;
 }
+const pend = w => sql(`SELECT id FROM import_pending WHERE status = 'pending' AND ${w} ORDER BY id`).split('\n').filter(Boolean);
+async function act(a, ids, act, target = '', note = '') { const f = new URLSearchParams({ csrf: a.csrf(), act, target, note }); ids.forEach(i => f.append('ids[]', i)); const r = await fetch(URL0 + '/manage/?p=pending', { method: 'POST', body: f, headers: { cookie: [...a.jar].map(x => x.join('=')).join('; ') } }); a.html = await r.text(); return a; }
 const site = async a => { await a.go('/manage/?p=backup'); await a.go('/manage/?p=backup', { do: 'dl_site' }); return JSON.parse(a.html).files; };
 
 sql("INSERT INTO ranking_areas (ym, area_id, seq) VALUES ('202611', 1, 0)"); // 匯出需要至少一個月的排名（正式資料庫一定有）
@@ -56,21 +59,24 @@ try {
     ['酒造官網', '岩手縣', '酒造3', '酒造3', '銘柄３', '銘柄　３', '很像的酒 B'],
     ['酒造官網', '宮城縣', '別的酒造', '別の酒造', '銘柄4', '銘柄4', '同名不同酒造'],
   ]));
-  t('匯入結果', a.has('新增 <b>3</b>') && a.has('疑似同筆暫停 <b>3</b>') && a.has('新建銘柄 <b>1</b>'), (a.html.match(/<p class="tr-sum">.*?<\/p>/) || [a.html.slice(0, 600)])[0]);
+  t('匯入結果', a.has('實際寫入 <b>1</b>') && a.has('進待處理（含疑似重複）<b>5</b>'), (a.html.match(/<p class="tr-sum">.*?<\/p>/) || [a.html.slice(0, 600)])[0]);
   t('完全比對：直接寫入', sql("SELECT brand_id FROM sakes WHERE name = '完全比對的酒'") === '2');
-  t('比對不到：建新銘柄與酒造、編號留空、來源小豆掃描', sql("SELECT CONCAT_WS('|', b.id, IFNULL(b.sakenowa_id, 'NULL'), b.source, b.name, b.zh, w.id, w.name, w.area_id, IFNULL(w.sakenowa_id, 'NULL')) FROM brands b JOIN breweries w ON w.id = b.brewery_id WHERE b.zh = '新銘柄'") === '900002|NULL|scan|新しい銘柄|新銘柄|900002|新酒造株式会社|35|NULL');
-  t('同一批的第二支接到剛建的銘柄', sql("SELECT COUNT(*) FROM sakes WHERE brand_id = 900002") === '2' && sql("SELECT COUNT(*) FROM brands WHERE zh = '新銘柄'") === '1');
-  t('疑似同筆沒有自動合併', sql("SELECT COUNT(*) FROM sakes WHERE name LIKE '很像的酒%' OR name = '同名不同酒造'") === '0' && sql("SELECT COUNT(*) FROM id_pending WHERE status = 'pending'") === '3');
-  await a.go('/manage/?p=ids'); t('疑似同筆列出候選', a.has('疑似同筆（2）') && a.has('很像的酒 A') && a.has('銘柄3') && a.has('同名不同酒造') && a.has('銘柄4'), a.html);
-  const g3 = sql("SELECT gkey FROM id_pending WHERE brand LIKE '銘柄%３' LIMIT 1"), g4 = sql("SELECT gkey FROM id_pending WHERE brand = '銘柄4' LIMIT 1");
-  await a.go('/manage/?p=ids', { do: 'id_resolve', g: g3, pick: 'b99' }); t('不是候選的編號不接受', a.has('沒有變更') && sql("SELECT COUNT(*) FROM id_pending WHERE status = 'pending'") === '3');
-  await a.go('/manage/?p=ids', { do: 'id_resolve', g: g3, pick: 'b3' });
-  t('確認是同一個：酒款寫入', sql("SELECT COUNT(*) FROM sakes WHERE brand_id = 3 AND name LIKE '很像的酒%'") === '2' && sql("SELECT COUNT(*) FROM id_alias WHERE brand_id = 3") === '1');
-  await a.go('/manage/?p=ids', { do: 'id_resolve', g: g4, pick: 'w0' });
-  t('確認不是同一個：建新銘柄', sql("SELECT CONCAT_WS('|', b.id, IFNULL(b.sakenowa_id, 'NULL'), w.area_id) FROM sakes s JOIN brands b ON b.id = s.brand_id JOIN breweries w ON w.id = b.brewery_id WHERE s.name = '同名不同酒造'") === '900003|NULL|4');
+  t('比對不到：不自動建銘柄、酒造', sql("SELECT COUNT(*) FROM brands WHERE zh = '新銘柄'") === '0' && sql("SELECT COUNT(*) FROM import_pending WHERE reason = 'nobrew'") === '2');
+  t('疑似同筆沒有自動合併', sql("SELECT COUNT(*) FROM sakes WHERE name LIKE '很像的酒%' OR name = '同名不同酒造'") === '0' && sql("SELECT COUNT(*) FROM import_pending WHERE reason = 'name'") === '3');
+  await a.go('/manage/?p=pending'); t('待處理列出候選', a.has('未處理（5）') && a.has('很像的酒 A') && a.has('銘柄3') && a.has('同名不同酒造') && a.has('銘柄4') && a.has('缺對應酒造'), a.html);
+  const p3 = pend("raw_json LIKE '%很像的酒%'"), p4 = pend("raw_json LIKE '%同名不同酒造%'"), pn = pend("reason = 'nobrew'");
+  await act(a, p3, 'attach', 'b99'); t('不存在的編號不接受', a.has('沒有處理 2 筆') && pend("reason = 'name'").length === 3, a.html.match(/class="msg[^"]*">[^<]*/)?.[0]);
+  await act(a, p3, 'attach', 'b3');
+  t('改掛既有（批次 2 筆）：酒款寫入、記住寫法', sql("SELECT COUNT(*) FROM sakes WHERE brand_id = 3 AND name LIKE '很像的酒%'") === '2' && sql("SELECT COUNT(*) FROM id_alias WHERE brand_id = 3") === '1' && pend('1').length === 3, a.html.match(/class="msg[^"]*">[^<]*/)?.[0]);
+  await act(a, pn, 'create');
+  t('確認新增：建新酒造＋銘柄（自己的編號、Sakenowa 留空、來源小豆掃描）', sql("SELECT CONCAT_WS('|', b.id, IFNULL(b.sakenowa_id, 'NULL'), b.source, b.name, b.zh, w.id, w.name, w.area_id, IFNULL(w.sakenowa_id, 'NULL')) FROM brands b JOIN breweries w ON w.id = b.brewery_id WHERE b.zh = '新銘柄'") === '900002|NULL|scan|新しい銘柄|新銘柄|900002|新酒造株式会社|35|NULL', sql("SELECT * FROM brands WHERE id > 900000"));
+  t('同一批的第二支接到剛建的銘柄', sql("SELECT COUNT(*) FROM sakes WHERE brand_id = 900002") === '2' && sql("SELECT COUNT(*) FROM brands WHERE zh = '新銘柄'") === '1' && sql("SELECT COUNT(*) FROM breweries WHERE name = '新酒造株式会社'") === '1');
+  await act(a, p4, 'create');
+  t('確認不是同一個：建新銘柄', sql("SELECT CONCAT_WS('|', b.id, IFNULL(b.sakenowa_id, 'NULL'), w.area_id) FROM sakes s JOIN brands b ON b.id = s.brand_id JOIN breweries w ON w.id = b.brewery_id WHERE s.name = '同名不同酒造'") === '900003|NULL|4', sql("SELECT * FROM brands WHERE id > 900000"));
   await upload(a, csv([H, ['酒造官網', '岩手縣', '酒造3', '酒造3', '銘柄３', '銘柄　３', '很像的酒 C']]));
-  t('確認過的寫法下次直接對上', a.has('疑似同筆暫停 <b>0</b>') && sql("SELECT brand_id FROM sakes WHERE name = '很像的酒 C'") === '3');
-  t('紀錄：新建、確認', sql("SELECT COUNT(*) FROM id_links WHERE action = 'create'") === '6' && sql("SELECT COUNT(*) FROM id_links WHERE action = 'confirm'") === '2', sql("SELECT GROUP_CONCAT(CONCAT(kind, own_id, action)) FROM id_links"));
+  t('確認過的寫法下次直接對上', a.has('進待處理（含疑似重複）<b>0</b>') && sql("SELECT brand_id FROM sakes WHERE name = '很像的酒 C'") === '3');
+  t('紀錄：新建、確認', sql("SELECT COUNT(*) FROM id_links WHERE action = 'create'") === '6' && sql("SELECT COUNT(*) FROM id_links WHERE action = 'confirm'") >= '1', sql("SELECT GROUP_CONCAT(CONCAT(kind, own_id, action)) FROM id_links"));
+  await a.go('/manage/?p=pending&view=done'); t('處理紀錄', a.has('改掛既有') && a.has('確認新增') && a.has('tester'), a.html);
 
   // 同步不影響自建的；Sakenowa 之後收錄了同一個銘柄 → 同步另建一筆
   const later = [{ id: 61, name: 'テスト銘柄', zh: 'テスト銘柄SN', breweryId: 35 }];

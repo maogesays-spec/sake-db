@@ -15,11 +15,15 @@ sql(`INSERT INTO sakes (id, seq, brand_id, name, grade, notes, status) VALUES
   ('000900-001', 4, 900, '停用銘柄的酒', '', '', 'live')`);
 
 const csv = rows => rows.map(r => r.map(v => /[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v).join(',')).join('\n') + '\n';
-async function upload(a, text, name = 'list.csv') {
+// 匯入是兩段式：上傳 → 預覽（不寫入）→ 確認寫入；preview 只看預覽
+async function upload(a, text, name = 'list.csv', confirm = true) {
   const fd = new FormData(); fd.append('csrf', a.csrf()); fd.append('csv', new Blob([text], { type: 'text/csv' }), name);
   const r = await fetch(URL0 + '/manage/?p=sakeimport', { method: 'POST', body: fd, headers: { cookie: [...a.jar].map(x => x.join('=')).join('; ') } });
-  a.status = r.status; a.html = await r.text(); return a;
+  a.status = r.status; a.html = await r.text(); a.preview = a.html; const id = r.url.match(/preview=(\d+)/)?.[1]; a.batch = id;
+  if (id && confirm) await a.go('/manage/?p=sakeimport', { do: 'imp_confirm', id });
+  return a;
 }
+const counts = a => (a.html.match(/<p class="tr-sum">.*?<\/p>/) || [''])[0].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
 const head = ['資料來源', '來源編號', '縣', '酒造', '銘柄', '酒款名', '特定名稱', '精米步合', '酒精度', '容量', '使用米', '價格'];
 
 const srv = await serve();
@@ -56,7 +60,7 @@ try {
   t('只看草稿：只剩草稿', a.has('神泉 草稿') && !a.has('純米吟醸 Seven'), a.html);
   t('只看草稿：空的銘柄與地區隱藏', !a.has('<b>天狗舞</b>') && !a.has('tr-orph'), a.html);
 
-  // 4. 匯入 CSV
+  // 4. 匯入 CSV（兩段式、重複跳過、拿不準的進待處理）
   await a.go('/manage/?p=sakeimport'); t('匯入頁可開啟', a.has('匯入酒款清單') && a.has('name="csv"'), a.html);
   const f1 = csv([head,
     ['DOT', 'D-45', '山口県', '旭酒造株式会社', '獺祭', '獺祭 純米大吟醸45', '純米大吟醸', '45%', '16度', '720ml', '山田錦', '1800'],
@@ -70,27 +74,29 @@ try {
     ['DOT', 'D-15', '石川県', '車多酒造', '獺祭', '酒造縣都不對', '', '', '', '', '', ''],
     ['DOT', 'D-16', '山口県', '株式会社獺祭', '獺祭', '酒造改名但縣對', '', '', '', '', '', ''],
   ]);
-  await upload(a, '\uFEFF' + f1);
-  t('匯入回報：新增、更新、暫停、失敗數', a.has('新增 <b>2</b>') && a.has('更新 <b>1</b>') && a.has('疑似同筆暫停 <b>4</b>') && a.has('新建銘柄 <b>0</b>') && a.has('失敗 <b>3</b>'), a.html.match(/<p class="tr-sum">.*?<\/p>/)?.[0] + (a.html.match(/<table>.*?<\/table>/s)?.[0] || a.html.slice(-1500)));
+  const n0 = sql('SELECT COUNT(*) FROM sakes');
+  await upload(a, '\uFEFF' + f1, 'f1.csv', false);
+  t('預覽：還沒寫入', sql('SELECT COUNT(*) FROM sakes') === n0 && a.has('預覽（還沒有寫入）') && a.has('新增 <b>2</b>') && a.has('重複跳過 <b>0</b>') && a.has('疑似重複 <b>1</b>') && a.has('進待處理（含疑似重複）<b>8</b>'), counts(a) + a.html.slice(-1500));
+  t('預覽逐列列出原因', ['<td>3</td>', '鍵值部分一致', '<td>6</td>', '資料來源是空白', '要建新銘柄，請填酒造', '精米步合「很多」看不懂', '名稱疑似同筆'].every(x => a.has(x)), a.html);
+  await a.go('/manage/?p=sakeimport', { do: 'imp_confirm', id: a.batch });
+  t('確認寫入', a.has('實際寫入 <b>2</b>') && sql('SELECT COUNT(*) FROM sakes') === String(+n0 + 2) && sql("SELECT COUNT(*) FROM import_pending WHERE status = 'pending'") === '8', counts(a));
   const d45 = sql("SELECT CONCAT_WS('|', id, brand_id, status, name, grade, polish, abv, ml, rice, source, source_id, price) FROM sakes WHERE source_id = 'D-45'");
   t('獺祭 45 新增為山口縣＞獺祭底下的草稿', d45 === '000300-001|300|pending|獺祭 純米大吟釀45|純米大吟釀|45|16|720|山田錦|DOT|D-45|', d45);
   t('價格欄不匯入', sql("SELECT COUNT(*) FROM sakes WHERE price <> ''") === '0');
-  const seven = sql("SELECT CONCAT_WS('|', status, polish, abv, ml, rice, source) FROM sakes WHERE id = '000200-001'");
-  t('已上線的酒款只補空白欄位、維持上線', seven === 'live|55|15|720|五百萬石|DOT', seven);
-  t('同名銘柄靠縣、酒造分辨', sql("SELECT brand_id FROM sakes WHERE source_id = 'D-10'") === '400', sql("SELECT * FROM sakes WHERE source_id LIKE 'D-1%'"));
-  t('失敗列附列號與原因', ['<td>6</td><td>資料來源是空白', '<td>7</td><td>要建新銘柄，請填酒造', '<td>8</td><td>精米步合「很多」看不懂'].every(x => a.has(x)), a.html.match(/<table>.*?<\/table>/s)?.[0]);
-  t('對不到、只是很像的列都沒有硬湊', sql("SELECT COUNT(*) FROM sakes WHERE source_id IN ('D-9','D-11','D-12','D-13','D-14','D-15','D-16')") === '0' && sql("SELECT COUNT(*) FROM id_pending WHERE status = 'pending'") === '4');
-  // 酒造名不同（例：旭酒造改名株式会社獺祭）：先暫停，人工確認是同一個才匯入
-  await a.go('/manage/?p=ids'); t('疑似同筆列出', a.has('株式会社獺祭') && a.has('酒造改名但縣對'), a.html);
-  await a.go('/manage/?p=ids', { do: 'id_resolve', g: sql("SELECT gkey FROM id_pending WHERE brewery = '株式会社獺祭' LIMIT 1"), pick: 'b300' });
-  t('人工確認後匯入', sql("SELECT brand_id FROM sakes WHERE source_id = 'D-16'") === '300' && sql("SELECT COUNT(*) FROM id_pending WHERE status = 'pending'") === '3');
+  t('已上線的酒款不被覆蓋', sql("SELECT CONCAT_WS('|', status, IFNULL(polish, ''), IFNULL(ml, ''), rice) FROM sakes WHERE id = '000200-001'") === 'live|||');
+  t('同名銘柄靠縣、酒造分辨', sql("SELECT brand_id FROM sakes WHERE source_id = 'D-10'") === '400');
+  t('對不到、只是很像的列都沒有硬湊', sql("SELECT COUNT(*) FROM sakes WHERE source_id IN ('D-9','D-11','D-12','D-13','D-14','D-15','D-16')") === '0');
+  await a.go('/manage/?p=pending'); t('匯入待處理列出', a.has('未處理（8）') && a.has('株式会社獺祭') && a.has('名稱疑似同筆') && a.has('欄位缺失或格式錯誤') && a.has('缺對應酒造') && a.has('疑似重複'), a.html);
+  const pD16 = sql("SELECT id FROM import_pending WHERE raw_json LIKE '%D-16%'");
+  await a.go('/manage/?p=pending', { id: pD16, act: 'attach', target: 'b300' });
+  t('改掛既有後匯入', sql("SELECT brand_id FROM sakes WHERE source_id = 'D-16'") === '300' && sql("SELECT COUNT(*) FROM import_pending WHERE status = 'pending'") === '7', a.html.match(/class="msg[^"]*">[^<]*/)?.[0]);
   const n1 = sql('SELECT COUNT(*) FROM sakes');
-  await upload(a, f1);
-  t('重匯一次：變更新、不重複', sql('SELECT COUNT(*) FROM sakes') === n1 && sql("SELECT COUNT(*) FROM id_pending WHERE status = 'pending'") === '3' && a.has('新增 <b>0</b>') && sql("SELECT COUNT(*) FROM sakes WHERE name LIKE '獺祭 純米大吟釀45'") === '1', a.html.match(/<p class="tr-sum">.*?<\/p>/)?.[0]);
+  await upload(a, f1, 'f1-again.csv');
+  t('重匯一次：新增 0、不重複', sql('SELECT COUNT(*) FROM sakes') === n1 && a.has('新增 <b>0</b>') && a.has('重複跳過 <b>3</b>') && sql("SELECT COUNT(*) FROM import_pending WHERE status = 'pending'") === '7', counts(a));
   await upload(a, csv([head, ['DOT', 'D-45', '山口県', '旭酒造', '獺祭', '獺祭 純米大吟醸45 改', '純米大吟醸', '45', '16', '1800', '山田錦', '']]));
-  t('來源編號優先：改名也是同一支', sql("SELECT CONCAT_WS('|', COUNT(*), MAX(name), MAX(ml)) FROM sakes WHERE source_id = 'D-45'") === '1|獺祭 純米大吟釀45 改|1800' && a.has('更新 <b>1</b>'), sql("SELECT * FROM sakes WHERE source_id = 'D-45'"));
+  t('來源編號相同就是同一支：跳過、不覆蓋', sql("SELECT CONCAT_WS('|', COUNT(*), MAX(name), MAX(ml)) FROM sakes WHERE source_id = 'D-45'") === '1|獺祭 純米大吟釀45|720' && a.has('重複跳過 <b>1</b>'), counts(a));
   await a.go('/manage/?p=data&e=sakes&draft=1');
-  t('匯入的草稿出現在草稿清單、標本次有異動', a.has('獺祭 純米大吟釀45 改') && a.has('山口縣') && a.has('本次有異動'), a.html);
+  t('匯入的草稿出現在草稿清單、標本次有異動', a.has('獺祭 純米大吟釀45') && a.has('山口縣') && a.has('本次有異動'), a.html);
   await a.go('/manage/?p=data&e=sakes&q=' + encodeURIComponent('天狗舞')); t('沒被匯入碰到的不標異動', !a.has('本次有異動'), a.html);
   t('操作紀錄', sql("SELECT COUNT(*) FROM audit_log WHERE action = '匯入酒款清單'") >= '3');
   // 檔案錯誤
@@ -106,9 +112,10 @@ try {
   t('沒登入不能下載範例', !(await (await fetch(URL0 + '/manage/?p=sakeimport&sample=1')).text()).includes('來源編號,'));
   sql("DELETE FROM sakes WHERE brand_id = 300"); sql("UPDATE breweries SET name = '獺祭', zh = '獺祭' WHERE id = 3"); // Sakenowa 現在的酒造名
   const dassai = readFileSync(new URL('./fixtures/sake-import-dassai.csv', import.meta.url), 'utf8');
-  const BATCH = '杉玉錄_酒款匯入_獺祭.csv';
-  await a.go('/manage/?p=sakeimport'); await upload(a, dassai, BATCH);
-  t('毛毛的獺祭清單（2026-12-31 修正版）21 支全部匯入成草稿', a.has('新增 <b>21</b>') && a.has('失敗 <b>0</b>') && sql("SELECT COUNT(*) FROM sakes WHERE brand_id = 300 AND status = 'pending'") === '21', a.html.match(/<p class="tr-sum">.*?<\/p>/)?.[0] + (a.html.match(/<table>.*?<\/table>/s)?.[0] || ''));
+  const FILE = '杉玉錄_酒款匯入_獺祭.csv';
+  await a.go('/manage/?p=sakeimport'); await upload(a, dassai, FILE);
+  const BATCH = sql("SELECT DISTINCT batch FROM sakes WHERE brand_id = 300");
+  t('毛毛的獺祭清單（2026-12-31 修正版）21 支全部匯入成草稿', a.has('新增 <b>21</b>') && a.has('進待處理（含疑似重複）<b>0</b>') && sql("SELECT COUNT(*) FROM sakes WHERE brand_id = 300 AND status = 'pending'") === '21', counts(a) + (a.html.match(/<table>.*?<\/table>/s)?.[0] || ''));
   t('編號用杉玉錄自己的編號，來源編號只存著比對用', sql("SELECT CONCAT_WS('|', id, source_id) FROM sakes WHERE source_id = '233034'") === '000300-002|233034', sql("SELECT id, source_id FROM sakes WHERE brand_id = 300 LIMIT 3"));
   t('容量多個時存 720', sql("SELECT ml FROM sakes WHERE brand_id = 300 AND name = '磨き その先へ'") === '720' && sql("SELECT ml FROM sakes WHERE brand_id = 300 AND name LIKE '%二割三分 獺祭%'") === '720', sql("SELECT name, ml FROM sakes WHERE brand_id = 300"));
   t('規格與來源', sql("SELECT CONCAT_WS('|', grade, polish, abv, rice, source) FROM sakes WHERE source_id = '233034'") === '純米大吟釀|23|15|山田錦|酒造官網', sql("SELECT * FROM sakes WHERE source_id = '233034'"));
@@ -116,17 +123,19 @@ try {
   t('酒款名的日文原文存下來（網站顯示在中文名下方）', sql("SELECT name_ja FROM sakes WHERE source_id = '233034'") !== '' && sql("SELECT COUNT(*) FROM sakes WHERE brand_id = 300 AND name_ja = ''") === '0', sql("SELECT name, name_ja FROM sakes WHERE brand_id = 300 LIMIT 3"));
   t('備註不會進公開欄位', sql("SELECT COUNT(*) FROM sakes WHERE brand_id = 300 AND (notes LIKE '%dassai%' OR summary LIKE '%dassai%')") === '0');
   await a.go('/manage/?p=sakeimport'); await upload(a, dassai, '再一次.csv');
-  t('同一份再匯一次：不重複', sql("SELECT COUNT(*) FROM sakes WHERE brand_id = 300") === '21' && a.has('新增 <b>0</b>') && a.has('失敗 <b>0</b>'), a.html.match(/<p class="tr-sum">.*?<\/p>/)?.[0]);
+  t('同一份再匯一次：新增 0、重複跳過＝全部', sql("SELECT COUNT(*) FROM sakes WHERE brand_id = 300") === '21' && a.has('新增 <b>0</b>') && a.has('重複跳過 <b>21</b>'), counts(a));
   await upload(a, smpText);
-  t('範例 CSV 本身可以直接匯入', a.has('失敗 <b>0</b>'), a.html.match(/<p class="tr-sum">.*?<\/p>/)?.[0] + (a.html.match(/<table>.*?<\/table>/s)?.[0] || ''));
-  t('匯入記下批次名稱（來源檔名），再匯一次不會改掉', sql(`SELECT COUNT(*) FROM sakes WHERE batch = '${BATCH}'`) === '21', sql('SELECT DISTINCT batch FROM sakes'));
+  t('範例 CSV 本身格式正確（沒有欄位錯誤）', !a.has('欄位缺失或格式錯誤'), counts(a) + (a.html.match(/<table>.*?<\/table>/s)?.[0] || ''));
+  t('匯入記下批次（編號＋檔名），再匯一次不會改掉', BATCH.startsWith('#') && BATCH.endsWith(FILE) && sql(`SELECT COUNT(*) FROM sakes WHERE batch = '${BATCH}'`) === '21', BATCH);
+  await a.go('/manage/?p=imports'); t('批次紀錄頁', a.has(FILE) && a.has('再一次.csv'), a.html);
+
   // 匯出酒款：照目前篩選、欄位和匯入相同，匯出再匯入不會多一筆
   const get = async u => { const r = await fetch(URL0 + u, { headers: { cookie: [...a.jar].map(x => x.join('=')).join('; ') } }); return [r, Buffer.from(await r.arrayBuffer())]; };
   let [er, eb] = await get('/manage/?p=sakeexport&batch=' + encodeURIComponent(BATCH)); let et = eb.toString('utf8');
   t('匯出酒款：CSV、BOM、欄位和匯入相同', /text\/csv/.test(er.headers.get('content-type')) && /attachment/.test(er.headers.get('content-disposition')) && eb[0] === 0xEF && et.includes('編號,狀態,來源編號,地區_縣,酒造,酒造_日文,銘柄,銘柄_日文,銘柄編號,酒款名,酒款名_日文,特定名稱'), et.slice(0, 300));
   t('匯出照篩選：只有這批 21 支', et.trim().split('\n').length === 22 && et.includes('000300-002,草稿,233034,山口縣,獺祭') && !et.includes('天狗舞'), et.slice(0, 600));
   const nAll = sql('SELECT COUNT(*) FROM sakes'); await upload(a, et, '匯出再匯入.csv');
-  t('匯出的檔案直接匯入：不會多一筆', sql('SELECT COUNT(*) FROM sakes') === nAll && a.has('新增 <b>0</b>') && a.has('失敗 <b>0</b>'), a.html.match(/<p class="tr-sum">.*?<\/p>/)?.[0] + (a.html.match(/<table>.*?<\/table>/s)?.[0] || ''));
+  t('匯出的檔案直接匯入：不會多一筆', sql('SELECT COUNT(*) FROM sakes') === nAll && a.has('新增 <b>0</b>') && a.has('進待處理（含疑似重複）<b>0</b>'), a.html.match(/<p class="tr-sum">.*?<\/p>/)?.[0] + (a.html.match(/<table>.*?<\/table>/s)?.[0] || ''));
   [er, eb] = await get('/manage/?p=sakeexport'); t('不篩選就是全部', eb.toString('utf8').trim().split('\n').length === Number(sql('SELECT COUNT(*) FROM sakes')) + 1);
   sql("UPDATE sakes SET summary = '=HYPERLINK(1)' WHERE id = '000300-002'"); [er, eb] = await get('/manage/?p=sakeexport&q=000300-002');
   t('公式開頭的內容不會被 Excel 執行', eb.toString('utf8').includes("'=HYPERLINK(1)"));

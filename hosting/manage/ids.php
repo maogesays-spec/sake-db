@@ -43,39 +43,15 @@ function ids_fill(PDO $db, string $kind, int $own, int $sn, string $me): string 
   return '';
 }
 
-// 疑似同筆確認後：把暫停的酒款寫進去
-function ids_resolve(PDO $db, string $gkey, string $pick, string $me): string {
-  $q = $db->prepare("SELECT * FROM id_pending WHERE gkey = ? AND status = 'pending' ORDER BY id FOR UPDATE"); $q->execute([$gkey]); $rows = $q->fetchAll();
-  if (!$rows) return '這組已經處理過了';
-  $g = $rows[0]; $cands = array_map('intval', array_filter(explode(',', $g['cands']), 'strlen')); $wc = array_map('intval', array_filter(explode(',', $g['wcands']), 'strlen'));
-  if (preg_match('/^b(\d+)$/D', $pick, $m) && in_array((int)$m[1], $cands, true)) {
-    $b = ids_brand($db, (int)$m[1]); if (!$b || $b['merged_into'] !== null) return '這個銘柄已經不存在';
-    $bid = (int)$b['id'];
-    $db->prepare('REPLACE INTO id_alias (area_id, brew_key, brand_key, brand_id, username) VALUES (?,?,?,?,?)')->execute([(int)$g['area_id'], id_key($g['brewery']), id_key($g['brand']), $bid, $me]);
-    ids_link($db, 'brand', $bid, $b['sakenowa_id'] !== null ? (int)$b['sakenowa_id'] : null, 'confirm', $me, '確認同一個：' . $g['brewery'] . '／' . $g['brand']);
-  } elseif (preg_match('/^w(\d+)$/D', $pick, $m) && ((int)$m[1] === 0 || in_array((int)$m[1], $wc, true))) {
-    $w = (int)$m[1];
-    if ($w === 0) { if ($g['area_id'] === null) return '要建新酒造，但這批資料沒有縣'; $w = id_new_brewery($db, $g['brewery'], $g['brewery_zh'], (int)$g['area_id'], $g['src'], $me); }
-    $bid = id_new_brand($db, $g['brand'], $g['brand_zh'], $w, $g['src'], $me);
-    ids_link($db, 'brand', $bid, null, 'confirm', $me, '確認不是同一個，建新銘柄：' . $g['brewery'] . '／' . $g['brand']);
-  } else return '請選一個';
-  $now = date('Y-m-d H:i:s'); $seq = (int)$db->query('SELECT COALESCE(MAX(seq), -1) + 1 FROM sakes')->fetchColumn(); $n = ['new' => 0, 'upd' => 0, 'same' => 0];
-  foreach ($rows as $r) { $f = json_decode($r['row_json'], true, 8, JSON_THROW_ON_ERROR); $n[sake_csv_put($db, $f, $bid, $now, (string)$r['batch'], $seq)]++; }
-  $db->prepare("UPDATE id_pending SET status = 'done', done_by = ?, done_at = NOW() WHERE gkey = ? AND status = 'pending'")->execute([$me, $gkey]);
-  audit_any($db, $me, '銘柄對照：疑似同筆確認', 'brand:' . $bid, ['酒造' => $g['brewery'], '銘柄' => $g['brand']], ['銘柄編號' => $bid, '新增酒款' => $n['new'], '更新' => $n['upd']]);
-  return '';
-}
-
 function ids_page(PDO $db, string $me, string $csrf, bool $isPost): void {
   sakes_ready($db); id_tables($db);
-  $view = (string)($_POST['view'] ?? $_GET['view'] ?? ''); if (!in_array($view, ['', 'own', 'new', 'log'], true)) $view = '';
-  $back = 'p=ids' . ($view !== '' ? '&view=' . $view : '');
+  $view = (string)($_POST['view'] ?? $_GET['view'] ?? 'own'); if (!in_array($view, ['own', 'new', 'log'], true)) $view = 'own';
+  $back = 'p=ids&view=' . $view;
   if ($isPost) {
     $do = post('do'); $err = '';
     $db->beginTransaction();
     try {
-      if ($do === 'id_resolve') $err = ids_resolve($db, post('g', 64), post('pick', 20), $me);
-      elseif ($do === 'id_fill') {
+      if ($do === 'id_fill') {
         $kind = post('kind') === 'brewery' ? 'brewery' : 'brand'; $own = (int)post('id', 12);
         $sn = post('sn_pick', 12) !== '' ? post('sn_pick', 12) : trim(post('sn', 12));
         if (!preg_match('/^\d{1,9}$/D', $sn) || (int)$sn < 1) $err = '請填 Sakenowa 編號（數字）或選一個候選';
@@ -106,27 +82,12 @@ function ids_page(PDO $db, string $me, string $csrf, bool $isPost): void {
     } catch (Throwable $e) { if ($db->inTransaction()) $db->rollBack(); go($back, '沒有變更：資料庫發生錯誤。'); }
     go($back, '已完成。網站下次更新後生效。');
   }
-  $np = (int)$db->query("SELECT COUNT(DISTINCT gkey) FROM id_pending WHERE status = 'pending'")->fetchColumn();
+  require_once __DIR__ . '/imports.php'; imp_ready($db);
+  $np = (int)$db->query("SELECT COUNT(*) FROM import_pending WHERE status = 'pending'")->fetchColumn();
   $no = (int)$db->query('SELECT (SELECT COUNT(*) FROM brands WHERE sakenowa_id IS NULL AND merged_into IS NULL) + (SELECT COUNT(*) FROM breweries WHERE sakenowa_id IS NULL AND merged_into IS NULL)')->fetchColumn();
-  $tabs = '<p class="tr-links"><a href="?p=data&amp;e=sakes">← 回酒款</a>' . implode('', array_map(function ($v, $t) use ($view) { return '<a href="?p=ids' . ($v !== '' ? '&amp;view=' . $v : '') . '"' . ($v === $view ? ' aria-current="page"' : '') . '>' . $t . '</a>'; }, ['', 'own', 'new', 'log'], ['疑似同筆（' . $np . '）', '未對應清單（' . $no . '）', '＋ 手動新增銘柄', '對照紀錄'])) . '<a href="/manage/?p=brandexport&amp;own=1" download>⬇ 匯出未對應清單（CSV）</a></p>'
+  $tabs = '<p class="tr-links"><a href="?p=data&amp;e=sakes">← 回酒款</a>' . implode('', array_map(function ($v, $t) use ($view) { return '<a href="?p=ids' . ($v !== '' ? '&amp;view=' . $v : '') . '"' . ($v === $view ? ' aria-current="page"' : '') . '>' . $t . '</a>'; }, ['own', 'new', 'log'], ['未對應清單（' . $no . '）', '＋ 手動新增銘柄', '對照紀錄'])) . '<a href="?p=pending">匯入待處理（' . $np . '）</a>' . '<a href="/manage/?p=brandexport&amp;own=1" download>⬇ 匯出未對應清單（CSV）</a></p>'
     . '<div class="card"><p>杉玉錄的編號才是銘柄、酒造的唯一編號；Sakenowa 編號只是外部對照，可以是空的。<b>不確定就不要對應</b>：猜錯會把別支酒的評分、排名接過來。</p></div>';
   $b = $tabs;
-  if ($view === '') {
-    $gs = $db->query("SELECT gkey, MIN(created_at) at, COUNT(*) n, MAX(brewery) brewery, MAX(brand) brand, MAX(brand_zh) brand_zh, MAX(brewery_zh) brewery_zh, MAX(area_id) area_id, MAX(cands) cands, MAX(wcands) wcands, GROUP_CONCAT(DISTINCT batch SEPARATOR '、') batches, GROUP_CONCAT(JSON_UNQUOTE(JSON_EXTRACT(row_json, '$.name')) SEPARATOR '、') names FROM id_pending WHERE status = 'pending' GROUP BY gkey ORDER BY at LIMIT 100")->fetchAll();
-    if (!$gs) $b .= '<p class="muted">沒有待確認的疑似同筆。</p>';
-    foreach ($gs as $g) {
-      $az = $g['area_id'] !== null ? (string)$db->query('SELECT zh FROM areas WHERE id = ' . (int)$g['area_id'])->fetchColumn() : '（沒填縣）';
-      $o = '';
-      foreach (array_filter(explode(',', $g['cands']), 'strlen') as $c) if ($x = ids_brand($db, (int)$c)) $o .= '<label class="ck"><input type="radio" name="pick" value="b' . (int)$c . '" required> 是同一個：' . ids_brand_line($x) . '</label>';
-      foreach (array_filter(explode(',', $g['wcands']), 'strlen') as $c) if ($x = ids_brewery($db, (int)$c)) $o .= '<label class="ck"><input type="radio" name="pick" value="w' . (int)$c . '" required> 不是同一個銘柄：建新銘柄，放在既有酒造 <a href="/brewery/' . (int)$c . '/" target="_blank">' . h($x['zh']) . '</a>・' . h($x['az']) . '（編號 ' . (int)$c . '）</label>';
-      $o .= '<label class="ck"><input type="radio" name="pick" value="w0" required' . ($g['area_id'] === null ? ' disabled' : '') . '> 都不是：建新銘柄「' . h($g['brand']) . '」和新酒造「' . h($g['brewery']) . '」（' . h($az) . '）</label>';
-      $b .= '<form method="post" class="card">' . $csrf . '<input type="hidden" name="do" value="id_resolve"><input type="hidden" name="g" value="' . h($g['gkey']) . '">'
-        . '<h3>' . h($g['brewery']) . '／' . h($g['brand']) . ($g['brand_zh'] !== '' && $g['brand_zh'] !== $g['brand'] ? '（' . h($g['brand_zh']) . '）' : '') . '・' . h($az) . '</h3>'
-        . '<p class="muted">暫停 ' . (int)$g['n'] . ' 支酒款：' . h(mb_strimwidth((string)$g['names'], 0, 160, '…', 'UTF-8')) . '<br>匯入批次：' . h($g['batches']) . '</p>' . $o
-        . '<button class="ok">確認</button><p class="hint">確認後這 ' . (int)$g['n'] . ' 支酒款會以草稿寫進選的銘柄；選「是同一個」會記住這個對照，下次匯入同樣寫法會直接對上。</p></form>';
-    }
-    page('銘柄對照：疑似同筆', $b);
-  }
   if ($view === 'own') {
     foreach (['brand' => '銘柄', 'brewery' => '酒造'] as $kind => $kt) {
       $t = $kind === 'brand' ? 'brands' : 'breweries';
