@@ -120,6 +120,21 @@ try {
   await upload(a, smpText);
   t('範例 CSV 本身可以直接匯入', a.has('失敗 <b>0</b>'), a.html.match(/<p class="tr-sum">.*?<\/p>/)?.[0] + (a.html.match(/<table>.*?<\/table>/s)?.[0] || ''));
   t('匯入記下批次名稱（來源檔名），再匯一次不會改掉', sql(`SELECT COUNT(*) FROM sakes WHERE batch = '${BATCH}'`) === '21', sql('SELECT DISTINCT batch FROM sakes'));
+  // 匯出酒款：照目前篩選、欄位和匯入相同，匯出再匯入不會多一筆
+  const get = async u => { const r = await fetch(URL0 + u, { headers: { cookie: [...a.jar].map(x => x.join('=')).join('; ') } }); return [r, Buffer.from(await r.arrayBuffer())]; };
+  let [er, eb] = await get('/manage/?p=sakeexport&batch=' + encodeURIComponent(BATCH)); let et = eb.toString('utf8');
+  t('匯出酒款：CSV、BOM、欄位和匯入相同', /text\/csv/.test(er.headers.get('content-type')) && /attachment/.test(er.headers.get('content-disposition')) && eb[0] === 0xEF && et.includes('編號,狀態,來源編號,地區_縣,酒造,酒造_日文,銘柄,銘柄_日文,銘柄編號,酒款名,酒款名_日文,特定名稱'), et.slice(0, 300));
+  t('匯出照篩選：只有這批 21 支', et.trim().split('\n').length === 22 && et.includes('000300-002,草稿,233034,山口縣,獺祭') && !et.includes('天狗舞'), et.slice(0, 600));
+  const nAll = sql('SELECT COUNT(*) FROM sakes'); await upload(a, et, '匯出再匯入.csv');
+  t('匯出的檔案直接匯入：不會多一筆', sql('SELECT COUNT(*) FROM sakes') === nAll && a.has('新增 <b>0</b>') && a.has('失敗 <b>0</b>'), a.html.match(/<p class="tr-sum">.*?<\/p>/)?.[0] + (a.html.match(/<table>.*?<\/table>/s)?.[0] || ''));
+  [er, eb] = await get('/manage/?p=sakeexport'); t('不篩選就是全部', eb.toString('utf8').trim().split('\n').length === Number(sql('SELECT COUNT(*) FROM sakes')) + 1);
+  sql("UPDATE sakes SET summary = '=HYPERLINK(1)' WHERE id = '000300-002'"); [er, eb] = await get('/manage/?p=sakeexport&q=000300-002');
+  t('公式開頭的內容不會被 Excel 執行', eb.toString('utf8').includes("'=HYPERLINK(1)"));
+  [er, eb] = await get('/manage/?p=brandexport'); et = eb.toString('utf8');
+  t('匯出銘柄', /text\/csv/.test(er.headers.get('content-type')) && et.includes('銘柄編號,Sakenowa編號,來源,銘柄,銘柄_日文,酒造編號') && et.includes('300,300,Sakenowa,獺祭,獺祭,3,3,獺祭,獺祭,山口縣,') && !et.includes('停用銘柄'), et.slice(0, 500));
+  await a.go('/manage/?p=data&e=sakes&batch=' + encodeURIComponent(BATCH)); t('列表有匯出連結（帶篩選）', a.has('p=sakeexport&amp;batch=') && a.has('目前篩選的 21 支') && a.has('p=brandexport'), a.html);
+  t('沒登入不能匯出', !(await (await fetch(URL0 + '/manage/?p=sakeexport')).text()).includes('編號,狀態') && !(await (await fetch(URL0 + '/manage/?p=brandexport')).text()).includes('銘柄編號,'));
+  t('匯出留紀錄', sql("SELECT COUNT(*) FROM audit_log WHERE action IN ('匯出酒款（CSV）', '匯出銘柄（CSV）')") >= '4');
 
   // 批次上架、下架、刪除、還原
   await a.go('/manage/?p=data&e=sakes&batch=' + encodeURIComponent(BATCH));

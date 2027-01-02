@@ -40,6 +40,19 @@ function sake_filter_qs(array $f): string {
   $o = ['p' => 'data', 'e' => 'sakes']; foreach (['q', 'st', 'batch'] as $k) if ($f[$k] !== '') $o[$k] = $f[$k]; foreach (['area', 'brand'] as $k) if ($f[$k]) $o[$k] = $f[$k];
   return http_build_query($o);
 }
+// 篩選與搜尋（酒造、銘柄、酒款名、編號任一層）：列表和匯出共用
+function sake_filter_hit(array $f): callable {
+  $q = $f['q']; $qn = $q !== '' ? sake_norm($q) : '';
+  return function (array $r) use ($qn, $q, $f): bool {
+    if ($f['st'] !== '' && $r['status'] !== $f['st']) return false;
+    if ($f['area'] && (int)$r['aid'] !== $f['area']) return false;
+    if ($f['brand'] && (int)$r['brand_id'] !== $f['brand']) return false;
+    if ($f['batch'] !== '' && $r['batch'] !== $f['batch']) return false;
+    if ($qn === '') return true;
+    foreach ([$r['wz'], $r['wn'], $r['bz'], $r['bn'], $r['name']] as $v) if ($v !== null && mb_strpos(sake_norm((string)$v), $qn) !== false) return true;
+    return strpos((string)$r['id'], $q) === 0;
+  };
+}
 // 給紀錄看的篩選條件文字
 function sake_filter_text(PDO $db, array $f): string {
   $t = [];
@@ -67,16 +80,7 @@ function sakes_tree_page(PDO $db, string $tabs, string $csrf = ''): void {
     if ($r['batch'] !== '') $batchOpt[$r['batch']] = ($batchOpt[$r['batch']] ?? 0) + 1;
   }
   // 篩選與搜尋（酒造、銘柄、酒款名、編號任一層）
-  $qn = $q !== '' ? sake_norm($q) : '';
-  $hit = function (array $r) use ($qn, $q, $f): bool {
-    if ($f['st'] !== '' && $r['status'] !== $f['st']) return false;
-    if ($f['area'] && (int)$r['aid'] !== $f['area']) return false;
-    if ($f['brand'] && (int)$r['brand_id'] !== $f['brand']) return false;
-    if ($f['batch'] !== '' && $r['batch'] !== $f['batch']) return false;
-    if ($qn === '') return true;
-    foreach ([$r['wz'], $r['wn'], $r['bz'], $r['bn'], $r['name']] as $v) if ($v !== null && mb_strpos(sake_norm((string)$v), $qn) !== false) return true;
-    return strpos((string)$r['id'], $q) === 0;
-  };
+  $hit = sake_filter_hit($f);
   $show = array_values(array_filter($rows, $hit));
   $filtered = $f['area'] || $f['brand'] || $f['batch'] !== '' || $q !== '';
   $recent = date('Y-m-d H:i:s', time() - SAKE_RECENT_DAYS * 86400);
@@ -102,7 +106,7 @@ function sakes_tree_page(PDO $db, string $tabs, string $csrf = ''): void {
   uasort($areaOpt, function ($x, $y) { return sake_area_pos($x[1])[1] <=> sake_area_pos($y[1])[1]; });
   asort($brandOpt); krsort($batchOpt);
   $b = $tabs . '<div class="tr-sum"><span>酒款 <b>' . $nAll . '</b></span><span>銘柄 <b>' . count($brandSet) . '</b></span><span' . ($nOrph ? ' class="bad"' : '') . '>未歸類 <b>' . $nOrph . '</b></span><span>草稿待審 <b>' . $nPend . '</b></span></div>'
-    . '<p class="tr-links"><a href="?p=data&amp;e=sakes&amp;id=new">＋ 新增酒款</a><a href="/manage/?p=sakeimport">匯入酒款清單（CSV）</a><a href="/manage/?p=musubi">匯入酒結び開放資料</a><a href="/manage/?p=labellog">看拍酒標紀錄</a><a href="/manage/?p=sakeops">批次紀錄</a><a href="/manage/?p=photos">照片投稿</a><a href="/manage/?p=ids">銘柄對照</a></p>'
+    . '<p class="tr-links"><a href="?p=data&amp;e=sakes&amp;id=new">＋ 新增酒款</a><a href="/manage/?p=sakeimport">匯入酒款清單（CSV）</a><a href="/manage/?p=musubi">匯入酒結び開放資料</a><a href="/manage/?p=labellog">看拍酒標紀錄</a><a href="/manage/?p=sakeops">批次紀錄</a><a href="/manage/?p=photos">照片投稿</a><a href="/manage/?p=ids">銘柄對照</a><a href="/manage/?' . h(str_replace('p=data&e=sakes', 'p=sakeexport', sake_filter_qs($f))) . '" download>⬇ 匯出酒款（CSV' . ($filtered || $f['st'] !== '' ? '，目前篩選的 ' . count($show) . ' 支' : '') . '）</a><a href="/manage/?p=brandexport" download>⬇ 匯出銘柄（CSV）</a></p>'
     . '<form class="tr-tools" method="get"><input type="hidden" name="p" value="data"><input type="hidden" name="e" value="sakes">'
     . '<input type="search" name="q" value="' . h($q) . '" placeholder="搜尋酒造、銘柄或酒款名">'
     . '<select name="area" aria-label="縣"><option value="">全部縣</option>' . $opt(array_map(function ($x) { return $x[0]; }, $areaOpt), $f['area'] ?: '') . '</select>'
@@ -396,6 +400,37 @@ const SAKE_CSV_SAMPLE = [ // 欄位照毛毛的匯入檔（2026-12-31 山口縣�
 function sake_csv_sample(): void {
   header('Content-Type: text/csv; charset=utf-8'); header('Content-Disposition: attachment; filename="sake-import-sample.csv"'); header('Cache-Control: no-store');
   $h = fopen('php://output', 'w'); fwrite($h, "\xEF\xBB\xBF"); foreach (SAKE_CSV_SAMPLE as $r) fputcsv($h, $r, ',', '"', ''); fclose($h); exit;
+}
+// ---- 匯出（CSV，UTF-8 加 BOM，Excel 直接打開）----
+// 酒款的欄位名稱和匯入相同：匯出、用 Excel 改、再匯入就會更新同一支（編號、狀態等多的欄位匯入時不讀）
+function sake_csv_cell($v): string { $v = (string)$v; return preg_match('/^[=@\t\r]|^[+\-](?![\d.])/u', $v) ? "'" . $v : $v; } // 避免 Excel 把內容當公式執行
+function sake_csv_send(string $name, array $head, iterable $rows): void {
+  header('Content-Type: text/csv; charset=utf-8'); header('Content-Disposition: attachment; filename="' . $name . '"; filename*=UTF-8\'\'' . rawurlencode($name)); header('Cache-Control: no-store'); header('X-Content-Type-Options: nosniff');
+  $h = fopen('php://output', 'w'); fwrite($h, "\xEF\xBB\xBF"); fputcsv($h, $head, ',', '"', '');
+  foreach ($rows as $r) fputcsv($h, array_map('sake_csv_cell', $r), ',', '"', ''); fclose($h); exit;
+}
+function sake_export(PDO $db, string $me): void {
+  sakes_ready($db); $f = sake_filter(); $hit = sake_filter_hit($f);
+  $rows = array_values(array_filter($db->query("SELECT s.*, b.zh bz, b.name bn, w.zh wz, w.name wn, a.id aid, a.zh az FROM sakes s LEFT JOIN brands b ON b.id = s.brand_id LEFT JOIN breweries w ON w.id = b.brewery_id LEFT JOIN areas a ON a.id = w.area_id ORDER BY s.id")->fetchAll(), $hit));
+  audit_any($db, $me, '匯出酒款（CSV）', 'sakes:export', null, ['支數' => count($rows), '篩選' => sake_filter_text($db, $f)]);
+  $out = function () use ($rows) { foreach ($rows as $r) yield [$r['id'], $r['status'] === 'pending' ? '草稿' : '已上線', $r['source_id'], (string)$r['az'], (string)$r['wz'], (string)$r['wn'], (string)$r['bz'], (string)$r['bn'], $r['brand_id'], $r['name'], $r['name_ja'] ?? '',
+    $r['grade'], $r['rice'], $r['polish'] ?? '', $r['abv'], $r['smv'], $r['acidity'], $r['yeast'], $r['ml'] ?? '', $r['jan'], $r['source'] === 'musubi' ? '酒結び' : ($r['source'] !== '' ? $r['source'] : '杉玉錄'), $r['summary'], $r['comment'], $r['image'], $r['batch'] ?? '', $r['notes']]; };
+  sake_csv_send('sakego-sakes-' . date('Ymd-His') . '.csv', ['編號', '狀態', '來源編號', '地區_縣', '酒造', '酒造_日文', '銘柄', '銘柄_日文', '銘柄編號', '酒款名', '酒款名_日文', '特定名稱', '使用米', '精米步合', '酒精度', '日本酒度', '酸度', '酵母', '容量_ml', 'JAN碼', '資料來源', '簡易描述', '毛哥評論', '圖片', '匯入批次', '備註'], $out());
+}
+// 銘柄：網站上有的全部銘柄（含自建的），附 Sakenowa 編號、來源、酒款數與最新排名
+function brand_export(PDO $db, string $me): void {
+  sakes_ready($db); ids_ready($db);
+  $own = ($_GET['own'] ?? '') === '1';
+  $ym = (string)($db->query('SELECT MAX(ym) FROM ranking_areas')->fetchColumn() ?: '');
+  $q = $db->prepare("SELECT b.id, b.sakenowa_id, b.source, b.name, b.zh, w.id wid, w.sakenowa_id wsn, w.name wn, w.zh wz, a.zh az,
+      (SELECT COUNT(*) FROM sakes s WHERE s.brand_id = b.id AND s.status = 'live') nl, (SELECT COUNT(*) FROM sakes s WHERE s.brand_id = b.id AND s.status = 'pending') np,
+      (SELECT MIN(r.rank_no) FROM rankings r WHERE r.brand_id = b.id AND r.ym = ? AND r.area_id = -1) rk, (SELECT MIN(r.rank_no) FROM rankings r WHERE r.brand_id = b.id AND r.ym = ? AND r.area_id <> -1) rka,
+      (SELECT COUNT(*) FROM brand_extras e WHERE e.brand_id = b.id AND e.description <> '') ex
+    FROM brands b JOIN breweries w ON w.id = b.brewery_id JOIN areas a ON a.id = w.area_id WHERE b.seq IS NOT NULL AND b.merged_into IS NULL" . ($own ? ' AND b.sakenowa_id IS NULL' : '') . ' ORDER BY a.seq, w.seq, b.seq');
+  $q->execute([$ym, $ym]); $rows = $q->fetchAll();
+  audit_any($db, $me, '匯出銘柄（CSV）', 'brands:export', null, ['筆數' => count($rows), '範圍' => $own ? '未對應 Sakenowa' : '全部']);
+  $out = function () use ($rows) { foreach ($rows as $r) yield [$r['id'], $r['sakenowa_id'] ?? '', ID_SOURCES[$r['source']] ?? $r['source'], $r['zh'], $r['name'], $r['wid'], $r['wsn'] ?? '', $r['wz'], $r['wn'], $r['az'], $r['nl'], $r['np'], $r['rk'] ?? '', $r['rka'] ?? '', $r['ex'] ? '有' : '', 'https://www.sakego.com.tw/brand/' . $r['id'] . '/']; };
+  sake_csv_send('sakego-brands-' . ($own ? 'unmapped-' : '') . date('Ymd-His') . '.csv', ['銘柄編號', 'Sakenowa編號', '來源', '銘柄', '銘柄_日文', '酒造編號', '酒造Sakenowa編號', '酒造', '酒造_日文', '地區_縣', '已上線酒款', '草稿酒款', '全國排名（' . $ym . '）', '縣內排名', '有介紹', '網址'], $out());
 }
 function sake_import_page(PDO $db, string $me, string $csrf, bool $isPost): void {
   sakes_ready($db); $db->exec(SETTINGS_SQL); $out = '';

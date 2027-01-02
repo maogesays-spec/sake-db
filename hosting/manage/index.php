@@ -100,6 +100,8 @@ $p = is_string($_GET['p'] ?? null) ? $_GET['p'] : '';
 // 銘柄搜尋：表單「輸入名稱自動帶出編號」用（登入後才能用；只回公開的銘柄資料）
 if ($p === 'musubi') { require __DIR__ . '/data.php'; musubi_page($db, $me, $csrf); }
 if ($p === 'photos') { require __DIR__ . '/data.php'; require __DIR__ . '/photos.php'; photos_page($db, $me, $csrf, $isPost); } // 照片投稿（酒友提供，待審）
+if ($p === 'sakeexport') { require __DIR__ . '/data.php'; sake_export($db, $me); } // 匯出酒款（CSV，照目前篩選）
+if ($p === 'brandexport') { require __DIR__ . '/data.php'; brand_export($db, $me); } // 匯出銘柄（CSV）
 if ($p === 'ids') { require __DIR__ . '/data.php'; require __DIR__ . '/ids.php'; ids_page($db, $me, $csrf, $isPost); } // 銘柄對照：疑似同筆、未對應清單、回填 Sakenowa 編號
 if ($p === 'sakeops') { require __DIR__ . '/data.php'; sake_ops_page($db, $me, $csrf, $isPost); } // 酒款批次紀錄、整批還原
 if ($p === 'sakeimport') { require __DIR__ . '/data.php'; sake_import_page($db, $me, $csrf, $isPost); } // 匯入酒款清單（CSV）

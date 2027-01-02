@@ -108,7 +108,7 @@ function ids_page(PDO $db, string $me, string $csrf, bool $isPost): void {
   }
   $np = (int)$db->query("SELECT COUNT(DISTINCT gkey) FROM id_pending WHERE status = 'pending'")->fetchColumn();
   $no = (int)$db->query('SELECT (SELECT COUNT(*) FROM brands WHERE sakenowa_id IS NULL AND merged_into IS NULL) + (SELECT COUNT(*) FROM breweries WHERE sakenowa_id IS NULL AND merged_into IS NULL)')->fetchColumn();
-  $tabs = '<p class="tr-links"><a href="?p=data&amp;e=sakes">← 回酒款</a>' . implode('', array_map(function ($v, $t) use ($view) { return '<a href="?p=ids' . ($v !== '' ? '&amp;view=' . $v : '') . '"' . ($v === $view ? ' aria-current="page"' : '') . '>' . $t . '</a>'; }, ['', 'own', 'new', 'log'], ['疑似同筆（' . $np . '）', '未對應清單（' . $no . '）', '＋ 手動新增銘柄', '對照紀錄'])) . '</p>'
+  $tabs = '<p class="tr-links"><a href="?p=data&amp;e=sakes">← 回酒款</a>' . implode('', array_map(function ($v, $t) use ($view) { return '<a href="?p=ids' . ($v !== '' ? '&amp;view=' . $v : '') . '"' . ($v === $view ? ' aria-current="page"' : '') . '>' . $t . '</a>'; }, ['', 'own', 'new', 'log'], ['疑似同筆（' . $np . '）', '未對應清單（' . $no . '）', '＋ 手動新增銘柄', '對照紀錄'])) . '<a href="/manage/?p=brandexport&amp;own=1" download>⬇ 匯出未對應清單（CSV）</a></p>'
     . '<div class="card"><p>杉玉錄的編號才是銘柄、酒造的唯一編號；Sakenowa 編號只是外部對照，可以是空的。<b>不確定就不要對應</b>：猜錯會把別支酒的評分、排名接過來。</p></div>';
   $b = $tabs;
   if ($view === '') {
