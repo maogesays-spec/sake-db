@@ -10,6 +10,11 @@ on:
     # 每天台灣時間 00:07 更新一次：讓到期的廣告與店家準時下架（只上傳有變動的檔案）
     - cron: '7 16 * * *'
   workflow_dispatch:
+    inputs:
+      skip_sakenowa:
+        description: '這次略過「把 Sakenowa 資料寫進資料庫」（主機上的同步程式本身要修時才用；網站內容照樣從資料庫取）'
+        type: boolean
+        default: false
 
 # 預設只給讀取權限，各 job 依需要再開（最小權限）
 permissions:
@@ -54,9 +59,10 @@ jobs:
         env:
           SAKEGO_DB_URL: ${{ vars.SAKEGO_DB_URL }}
           SAKEGO_SYNC_KEY: ${{ secrets.SAKEGO_SYNC_KEY }}
+          SKIP_SAKENOWA: ${{ inputs.skip_sakenowa && '1' || '' }}
         run: |
           if [ -z "$SAKEGO_SYNC_KEY" ] || [ -z "$SAKEGO_DB_URL" ]; then echo "尚未啟用資料庫，使用 GitHub 上的資料"; exit 0; fi
-          node scripts/db-sync.mjs
+          if [ -n "$SKIP_SAKENOWA" ]; then echo "這次略過 Sakenowa 寫入（手動選擇），沿用資料庫現有的 Sakenowa 資料"; else node scripts/db-sync.mjs; fi
           node scripts/db-pull.mjs
       - name: 產生網站（每頁預先輸出 HTML、sitemap、robots.txt、llms.txt）
         run: |
