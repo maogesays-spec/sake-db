@@ -772,3 +772,4 @@ button.btn-join{border:0;font:inherit;font-weight:700;cursor:pointer}
 .scan-share-ck{display:flex;gap:8px;align-items:flex-start;min-height:44px;cursor:pointer}.scan-share-ck input{width:20px;height:20px;flex:none;margin-top:2px}
 .scan-share-st{font-size:13px;margin:6px 0 0}
 .sake-fig{margin:0}.sake-fig figcaption{font-size:12px;color:var(--mute);margin-top:4px}
+#scan-out .scan-pick{padding:0;margin:8px 0 12px}#scan-out .scan-pick li{margin:0}#scan-out .scan-pick a{min-height:44px;padding:8px 12px}#scan-out .scan-pick .bsk-t{gap:0}

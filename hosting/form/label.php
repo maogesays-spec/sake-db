@@ -50,4 +50,4 @@ if (($r['read']['kind'] ?? '') !== 'other') try {
     $share = photo_token(is_array($bytes) ? (string)$bytes[0] : $bytes, (string)($r['sake']['id'] ?? (!empty($r['cands'][0]['best']) ? $r['cands'][0]['id'] : '')), count($own) === 1 ? (int)$own[0]['id'] : 0, $read);
   }
 } catch (Throwable $e) { $share = null; }
-out(200, ['share' => $share, 'read' => $r['read'], 'matches' => $r['matches'], 'sake' => $r['sake'] ?? null, 'cands' => $r['cands'] ?? [], 'photos' => (int)($r['photos'] ?? 1), 'drafted' => !empty($r['drafted']), 'needName' => !empty($r['needName']), 'refunded' => !empty($r['refunded'])]);
+out(200, ['share' => $share, 'read' => $r['read'], 'matches' => $r['matches'], 'sake' => $r['sake'] ?? null, 'cands' => $r['cands'] ?? [], 'photos' => (int)($r['photos'] ?? 1), 'drafted' => !empty($r['drafted']), 'needName' => !empty($r['needName']), 'item_unknown' => !empty($r['item_unknown']), 'refunded' => !empty($r['refunded'])]);
